@@ -36,7 +36,7 @@ export async function initializeDatabase(database: SQLiteDatabase): Promise<void
     await database.execAsync(`
       PRAGMA foreign_keys = ON;
 
-      CREATE TABLE trucks (
+      CREATE TABLE IF NOT EXISTS trucks (
         id TEXT PRIMARY KEY NOT NULL,
         registration_number TEXT NOT NULL,
         nickname TEXT,
@@ -45,7 +45,7 @@ export async function initializeDatabase(database: SQLiteDatabase): Promise<void
         updated_at TEXT NOT NULL
       );
 
-      CREATE TABLE drivers (
+      CREATE TABLE IF NOT EXISTS drivers (
         id TEXT PRIMARY KEY NOT NULL,
         name TEXT NOT NULL,
         phone TEXT,
@@ -54,7 +54,7 @@ export async function initializeDatabase(database: SQLiteDatabase): Promise<void
         updated_at TEXT NOT NULL
       );
 
-      CREATE TABLE truck_driver_assignments (
+      CREATE TABLE IF NOT EXISTS truck_driver_assignments (
         id TEXT PRIMARY KEY NOT NULL,
         truck_id TEXT NOT NULL REFERENCES trucks(id) ON DELETE CASCADE,
         driver_id TEXT NOT NULL REFERENCES drivers(id) ON DELETE RESTRICT,
@@ -62,7 +62,7 @@ export async function initializeDatabase(database: SQLiteDatabase): Promise<void
         ended_at TEXT
       );
 
-      CREATE INDEX idx_assignments_active_truck
+      CREATE INDEX IF NOT EXISTS idx_assignments_active_truck
         ON truck_driver_assignments(truck_id, ended_at);
 
       PRAGMA user_version = 1;
