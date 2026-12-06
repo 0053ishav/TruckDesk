@@ -21,40 +21,55 @@ export interface TruckDriverProfileInput {
 }
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
-  await database.execAsync(`
-    PRAGMA foreign_keys = ON;
+  const versionRow = await database.getFirstAsync<{ user_version: number }>(
+    'PRAGMA user_version',
+  );
+  const currentVersion = versionRow?.user_version ?? 0;
 
-    CREATE TABLE IF NOT EXISTS trucks (
-      id TEXT PRIMARY KEY NOT NULL,
-      registration_number TEXT NOT NULL,
-      nickname TEXT,
-      notes TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
+  if (currentVersion > 1) {
+    throw new Error(
+      `Truck Desk database version ${currentVersion} is newer than this app supports.`,
     );
+  }
 
-    CREATE TABLE IF NOT EXISTS drivers (
-      id TEXT PRIMARY KEY NOT NULL,
-      name TEXT NOT NULL,
-      phone TEXT,
-      notes TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
+  if (currentVersion < 1) {
+    await database.execAsync(`
+      PRAGMA foreign_keys = ON;
 
-    CREATE TABLE IF NOT EXISTS truck_driver_assignments (
-      id TEXT PRIMARY KEY NOT NULL,
-      truck_id TEXT NOT NULL REFERENCES trucks(id) ON DELETE CASCADE,
-      driver_id TEXT NOT NULL REFERENCES drivers(id) ON DELETE RESTRICT,
-      assigned_at TEXT NOT NULL,
-      ended_at TEXT
-    );
+      CREATE TABLE trucks (
+        id TEXT PRIMARY KEY NOT NULL,
+        registration_number TEXT NOT NULL,
+        nickname TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
 
-    CREATE INDEX IF NOT EXISTS idx_assignments_active_truck
-      ON truck_driver_assignments(truck_id, ended_at);
-  `);
+      CREATE TABLE drivers (
+        id TEXT PRIMARY KEY NOT NULL,
+        name TEXT NOT NULL,
+        phone TEXT,
+        notes TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
 
-  await database.execAsync('PRAGMA user_version = 1;');
+      CREATE TABLE truck_driver_assignments (
+        id TEXT PRIMARY KEY NOT NULL,
+        truck_id TEXT NOT NULL REFERENCES trucks(id) ON DELETE CASCADE,
+        driver_id TEXT NOT NULL REFERENCES drivers(id) ON DELETE RESTRICT,
+        assigned_at TEXT NOT NULL,
+        ended_at TEXT
+      );
+
+      CREATE INDEX idx_assignments_active_truck
+        ON truck_driver_assignments(truck_id, ended_at);
+
+      PRAGMA user_version = 1;
+    `);
+  }
+
+  await database.execAsync('PRAGMA foreign_keys = ON;');
 }
 
 export async function getTruckDriverProfile(
@@ -129,9 +144,7 @@ export async function saveTruckDriverProfile(
       `INSERT INTO truck_driver_assignments (id, truck_id, driver_id, assigned_at, ended_at)
        VALUES ('primary-assignment', 'primary-truck', 'primary-driver', ?, NULL)
        ON CONFLICT(id) DO UPDATE SET
-         truck_id = excluded.truck_id,
          driver_id = excluded.driver_id,
-         assigned_at = excluded.assigned_at,
          ended_at = NULL`,
       now,
     );
