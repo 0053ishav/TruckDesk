@@ -1,5 +1,9 @@
-import { Link } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Link, useFocusEffect } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+
+import { getTruckDriverProfile } from '@/lib/database';
 
 const metrics = [
   { label: 'Trips recorded', value: '—', note: 'No trip records yet' },
@@ -18,6 +22,35 @@ function SectionHeading({ title, detail }: { title: string; detail?: string }) {
 }
 
 export default function HomeScreen() {
+  const database = useSQLiteContext();
+  const [profile, setProfile] = useState<{
+    registrationNumber: string;
+    nickname: string | null;
+    driverName: string;
+  } | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      getTruckDriverProfile(database)
+        .then((result) => {
+          if (active) {
+            setProfile(result ? {
+              registrationNumber: result.registrationNumber,
+              nickname: result.nickname,
+              driverName: result.driverName,
+            } : null);
+          }
+        })
+        .catch(() => {
+          if (active) setProfile(null);
+        });
+      return () => {
+        active = false;
+      };
+    }, [database]),
+  );
+
   return (
     <ScrollView
       style={styles.screen}
@@ -46,17 +79,21 @@ export default function HomeScreen() {
           <View style={styles.setupIcon}>
             <Text style={styles.setupEmoji}>🚚</Text>
           </View>
-          <View style={styles.statusPill}>
-            <View style={styles.statusDot} />
-            <Text style={styles.statusText}>SETUP PENDING</Text>
+          <View style={[styles.statusPill, profile && styles.statusPillComplete]}>
+            <View style={[styles.statusDot, profile && styles.statusDotComplete]} />
+            <Text style={styles.statusText}>{profile ? 'PROFILE SAVED' : 'SETUP PENDING'}</Text>
           </View>
         </View>
-        <Text style={styles.setupTitle}>Let's set up your truck</Text>
+        <Text style={styles.setupTitle}>
+          {profile ? (profile.nickname || profile.registrationNumber) : "Let's set up your truck"}
+        </Text>
         <Text style={styles.setupDescription}>
-          Add your truck and assigned driver's details to get your workspace ready.
+          {profile
+            ? `Truck ${profile.registrationNumber} · Driver ${profile.driverName}`
+            : "Add your truck and assigned driver's details to get your workspace ready."}
         </Text>
         <Link href="/(tabs)/truck" style={styles.setupLink}>
-          Open truck profile <Text style={styles.linkArrow}>→</Text>
+          {profile ? 'Edit truck & driver' : 'Open truck profile'} <Text style={styles.linkArrow}>→</Text>
         </Link>
       </View>
 
@@ -123,7 +160,9 @@ const styles = StyleSheet.create({
   setupIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#29415F', alignItems: 'center', justifyContent: 'center' },
   setupEmoji: { fontSize: 21 },
   statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#29415F', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 },
+  statusPillComplete: { backgroundColor: '#244D45' },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#F3B65D' },
+  statusDotComplete: { backgroundColor: '#79C7A3' },
   statusText: { color: '#D9E2EF', fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
   setupTitle: { color: '#FFFFFF', fontSize: 19, fontWeight: '800', marginTop: 4 },
   setupDescription: { color: '#C2CDDB', fontSize: 13, lineHeight: 20 },
