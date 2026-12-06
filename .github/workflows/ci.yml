@@ -156,10 +156,110 @@ jobs:
       - name: Export Android JavaScript bundle
         run: pnpm --filter mobile exec expo export --platform android
 
+  fingerprint:
+    name: Compare Android fingerprints
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      android: ${{ steps.compare.outputs.android }}
+      android_hash: ${{ steps.compare.outputs.android_hash }}
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.15.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install current dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate current Android development fingerprint
+        env:
+          APP_VARIANT: development
+        run: pnpm --filter mobile exec fingerprint fingerprint:generate --platform android > "$RUNNER_TEMP/current-android-fingerprint.json"
+
+      - name: Compare against pull request base
+        id: compare
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          current_hash=$(jq -er '.hash' "$RUNNER_TEMP/current-android-fingerprint.json")
+          echo "android_hash=$current_hash" >> "$GITHUB_OUTPUT"
+
+          # Pushes to main always receive native build validation.
+          if [[ "${{ github.event_name }}" != "pull_request" ]]; then
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            echo "This is not a pull request; native Android build is required."
+            exit 0
+          fi
+
+          # If the base commit cannot be evaluated, fail safe and build.
+          if [[ -z "$BASE_SHA" ]] || ! git cat-file -e "$BASE_SHA:pnpm-lock.yaml"; then
+            echo "::warning::Pull request base or lockfile is unavailable; requiring Android build."
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # Workflow changes invalidate the decision to skip native validation.
+          if ! git diff --quiet "$BASE_SHA" HEAD -- .github/workflows/ci.yml; then
+            echo "CI workflow changed; native Android build is required."
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          base_dir="$RUNNER_TEMP/android-fingerprint-base"
+          mkdir -p "$base_dir"
+          git archive "$BASE_SHA" | tar -x -C "$base_dir"
+
+          # A base install/fingerprint failure must never cause a skipped build.
+          if ! (
+            cd "$base_dir"
+            pnpm install --frozen-lockfile
+            APP_VARIANT=development pnpm --filter mobile exec fingerprint fingerprint:generate --platform android
+          ) > "$RUNNER_TEMP/base-android-fingerprint.json"; then
+            echo "::warning::Could not generate base fingerprint; requiring Android build."
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! base_hash=$(jq -er '.hash' "$RUNNER_TEMP/base-android-fingerprint.json"); then
+            echo "::warning::Base fingerprint output was invalid; requiring Android build."
+            echo "android=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "Base Android fingerprint: $base_hash"
+          echo "Current Android fingerprint: $current_hash"
+
+          if [[ "$current_hash" == "$base_hash" ]]; then
+            echo "Android fingerprint unchanged; skipping native build for this pull request."
+            echo "android=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Android fingerprint changed; native build is required."
+            echo "android=true" >> "$GITHUB_OUTPUT"
+          fi
+
   android_build:
     name: Android debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    needs: fingerprint
+    if: github.event_name == 'push' || needs.fingerprint.outputs.android == 'true'
     steps:
       - name: Check out repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -226,6 +326,7 @@ jobs:
       - test
       - web_build
       - mobile_validation
+      - fingerprint
       - android_build
     steps:
       - name: Verify required checks
@@ -236,11 +337,13 @@ jobs:
           TEST_RESULT: ${{ needs.test.result }}
           WEB_BUILD_RESULT: ${{ needs.web_build.result }}
           MOBILE_RESULT: ${{ needs.mobile_validation.result }}
+          FINGERPRINT_RESULT: ${{ needs.fingerprint.result }}
           ANDROID_RESULT: ${{ needs.android_build.result }}
+          ANDROID_REQUIRED: ${{ needs.fingerprint.outputs.android }}
         run: |
           set -euo pipefail
 
-          for check in LINT TYPECHECK TEST WEB_BUILD MOBILE ANDROID; do
+          for check in LINT TYPECHECK TEST WEB_BUILD MOBILE FINGERPRINT; do
             result_var="${check}_RESULT"
             result="${!result_var}"
             if [[ "$result" != "success" ]]; then
@@ -248,5 +351,14 @@ jobs:
               exit 1
             fi
           done
+
+          if [[ "$ANDROID_RESULT" == "success" ]]; then
+            echo "Android native build passed."
+          elif [[ "$ANDROID_RESULT" == "skipped" && "$ANDROID_REQUIRED" == "false" ]]; then
+            echo "Android build was safely skipped because the native fingerprint is unchanged."
+          else
+            echo "::error::Android build did not succeed as expected (result: $ANDROID_RESULT, required: $ANDROID_REQUIRED)"
+            exit 1
+          fi
 
           echo "All required CI checks passed."
