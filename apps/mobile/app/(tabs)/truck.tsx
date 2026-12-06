@@ -4,6 +4,7 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -256,13 +257,16 @@ export default function TruckScreen() {
                   {saved ? 'Saved on this device' : 'Unsaved changes'}
                 </Text>
               </View>
-              <Text
+              <Pressable
                 accessibilityRole="button"
-                onPress={saving ? undefined : handleSave}
+                disabled={saving}
+                onPress={handleSave}
                 style={[styles.saveButton, saving && styles.saveButtonDisabled]}
               >
-                {saving ? 'Saving…' : saved ? 'Update profile' : 'Save profile'}
-              </Text>
+                <Text style={styles.saveButtonText}>
+                  {saving ? 'Saving…' : saved ? 'Update profile' : 'Save profile'}
+                </Text>
+              </Pressable>
             </View>
           </>
         )}
@@ -300,6 +304,7 @@ const styles = StyleSheet.create({
   saveStatus: { flex: 1 },
   savedText: { color: '#327052', fontSize: 11, fontWeight: '700' },
   unsavedText: { color: '#8A6A35', fontSize: 11, fontWeight: '700' },
-  saveButton: { overflow: 'hidden', backgroundColor: '#244C75', color: '#FFFFFF', paddingHorizontal: 20, paddingVertical: 14, borderRadius: 12, fontSize: 12, fontWeight: '900' },
+  saveButton: { backgroundColor: '#244C75', paddingHorizontal: 20, paddingVertical: 14, borderRadius: 12 },
+  saveButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
   saveButtonDisabled: { opacity: 0.6 },
 });
