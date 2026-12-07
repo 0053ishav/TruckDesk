@@ -339,6 +339,7 @@ test('trip creation rejects invalid route, date, and paise amounts', async () =>
     await assert.rejects(createTrip(database, { ...base, origin: '  ' }), /origin/);
     await assert.rejects(createTrip(database, { ...base, destination: '' }), /destination/);
     await assert.rejects(createTrip(database, { ...base, tripDate: '07-12-2026' }), /valid trip date/);
+    await assert.rejects(createTrip(database, { ...base, tripDate: '2026-02-31' }), /valid trip date/);
     await assert.rejects(createTrip(database, { ...base, agreedFreightPaise: -1 }), /valid freight amount/);
     await assert.rejects(createTrip(database, { ...base, agreedFreightPaise: 1.5 }), /valid freight amount/);
   } finally {
