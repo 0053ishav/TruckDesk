@@ -44,7 +44,8 @@
     "config:dev": "node ./scripts/run-variant.mjs development config",
     "config:preview": "node ./scripts/run-variant.mjs preview config",
     "config:production": "node ./scripts/run-variant.mjs production config",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:database": "node --test scripts/database.test.mjs"
   },
   "private": true
 }
