@@ -77,7 +77,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         destination TEXT NOT NULL CHECK (length(trim(destination)) > 0),
         trip_date TEXT NOT NULL,
         agreed_freight_paise INTEGER NOT NULL
-          CHECK (agreed_freight_paise >= 0),
+          CHECK (typeof(agreed_freight_paise) = 'integer' AND agreed_freight_paise >= 0),
         status TEXT NOT NULL DEFAULT 'in_progress'
           CHECK (status IN ('in_progress', 'completed', 'cancelled')),
         notes TEXT,
@@ -95,7 +95,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       CREATE TABLE IF NOT EXISTS trip_collections (
         id TEXT PRIMARY KEY NOT NULL,
         trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
-        amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+        amount_paise INTEGER NOT NULL CHECK (typeof(amount_paise) = 'integer' AND amount_paise > 0),
         collection_type TEXT NOT NULL
           CHECK (collection_type IN ('advance', 'subsequent')),
         collected_at TEXT NOT NULL,
@@ -134,7 +134,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       CREATE TABLE IF NOT EXISTS driver_settlements (
         id TEXT PRIMARY KEY NOT NULL,
         trip_id TEXT NOT NULL UNIQUE REFERENCES trips(id) ON DELETE CASCADE,
-        amount_due_paise INTEGER NOT NULL CHECK (amount_due_paise >= 0),
+        amount_due_paise INTEGER NOT NULL CHECK (typeof(amount_due_paise) = 'integer' AND amount_due_paise >= 0),
         note TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
