@@ -7,8 +7,11 @@ import test from 'node:test';
 
 import {
   DATABASE_MIGRATIONS,
+  completeTrip,
+  createTrip,
   getTruckDriverProfile,
   initializeDatabase,
+  listTrips,
   saveTruckDriverProfile,
 } from '../lib/database.ts';
 
@@ -23,6 +26,10 @@ class NodeSqliteAdapter {
 
   async getFirstAsync(sql, ...params) {
     return this.database.prepare(sql).get(...params);
+  }
+
+  async getAllAsync(sql, ...params) {
+    return this.database.prepare(sql).all(...params);
   }
 
   async runAsync(sql, ...params) {
@@ -249,6 +256,91 @@ test('database constraints reject invalid money and unsupported enum values', as
         '2026-12-07T10:00:00.000Z',
       ),
     );
+  } finally {
+    database.close();
+  }
+});
+
+
+test('trip workflow creates, lists, completes, and preserves trip history', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await assert.rejects(
+      createTrip(database, {
+        origin: 'Panipat',
+        destination: 'Mumbai',
+        tripDate: '2026-12-07',
+        agreedFreightPaise: 4500000,
+        notes: '',
+      }),
+      /Save the truck and assigned driver profile/,
+    );
+
+    await seedTruckAndDriver(database);
+    const firstTripId = await createTrip(database, {
+      origin: ' Panipat ',
+      destination: ' Mumbai ',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 4500000,
+      notes: '  Cotton load  ',
+    });
+    const secondTripId = await createTrip(database, {
+      origin: 'Delhi',
+      destination: 'Jaipur',
+      tripDate: '2026-12-08',
+      agreedFreightPaise: 3000000,
+      notes: '',
+    });
+
+    let trips = await listTrips(database);
+    assert.equal(trips.length, 2);
+    assert.equal(trips[0].id, secondTripId);
+    assert.equal(trips[0].status, 'in_progress');
+    assert.equal(trips[1].origin, 'Panipat');
+    assert.equal(trips[1].destination, 'Mumbai');
+    assert.equal(trips[1].agreedFreightPaise, 4500000);
+    assert.equal(trips[1].notes, 'Cotton load');
+
+    await completeTrip(database, firstTripId);
+    trips = await listTrips(database);
+
+    const completed = trips.find((trip) => trip.id === firstTripId);
+    assert.equal(completed.status, 'completed');
+    assert.ok(completed.completedAt);
+    assert.equal(completed.origin, 'Panipat');
+    assert.equal(completed.destination, 'Mumbai');
+    assert.equal(completed.agreedFreightPaise, 4500000);
+    assert.equal(completed.notes, 'Cotton load');
+    assert.equal(trips[0].id, secondTripId);
+
+    await assert.rejects(completeTrip(database, firstTripId), /no longer in progress/);
+  } finally {
+    database.close();
+  }
+});
+
+test('trip creation rejects invalid route, date, and paise amounts', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+
+    const base = {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 10000,
+      notes: '',
+    };
+
+    await assert.rejects(createTrip(database, { ...base, origin: '  ' }), /origin/);
+    await assert.rejects(createTrip(database, { ...base, destination: '' }), /destination/);
+    await assert.rejects(createTrip(database, { ...base, tripDate: '07-12-2026' }), /valid trip date/);
+    await assert.rejects(createTrip(database, { ...base, agreedFreightPaise: -1 }), /valid freight amount/);
+    await assert.rejects(createTrip(database, { ...base, agreedFreightPaise: 1.5 }), /valid freight amount/);
   } finally {
     database.close();
   }
