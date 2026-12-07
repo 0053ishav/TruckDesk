@@ -37,6 +37,18 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "extra": {
+      "appVariant": "development",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "7c34ffde-33df-45c8-8d8c-2dbd9ab6d40e"
+      }
+    },
+    "owner": "0007ishav"
   }
 }
