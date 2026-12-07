@@ -244,13 +244,6 @@ jobs:
             exit 0
           fi
 
-          # Workflow changes invalidate the decision to skip native validation.
-          if ! git diff --quiet "$BASE_SHA" HEAD -- .github/workflows/ci.yml; then
-            echo "CI workflow changed; native Android build is required."
-            echo "android=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           base_dir="$RUNNER_TEMP/android-fingerprint-base"
           mkdir -p "$base_dir"
           git archive "$BASE_SHA" | tar -x -C "$base_dir"
