@@ -3,17 +3,15 @@ import { validateTripFinancialInput } from "../validation";
 
 describe("validateTripFinancialInput", () => {
   it("accepts valid financial input", () => {
-    const errors = validateTripFinancialInput({
+    expect(validateTripFinancialInput({
       freightAmountPaise: 100000,
       collections: [{ amountPaise: 20000, type: "advance" }],
       expenses: [{ amountPaise: 5000, category: "diesel" }],
       driverPaymentDuePaise: 10000,
-    });
-
-    expect(errors).toEqual([]);
+    })).toEqual([]);
   });
 
-  it("accepts zero freight, no collections, no expenses and no driver payment", () => {
+  it("accepts zero freight and empty financial records", () => {
     expect(validateTripFinancialInput({
       freightAmountPaise: 0,
       collections: [],
@@ -29,7 +27,6 @@ describe("validateTripFinancialInput", () => {
       expenses: [],
       driverPaymentDuePaise: -1,
     });
-
     expect(errors).toHaveLength(2);
   });
 
@@ -48,7 +45,6 @@ describe("validateTripFinancialInput", () => {
         { amountPaise: 2.5, category: "food" },
       ],
     });
-
     expect(errors).toHaveLength(7);
   });
 
@@ -58,7 +54,6 @@ describe("validateTripFinancialInput", () => {
       collections: [{ amountPaise: 1, type: "cash" as "advance" }],
       expenses: [{ amountPaise: 1, category: "misc" as "other" }],
     });
-
     expect(errors).toHaveLength(2);
   });
 
@@ -71,37 +66,28 @@ describe("validateTripFinancialInput", () => {
       ],
       expenses: [],
     });
-
     expect(errors).toContain("Total collections exceed the safe integer range in paise.");
   });
 
-  it("rejects expense totals and contribution arithmetic that overflow safe integer paise", () => {
-    const expenseErrors = validateTripFinancialInput({
-      freightAmountPaise: Number.MAX_SAFE_INTEGER,
+  it("rejects expense totals that overflow safe integer paise", () => {
+    const errors = validateTripFinancialInput({
+      freightAmountPaise: 0,
       collections: [],
       expenses: [
         { amountPaise: Number.MAX_SAFE_INTEGER, category: "diesel" },
         { amountPaise: 1, category: "toll" },
       ],
     });
-    expect(expenseErrors).toContain("Total expenses exceed the safe integer range in paise.");
-
-    const contributionErrors = validateTripFinancialInput({
-      freightAmountPaise: 0,
-      collections: [],
-      expenses: [],
-      driverPaymentDuePaise: Number.MAX_SAFE_INTEGER,
-    });
-    expect(contributionErrors).toEqual([]);
+    expect(errors).toContain("Total expenses exceed the safe integer range in paise.");
   });
 
-  it("rejects a contribution outside the safe integer range", () => {
+  it("rejects trip contribution arithmetic outside the safe integer range", () => {
     const errors = validateTripFinancialInput({
       freightAmountPaise: 0,
       collections: [],
-      expenses: [],
-      driverPaymentDuePaise: Number.MAX_SAFE_INTEGER,
+      expenses: [{ amountPaise: Number.MAX_SAFE_INTEGER, category: "diesel" }],
+      driverPaymentDuePaise: 1,
     });
-    expect(errors).toEqual([]);
+    expect(errors).toContain("Trip contribution exceeds the safe integer range in paise.");
   });
 });
