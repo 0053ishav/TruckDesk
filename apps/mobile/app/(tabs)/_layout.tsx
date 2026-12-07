@@ -1,7 +1,10 @@
 import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function TabLayout() {
+  const insets = useSafeAreaInsets();
+
   return (
     <Tabs
       screenOptions={{
@@ -11,9 +14,11 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: '#FFFFFF',
           borderTopColor: '#E7EBF0',
-          height: 64,
+          // Preserve the tab bar's usable height while extending its background
+          // and touch area above Android's gesture / three-button navigation bar.
+          height: 64 + insets.bottom,
           paddingTop: 7,
-          paddingBottom: 7,
+          paddingBottom: Math.max(insets.bottom, 7),
         },
         tabBarLabelStyle: { fontSize: 10, fontWeight: '700' },
       }}
