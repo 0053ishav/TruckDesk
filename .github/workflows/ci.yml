@@ -248,6 +248,13 @@ jobs:
           mkdir -p "$base_dir"
           git archive "$BASE_SHA" | tar -x -C "$base_dir"
 
+          # CI workflow changes invalidate the decision to skip native validation.
+          # This mirrors ClashOneApp: changing the build rules must run a real Android build.
+          workflow_changed=false
+          if ! git diff --quiet "$BASE_SHA" HEAD -- .github/workflows/ci.yml; then
+            workflow_changed=true
+          fi
+
           # Use the same runtime-source exclusions for both sides of the comparison.
           # The base commit may not contain this policy file yet.
           if [[ -f "$GITHUB_WORKSPACE/apps/mobile/.fingerprintignore" ]]; then
@@ -282,11 +289,11 @@ jobs:
           echo "Base Android fingerprint: $base_hash"
           echo "Current Android fingerprint: $current_hash"
 
-          if [[ "$current_hash" == "$base_hash" ]]; then
-            echo "Android fingerprint unchanged; skipping native build for this pull request."
+          if [[ "$workflow_changed" == "false" && "$current_hash" == "$base_hash" ]]; then
+            echo "Android fingerprint unchanged and CI workflow unchanged; skipping native build for this pull request."
             echo "android=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Android fingerprint changed; native build is required."
+            echo "Android fingerprint changed or CI workflow changed; native build is required."
             echo "android=true" >> "$GITHUB_OUTPUT"
           fi
 
