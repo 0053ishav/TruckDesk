@@ -465,7 +465,13 @@ export default function TripsScreen() {
               <Text style={styles.sectionCount}>{completedTrips.length}</Text>
             </View>
             {completedTrips.length ? completedTrips.map((trip) => (
-              <TripCard key={trip.id} trip={trip} onComplete={confirmComplete} />
+              <TripCard
+                key={trip.id}
+                trip={trip}
+                collections={collections.filter((item) => item.tripId === trip.id)}
+                onComplete={confirmComplete}
+                onAddCollection={handleAddCollection}
+              />
             )) : (
               <Text style={styles.historyHint}>Completed trips will stay here for future reference.</Text>
             )}
