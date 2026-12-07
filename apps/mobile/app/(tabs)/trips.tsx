@@ -110,13 +110,21 @@ function FormField({
 function TripCard({
   trip,
   collections,
+  settlement,
+  settlementPayments,
   onComplete,
   onAddCollection,
+  onSaveSettlement,
+  onAddSettlementPayment,
 }: {
   trip: TripRecord;
   collections: TripCollectionRecord[];
+  settlement: DriverSettlementRecord | undefined;
+  settlementPayments: DriverSettlementPaymentRecord[];
   onComplete: (trip: TripRecord) => void;
   onAddCollection: (tripId: string, input: CreateTripCollectionInput) => Promise<void>;
+  onSaveSettlement: (tripId: string, amountDuePaise: number, note: string) => Promise<void>;
+  onAddSettlementPayment: (settlementId: string, amountPaise: number, paidDate: string, note: string) => Promise<void>;
 }) {
   const active = trip.status === 'in_progress';
   const [showCollectionForm, setShowCollectionForm] = useState(false);
@@ -174,6 +182,45 @@ function TripCard({
       setSavingCollection(false);
     }
   }
+  async function handleSaveSettlementForm() {
+    const amountDuePaise = rupeesToPaise(dueAmount);
+    if (amountDuePaise === null) {
+      Alert.alert('Check driver payment due', 'Enter zero or a positive amount in rupees, using up to two decimal places.');
+      return;
+    }
+    setSavingSettlement(true);
+    try {
+      await onSaveSettlement(trip.id, amountDuePaise, settlementNote);
+      setShowSettlementForm(false);
+      Alert.alert('Driver payment due saved', 'The agreed driver trip payment has been recorded.');
+    } catch (error) {
+      Alert.alert('Could not save driver payment due', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setSavingSettlement(false);
+    }
+  }
+
+  async function handleAddSettlementPaymentForm() {
+    if (!settlement) return;
+    const amountPaise = rupeesToPaise(paymentAmount);
+    if (amountPaise === null || amountPaise <= 0) {
+      Alert.alert('Check payment amount', 'Enter an amount greater than zero, using up to two decimal places.');
+      return;
+    }
+    setSavingPayment(true);
+    try {
+      await onAddSettlementPayment(settlement.id, amountPaise, paymentDate, paymentNote);
+      setPaymentAmount('');
+      setPaymentDate(localDateString());
+      setPaymentNote('');
+      Alert.alert('Driver payment recorded', 'The payment has been added to the settlement history.');
+    } catch (error) {
+      Alert.alert('Could not record driver payment', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setSavingPayment(false);
+    }
+  }
+
   return (
     <View style={styles.tripCard}>
       <View style={styles.tripTop}>
@@ -294,7 +341,7 @@ function TripCard({
                 <FormField label="AMOUNT PAID (₹)" value={paymentAmount} onChangeText={setPaymentAmount} placeholder="e.g. 5000" keyboardType="decimal-pad" />
                 <FormField label="PAYMENT DATE (YYYY-MM-DD)" value={paymentDate} onChangeText={setPaymentDate} placeholder="2026-12-07" />
                 <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
-                <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPayment()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
+                <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPaymentForm()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
                   <Text style={styles.saveButtonText}>{savingPayment ? 'Saving payment…' : 'Save driver payment'}</Text>
                 </Pressable>
               </View>
@@ -317,7 +364,7 @@ function TripCard({
             <Text style={styles.formTitle}>{settlement ? 'Update agreed payment' : 'Agreed driver trip payment'}</Text>
             <FormField label="AMOUNT DUE (₹)" value={dueAmount} onChangeText={setDueAmount} placeholder="e.g. 8000" keyboardType="decimal-pad" />
             <FormField label="NOTE · OPTIONAL" value={settlementNote} onChangeText={setSettlementNote} placeholder="Agreed trip payment details" />
-            <Pressable accessibilityRole="button" disabled={savingSettlement} onPress={() => void handleSaveSettlement()} style={[styles.saveButton, savingSettlement && styles.disabledButton]}>
+            <Pressable accessibilityRole="button" disabled={savingSettlement} onPress={() => void handleSaveSettlementForm()} style={[styles.saveButton, savingSettlement && styles.disabledButton]}>
               <Text style={styles.saveButtonText}>{savingSettlement ? 'Saving…' : 'Save amount due'}</Text>
             </Pressable>
           </View>
