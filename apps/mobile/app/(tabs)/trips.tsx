@@ -118,7 +118,7 @@ function TripCard({
   const [collectionDate, setCollectionDate] = useState(localDateString());
   const [collectionType, setCollectionType] = useState<'advance' | 'subsequent'>('advance');
   const [collectionNote, setCollectionNote] = useState('');
-  const [savingCollection, setSavingCollection] = useState(false);
+  const [savingCollection, setSavingCollection] = useState(false);\n  const [showSettlementForm, setShowSettlementForm] = useState(false);\n  const [dueAmount, setDueAmount] = useState(settlement ? (settlement.amountDuePaise / 100).toFixed(2) : '');\n  const [settlementNote, setSettlementNote] = useState(settlement?.note ?? '');\n  const [paymentAmount, setPaymentAmount] = useState('');\n  const [paymentDate, setPaymentDate] = useState(localDateString());\n  const [paymentNote, setPaymentNote] = useState('');\n  const [savingSettlement, setSavingSettlement] = useState(false);\n  const [savingPayment, setSavingPayment] = useState(false);
   const financialResult = calculateValidatedTripFinancials({
     freightAmountPaise: trip.agreedFreightPaise,
     collections: collections.map((item) => ({
@@ -248,6 +248,59 @@ function TripCard({
           </Pressable>
         </View>
       ) : null}
+      <View style={styles.settlementCard}>
+        <View style={styles.settlementHeader}>
+          <View style={styles.settlementHeaderText}>
+            <Text style={styles.settlementTitle}>DRIVER SETTLEMENT</Text>
+            <Text style={styles.settlementSubTitle}>Separate from driver allowance and trip expenses</Text>
+          </View>
+          <View style={styles.settlementAmounts}>
+            <Text style={styles.settlementOutstanding}>{settlement ? formatMoney(settlement.outstandingPaise) : 'Not set'}</Text>
+            {settlement ? <Text style={styles.settlementSubTitle}>Outstanding</Text> : null}
+          </View>
+        </View>
+        {settlement ? (
+          <>
+            <View style={styles.settlementStats}>
+              <Text style={styles.settlementStat}>Agreed: {formatMoney(settlement.amountDuePaise)}</Text>
+              <Text style={styles.settlementStat}>Paid: {formatMoney(settlement.totalPaidPaise)}</Text>
+            </View>
+            {settlementPayments.map((payment) => (
+              <View key={payment.id} style={styles.paymentRow}>
+                <View style={styles.collectionDetails}>
+                  <Text style={styles.paymentDate}>{formatTripDate(payment.paidDate)}</Text>
+                  {payment.note ? <Text style={styles.collectionNote}>{payment.note}</Text> : null}
+                </View>
+                <Text style={styles.paymentAmount}>{formatMoney(payment.amountPaise)}</Text>
+              </View>
+            ))}
+            {settlement.outstandingPaise > 0 ? (
+              <View style={styles.paymentForm}>
+                <Text style={styles.formTitle}>Record a payment</Text>
+                <FormField label="AMOUNT PAID (₹)" value={paymentAmount} onChangeText={setPaymentAmount} placeholder="e.g. 5000" keyboardType="decimal-pad" />
+                <FormField label="PAYMENT DATE (YYYY-MM-DD)" value={paymentDate} onChangeText={setPaymentDate} placeholder="2026-12-07" />
+                <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
+                <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPayment()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
+                  <Text style={styles.saveButtonText}>{savingPayment ? 'Saving payment…' : 'Save driver payment'}</Text>
+                </Pressable>
+              </View>
+            ) : <Text style={styles.settledNote}>Driver payment fully settled.</Text>}
+          </>
+        ) : <Text style={styles.noCollections}>No driver trip payment due recorded yet.</Text>}
+        <Pressable accessibilityRole="button" onPress={() => setShowSettlementForm((visible) => !visible)} style={styles.collectionToggle}>
+          <Text style={styles.collectionToggleText}>{showSettlementForm ? 'Close settlement form' : settlement ? 'Edit agreed driver payment' : '+ Set driver payment due'}</Text>
+        </Pressable>
+        {showSettlementForm ? (
+          <View style={styles.paymentForm}>
+            <Text style={styles.formTitle}>{settlement ? 'Update agreed payment' : 'Agreed driver trip payment'}</Text>
+            <FormField label="AMOUNT DUE (₹)" value={dueAmount} onChangeText={setDueAmount} placeholder="e.g. 8000" keyboardType="decimal-pad" />
+            <FormField label="NOTE · OPTIONAL" value={settlementNote} onChangeText={setSettlementNote} placeholder="Agreed trip payment details" />
+            <Pressable accessibilityRole="button" disabled={savingSettlement} onPress={() => void handleSaveSettlement()} style={[styles.saveButton, savingSettlement && styles.disabledButton]}>
+              <Text style={styles.saveButtonText}>{savingSettlement ? 'Saving…' : 'Save amount due'}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
       <View style={styles.tripFooter}>
         <View>
           <Text style={styles.freightLabel}>AGREED FREIGHT</Text>
@@ -273,7 +326,7 @@ function TripCard({
 export default function TripsScreen() {
   const database = useSQLiteContext();
   const [trips, setTrips] = useState<TripRecord[]>([]);
-  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
+  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);\n  const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);\n  const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
   const [form, setForm] = useState<CreateTripInput>(emptyForm);
   const [freightText, setFreightText] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -346,6 +399,16 @@ export default function TripsScreen() {
 
   async function handleAddCollection(tripId: string, input: CreateTripCollectionInput) {
     await createTripCollection(database, tripId, input);
+    await refreshTrips();
+  }
+
+  async function handleSaveSettlement(tripId: string, amountDuePaise: number, note: string) {
+    await saveDriverSettlement(database, tripId, { amountDuePaise, note });
+    await refreshTrips();
+  }
+
+  async function handleAddSettlementPayment(settlementId: string, amountPaise: number, paidDate: string, note: string) {
+    await createDriverSettlementPayment(database, settlementId, { amountPaise, paidDate, note });
     await refreshTrips();
   }
 
@@ -462,8 +525,12 @@ export default function TripsScreen() {
                 key={trip.id}
                 trip={trip}
                 collections={collections.filter((item) => item.tripId === trip.id)}
+                settlement={settlements.find((item) => item.tripId === trip.id)}
+                settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
                 onComplete={confirmComplete}
                 onAddCollection={handleAddCollection}
+                onSaveSettlement={handleSaveSettlement}
+                onAddSettlementPayment={handleAddSettlementPayment}
               />
             )) : (
               <View style={styles.emptyCard}>
@@ -482,8 +549,12 @@ export default function TripsScreen() {
                 key={trip.id}
                 trip={trip}
                 collections={collections.filter((item) => item.tripId === trip.id)}
+                settlement={settlements.find((item) => item.tripId === trip.id)}
+                settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
                 onComplete={confirmComplete}
                 onAddCollection={handleAddCollection}
+                onSaveSettlement={handleSaveSettlement}
+                onAddSettlementPayment={handleAddSettlementPayment}
               />
             )) : (
               <Text style={styles.historyHint}>Completed trips will stay here for future reference.</Text>
@@ -534,6 +605,20 @@ const styles = StyleSheet.create({
   destinationDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#315F91' },
   routeLine: { height: 11, width: 1, backgroundColor: '#C7D0DB', marginLeft: 3 },
   routeText: { color: '#24364D', fontSize: 15, fontWeight: '800' },
+  settlementCard: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E3EAF1', borderRadius: 12, padding: 12, gap: 10 },
+  settlementHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  settlementHeaderText: { flex: 1, gap: 3 },
+  settlementTitle: { color: '#34475E', fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
+  settlementSubTitle: { color: '#8290A3', fontSize: 9 },
+  settlementAmounts: { alignItems: 'flex-end', gap: 2 },
+  settlementOutstanding: { color: '#A14D25', fontSize: 15, fontWeight: '900' },
+  settlementStats: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  settlementStat: { color: '#52647A', fontSize: 10, fontWeight: '700' },
+  paymentRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', borderTopWidth: 1, borderTopColor: '#E7EDF3', paddingTop: 7 },
+  paymentDate: { color: '#52647A', fontSize: 10, fontWeight: '800' },
+  paymentAmount: { color: '#1D6A4B', fontSize: 11, fontWeight: '900' },
+  paymentForm: { backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 1, borderColor: '#E7EDF3', padding: 10, gap: 9 },
+  settledNote: { color: '#1D6A4B', fontSize: 10, fontWeight: '800' },
   collectionSummary: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
   collectionTotal: { color: '#1D6A4B', fontSize: 16, fontWeight: '900', marginTop: 3 },
   remainingBlock: { alignItems: 'flex-end' },

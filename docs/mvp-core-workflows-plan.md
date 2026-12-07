@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** In progress — Stages 1–4 complete; Stages 5–6 implementation under verification
+**Status:** In progress — Stages 1–6 complete; Stage 7 implementation under verification
 
 ## Objective
 
@@ -33,22 +33,22 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Preserve trip history when a trip is completed.
   - Implemented trip creation/listing/completion operations and an Android screen; automated lifecycle and validation tests added. CI passed.
 
-- [ ] **5. Freight collections**
+- [x] **5. Freight collections**
   - Record multiple advances and subsequent collections per trip.
   - Preserve each collection as a separate dated record.
   - Show total collected and remaining freight.
-  - Implemented dated advance/subsequent collection records, per-trip history, and collected/remaining freight totals in the trip screen; automated validation and balance tests added. CI verification pending.
+  - Implemented dated advance/subsequent collection records, per-trip history, and collected/remaining freight totals in the trip screen; automated validation and balance tests passed in CI on commit `56999aa`.
 
-- [ ] **6. Trip expenses**
+- [x] **6. Trip expenses**
   - Record dated expenses against a trip.
   - Initial categories: diesel, toll, driver expense/allowance, food, loading/unloading, repair/maintenance, and other.
   - Allow correction or deletion with safeguards.
-  - Implemented the Expenses tab with trip selection, category-based expense entry, history, totals, editing, and confirmation-protected deletion. Added database integer-paise triggers and CRUD/validation tests; CI verification pending.
+  - Implemented the Expenses tab with trip selection, category-based expense entry, history, totals, editing, and confirmation-protected deletion. Added database integer-paise triggers and CRUD/validation tests passed in CI on commit `56999aa`.
 
 - [ ] **7. Driver settlements**
   - Record the agreed driver trip payment separately from trip allowances/expenses.
   - Track amount due and actual amount paid.
-  - Support partial payments if the pilot workflow requires them.
+  - Support partial payments, preserve each payment as a dated record, and calculate outstanding driver payment.\n  - Implemented per-trip agreed driver payment, payment history, partial payments, outstanding balance, and safeguards against overpayment or reducing the due below payments already made. Added append-only SQLite v4 triggers and migration/validation tests; CI verification pending.
 
 - [ ] **8. Dashboard**
   - Show truck, assigned driver, current trip, recent activity, trip count, freight recorded, expenses recorded, and outstanding freight.

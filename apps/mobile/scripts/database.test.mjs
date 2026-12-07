@@ -7,7 +7,7 @@ import test from 'node:test';
 
 import {
   DATABASE_MIGRATIONS,
-  createTripExpense,
+  createTripExpense,\n  createDriverSettlementPayment,\n  listDriverSettlementPayments,\n  listDriverSettlements,\n  saveDriverSettlement,
   updateTripExpense,
   deleteTripExpense,
   listTripExpenses,
@@ -77,7 +77,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 3);
+    assert.equal(version.user_version, 4);
 
     await seedTruckAndDriver(database);
 
@@ -589,6 +589,137 @@ test('version 2 to 3 expense migration preserves existing records and installs i
     await assert.rejects(
       database.runAsync('UPDATE trip_expenses SET amount_paise = 1.5 WHERE id = ?', 'legacy-expense'),
       /positive integer number of paise/,
+    );
+  } finally {
+    database.close();
+  }
+});
+
+
+test('driver settlement tracks agreed due, partial payments, and outstanding balance separately', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-07',
+      agreedFreightPaise: 1000000, notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000, note: 'Agreed driver trip payment',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000, paidDate: '2026-12-07', note: 'Advance paid',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 200000, paidDate: '2026-12-08', note: 'Balance part payment',
+    });
+
+    const [settlement] = await listDriverSettlements(database);
+    const payments = await listDriverSettlementPayments(database, settlementId);
+    assert.equal(settlement.id, settlementId);
+    assert.equal(settlement.amountDuePaise, 800000);
+    assert.equal(settlement.totalPaidPaise, 500000);
+    assert.equal(settlement.outstandingPaise, 300000);
+    assert.equal(payments.length, 2);
+    assert.equal(payments[0].amountPaise, 200000);
+    assert.equal(payments[1].note, 'Advance paid');
+
+    await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 900000, note: 'Agreed amount revised',
+    });
+    const [updated] = await listDriverSettlements(database);
+    assert.equal(updated.id, settlementId);
+    assert.equal(updated.amountDuePaise, 900000);
+    assert.equal(updated.totalPaidPaise, 500000);
+    assert.equal(updated.outstandingPaise, 400000);
+  } finally {
+    database.close();
+  }
+});
+
+test('driver settlement rejects invalid amounts, invalid dates, missing records, and overpayment', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-07',
+      agreedFreightPaise: 1000000, notes: '',
+    });
+    await assert.rejects(saveDriverSettlement(database, tripId, {
+      amountDuePaise: 1.5, note: '',
+    }), /valid driver payment due/);
+    await assert.rejects(saveDriverSettlement(database, 'missing-trip', {
+      amountDuePaise: 100, note: '',
+    }), /Trip not found/);
+
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 500000, note: '',
+    });
+    const valid = { amountPaise: 100000, paidDate: '2026-12-07', note: '' };
+    await assert.rejects(createDriverSettlementPayment(database, settlementId, {
+      ...valid, amountPaise: 0,
+    }), /greater than zero/);
+    await assert.rejects(createDriverSettlementPayment(database, settlementId, {
+      ...valid, paidDate: '2026-02-31',
+    }), /valid driver payment date/);
+    await assert.rejects(createDriverSettlementPayment(database, 'missing-settlement', valid), /settlement not found/i);
+    await createDriverSettlementPayment(database, settlementId, valid);
+    await assert.rejects(createDriverSettlementPayment(database, settlementId, {
+      ...valid, amountPaise: 400001,
+    }), /greater than the outstanding/);
+    await assert.rejects(saveDriverSettlement(database, tripId, {
+      amountDuePaise: 99999, note: '',
+    }), /cannot be below payments already recorded/);
+  } finally {
+    database.close();
+  }
+});
+
+test('settlement migration preserves existing records and guards fractional paise and overpayment', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    const migrations = DATABASE_MIGRATIONS.filter((migration) => migration.version <= 3);
+    for (const migration of migrations) await database.execAsync(migration.sql);
+    await database.execAsync('PRAGMA user_version = 3;');
+    await seedTruckAndDriver(database);
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'legacy-settlement-trip', 'primary-truck', 'primary-driver', 'Panipat', 'Delhi',
+      '2026-12-07', 100000, 'completed',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO driver_settlements (
+        id, trip_id, amount_due_paise, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      'legacy-settlement', 'legacy-settlement-trip', 50000,
+      '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO driver_settlement_payments (
+        id, settlement_id, amount_paise, paid_at, created_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      'legacy-payment', 'legacy-settlement', 20000,
+      '2026-12-07', '2026-12-07T10:00:00.000Z',
+    );
+    await initializeDatabase(database);
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const [settlement] = await listDriverSettlements(database);
+    assert.equal(version.user_version, 4);
+    assert.equal(settlement.totalPaidPaise, 20000);
+    await assert.rejects(
+      database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
+      /positive integer paise/,
+    );
+    await assert.rejects(
+      database.runAsync('INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, created_at) VALUES (?, ?, ?, ?, ?)',
+        'overpay', 'legacy-settlement', 30001, '2026-12-08', '2026-12-08T10:00:00.000Z'),
+      /cannot exceed amount due/,
     );
   } finally {
     database.close();

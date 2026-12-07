@@ -173,6 +173,67 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       END;
     `,
   },
+
+  {
+    version: 4,
+    name: 'enforce integer paise and payment limits for driver settlements',
+    sql: `
+      CREATE TRIGGER IF NOT EXISTS trg_driver_settlements_due_insert
+      BEFORE INSERT ON driver_settlements
+      WHEN typeof(NEW.amount_due_paise) != 'integer'
+        OR NEW.amount_due_paise < 0
+      BEGIN
+        SELECT RAISE(ABORT, 'driver settlement due must be a non-negative integer number of paise');
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_driver_settlements_due_update
+      BEFORE UPDATE OF amount_due_paise ON driver_settlements
+      WHEN typeof(NEW.amount_due_paise) != 'integer'
+        OR NEW.amount_due_paise < 0
+        OR NEW.amount_due_paise < COALESCE((
+          SELECT SUM(amount_paise)
+          FROM driver_settlement_payments
+          WHERE settlement_id = OLD.id
+        ), 0)
+      BEGIN
+        SELECT RAISE(ABORT, 'driver settlement due cannot be below payments already recorded');
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_driver_settlement_payments_amount_insert
+      BEFORE INSERT ON driver_settlement_payments
+      WHEN typeof(NEW.amount_paise) != 'integer'
+        OR NEW.amount_paise <= 0
+        OR COALESCE((
+          SELECT SUM(amount_paise)
+          FROM driver_settlement_payments
+          WHERE settlement_id = NEW.settlement_id
+        ), 0) + NEW.amount_paise > COALESCE((
+          SELECT amount_due_paise
+          FROM driver_settlements
+          WHERE id = NEW.settlement_id
+        ), -1)
+      BEGIN
+        SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed amount due');
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_driver_settlement_payments_amount_update
+      BEFORE UPDATE OF amount_paise, settlement_id ON driver_settlement_payments
+      WHEN typeof(NEW.amount_paise) != 'integer'
+        OR NEW.amount_paise <= 0
+        OR COALESCE((
+          SELECT SUM(amount_paise)
+          FROM driver_settlement_payments
+          WHERE settlement_id = NEW.settlement_id AND id != OLD.id
+        ), 0) + NEW.amount_paise > COALESCE((
+          SELECT amount_due_paise
+          FROM driver_settlements
+          WHERE id = NEW.settlement_id
+        ), -1)
+      BEGIN
+        SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed amount due');
+      END;
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
@@ -625,4 +686,160 @@ export async function deleteTripExpense(
   if (result.changes === 0) {
     throw new Error('Expense not found. Refresh the expense list and try again.');
   }
+}
+
+
+export interface DriverSettlementRecord {
+  id: string;
+  tripId: string;
+  amountDuePaise: number;
+  totalPaidPaise: number;
+  outstandingPaise: number;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DriverSettlementPaymentRecord {
+  id: string;
+  settlementId: string;
+  amountPaise: number;
+  paidDate: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface DriverSettlementInput {
+  amountDuePaise: number;
+  note: string;
+}
+
+export interface DriverSettlementPaymentInput {
+  amountPaise: number;
+  paidDate: string;
+  note: string;
+}
+
+export async function listDriverSettlements(
+  database: SQLiteDatabase,
+): Promise<DriverSettlementRecord[]> {
+  return database.getAllAsync<DriverSettlementRecord>(`
+    SELECT
+      s.id,
+      s.trip_id AS tripId,
+      s.amount_due_paise AS amountDuePaise,
+      COALESCE(SUM(p.amount_paise), 0) AS totalPaidPaise,
+      MAX(0, s.amount_due_paise - COALESCE(SUM(p.amount_paise), 0)) AS outstandingPaise,
+      s.note,
+      s.created_at AS createdAt,
+      s.updated_at AS updatedAt
+    FROM driver_settlements s
+    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id
+    GROUP BY s.id
+    ORDER BY s.created_at DESC
+  `);
+}
+
+export async function listDriverSettlementPayments(
+  database: SQLiteDatabase,
+  settlementId?: string,
+): Promise<DriverSettlementPaymentRecord[]> {
+  const sql = `
+    SELECT
+      id,
+      settlement_id AS settlementId,
+      amount_paise AS amountPaise,
+      paid_at AS paidDate,
+      note,
+      created_at AS createdAt
+    FROM driver_settlement_payments
+    ${settlementId ? 'WHERE settlement_id = ?' : ''}
+    ORDER BY paid_at DESC, created_at DESC
+  `;
+  return settlementId
+    ? database.getAllAsync<DriverSettlementPaymentRecord>(sql, settlementId)
+    : database.getAllAsync<DriverSettlementPaymentRecord>(sql);
+}
+
+export async function saveDriverSettlement(
+  database: SQLiteDatabase,
+  tripId: string,
+  input: DriverSettlementInput,
+): Promise<string> {
+  if (!Number.isSafeInteger(input.amountDuePaise) || input.amountDuePaise < 0) {
+    throw new Error('Enter a valid driver payment due in rupees.');
+  }
+  await assertTripExists(database, tripId);
+  const existing = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM driver_settlements WHERE trip_id = ?',
+    tripId,
+  );
+  const now = new Date().toISOString();
+  if (existing) {
+    await database.runAsync(
+      'UPDATE driver_settlements SET amount_due_paise = ?, note = ?, updated_at = ? WHERE id = ?',
+      input.amountDuePaise,
+      input.note.trim() || null,
+      now,
+      existing.id,
+    );
+    return existing.id;
+  }
+
+  const id = createRecordId('settlement');
+  await database.runAsync(
+    `INSERT INTO driver_settlements (
+      id, trip_id, amount_due_paise, note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?)`,
+    id,
+    tripId,
+    input.amountDuePaise,
+    input.note.trim() || null,
+    now,
+    now,
+  );
+  return id;
+}
+
+export async function createDriverSettlementPayment(
+  database: SQLiteDatabase,
+  settlementId: string,
+  input: DriverSettlementPaymentInput,
+): Promise<string> {
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Enter a driver payment greater than zero, using up to two decimal places.');
+  }
+  const paidDate = input.paidDate.trim();
+  if (!isValidCalendarDate(paidDate)) {
+    throw new Error('Enter a valid driver payment date.');
+  }
+  const settlement = await database.getFirstAsync<{ id: string; amountDuePaise: number }>(
+    'SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ?',
+    settlementId,
+  );
+  if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
+
+  const paid = await database.getFirstAsync<{ total: number }>(
+    'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ?',
+    settlementId,
+  );
+  const outstanding = settlement.amountDuePaise - (paid?.total ?? 0);
+  if (input.amountPaise > outstanding) {
+    throw new Error('This payment is greater than the outstanding driver payment due.');
+  }
+
+  const id = createRecordId('driver-payment');
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO driver_settlement_payments (
+      id, settlement_id, amount_paise, paid_at, note, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?)`,
+    id,
+    settlementId,
+    input.amountPaise,
+    paidDate,
+    input.note.trim() || null,
+    now,
+  );
+  return id;
 }
