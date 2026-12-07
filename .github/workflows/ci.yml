@@ -248,6 +248,12 @@ jobs:
           mkdir -p "$base_dir"
           git archive "$BASE_SHA" | tar -x -C "$base_dir"
 
+          # Use the same runtime-source exclusions for both sides of the comparison.
+          # The base commit may not contain this policy file yet.
+          if [[ -f "$GITHUB_WORKSPACE/apps/mobile/.fingerprintignore" ]]; then
+            cp "$GITHUB_WORKSPACE/apps/mobile/.fingerprintignore" "$base_dir/apps/mobile/.fingerprintignore"
+          fi
+
           # A base install/fingerprint failure must never cause a skipped build.
           if ! (
             cd "$base_dir"
