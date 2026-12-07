@@ -230,6 +230,17 @@ test('database constraints reject invalid money and unsupported enum values', as
 
     await assert.rejects(
       database.runAsync(
+        `INSERT INTO trip_collections (
+          id, trip_id, amount_paise, collection_type, collected_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        'fractional-collection', 'trip-1', 1.5, 'advance',
+        '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+        '2026-12-07T09:00:00.000Z',
+      ),
+    );
+
+    await assert.rejects(
+      database.runAsync(
         `INSERT INTO trip_expenses (
           id, trip_id, amount_paise, category, incurred_at, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
