@@ -261,3 +261,116 @@ export async function saveTruckDriverProfile(
     );
   });
 }
+
+
+export type TripStatus = 'in_progress' | 'completed';
+
+export interface TripRecord {
+  id: string;
+  origin: string;
+  destination: string;
+  tripDate: string;
+  agreedFreightPaise: number;
+  status: TripStatus;
+  notes: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTripInput {
+  origin: string;
+  destination: string;
+  tripDate: string;
+  agreedFreightPaise: number;
+  notes: string;
+}
+
+function createRecordId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]> {
+  return database.getAllAsync<TripRecord>(`
+    SELECT
+      id,
+      origin,
+      destination,
+      trip_date AS tripDate,
+      agreed_freight_paise AS agreedFreightPaise,
+      status,
+      notes,
+      completed_at AS completedAt,
+      created_at AS createdAt,
+      updated_at AS updatedAt
+    FROM trips
+    ORDER BY
+      CASE status WHEN 'in_progress' THEN 0 ELSE 1 END,
+      trip_date DESC,
+      created_at DESC
+  `);
+}
+
+export async function createTrip(
+  database: SQLiteDatabase,
+  input: CreateTripInput,
+): Promise<string> {
+  const origin = input.origin.trim();
+  const destination = input.destination.trim();
+  const tripDate = input.tripDate.trim();
+
+  if (!origin) throw new Error('Enter the trip origin.');
+  if (!destination) throw new Error('Enter the trip destination.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tripDate) || Number.isNaN(Date.parse(`${tripDate}T00:00:00.000Z`))) {
+    throw new Error('Enter a valid trip date.');
+  }
+  if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
+    throw new Error('Enter a valid freight amount in rupees.');
+  }
+
+  const profile = await getTruckDriverProfile(database);
+  if (!profile?.truckId || !profile.driverId) {
+    throw new Error('Save the truck and assigned driver profile before creating a trip.');
+  }
+
+  const id = createRecordId('trip');
+  const now = new Date().toISOString();
+
+  await database.runAsync(
+    `INSERT INTO trips (
+      id, truck_id, driver_id, origin, destination, trip_date,
+      agreed_freight_paise, status, notes, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+    id,
+    profile.truckId,
+    profile.driverId,
+    origin,
+    destination,
+    tripDate,
+    input.agreedFreightPaise,
+    input.notes.trim() || null,
+    now,
+    now,
+  );
+
+  return id;
+}
+
+export async function completeTrip(
+  database: SQLiteDatabase,
+  tripId: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+  const result = await database.runAsync(
+    `UPDATE trips
+     SET status = 'completed', completed_at = ?, updated_at = ?
+     WHERE id = ? AND status = 'in_progress'`,
+    now,
+    now,
+    tripId,
+  );
+
+  if (result.changes === 0) {
+    throw new Error('This trip is no longer in progress. Refresh the trip list and try again.');
+  }
+}
