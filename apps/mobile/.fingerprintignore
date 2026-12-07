@@ -1,0 +1,22 @@
+# JavaScript/TypeScript application code is validated on every PR by
+# typecheck, lint, domain/SQLite tests, and Expo Android export.
+# It does not change the generated Android native project.
+#
+# Keep app.config.ts, app.json, package.json, pnpm-lock.yaml, assets,
+# native modules, and config/plugin files fingerprinted.
+app/**/*.js
+app/**/*.jsx
+app/**/*.ts
+app/**/*.tsx
+components/**/*.js
+components/**/*.jsx
+components/**/*.ts
+components/**/*.tsx
+lib/**/*.js
+lib/**/*.jsx
+lib/**/*.ts
+lib/**/*.tsx
+constants/**/*.js
+constants/**/*.jsx
+constants/**/*.ts
+constants/**/*.tsx
