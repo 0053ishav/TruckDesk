@@ -23,12 +23,10 @@ describe("calculateTripFinancials", () => {
     expect(result.tripContributionPaise).toBe(700_000);
   });
 
-  it("does not show a negative remaining freight balance", () => {
+  it("does not show a negative remaining freight balance when over-collected", () => {
     const result = calculateTripFinancials({
       freightAmountPaise: 500_000,
-      collections: [
-        { amountPaise: 600_000, type: "advance" },
-      ],
+      collections: [{ amountPaise: 600_000, type: "advance" }],
       expenses: [],
     });
 
@@ -36,15 +34,41 @@ describe("calculateTripFinancials", () => {
     expect(result.remainingFreightPaise).toBe(0);
   });
 
-  it("does not treat trip completion as financial settlement", () => {
+  it("keeps expenses and driver payment obligation separate", () => {
     const result = calculateTripFinancials({
       freightAmountPaise: 1_000_000,
-      collections: [
-        { amountPaise: 400_000, type: "advance" },
-      ],
+      collections: [],
+      expenses: [{ amountPaise: 80_000, category: "driver_allowance" }],
+      driverPaymentDuePaise: 120_000,
+    });
+
+    expect(result.totalOperatingExpensesPaise).toBe(80_000);
+    expect(result.driverPaymentDuePaise).toBe(120_000);
+    expect(result.tripContributionPaise).toBe(800_000);
+  });
+
+  it("allows a negative trip contribution without calling it net profit", () => {
+    const result = calculateTripFinancials({
+      freightAmountPaise: 100_000,
+      collections: [],
+      expenses: [{ amountPaise: 150_000, category: "diesel" }],
+      driverPaymentDuePaise: 25_000,
+    });
+
+    expect(result.tripContributionPaise).toBe(-75_000);
+  });
+
+  it("handles zero freight and empty financial records", () => {
+    const result = calculateTripFinancials({
+      freightAmountPaise: 0,
+      collections: [],
       expenses: [],
     });
 
-    expect(result.remainingFreightPaise).toBe(600_000);
+    expect(result.totalCollectedPaise).toBe(0);
+    expect(result.remainingFreightPaise).toBe(0);
+    expect(result.totalOperatingExpensesPaise).toBe(0);
+    expect(result.driverPaymentDuePaise).toBe(0);
+    expect(result.tripContributionPaise).toBe(0);
   });
 });
