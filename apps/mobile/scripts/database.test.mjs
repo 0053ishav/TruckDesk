@@ -549,3 +549,48 @@ test('expense database triggers reject fractional paise on insert and update', a
     database.close();
   }
 });
+
+
+test('version 2 to 3 expense migration preserves existing records and installs integer guards', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    const versionOne = DATABASE_MIGRATIONS.find((migration) => migration.version === 1);
+    const versionTwo = DATABASE_MIGRATIONS.find((migration) => migration.version === 2);
+    assert.ok(versionOne);
+    assert.ok(versionTwo);
+    await database.execAsync(versionOne.sql);
+    await database.execAsync(versionTwo.sql);
+    await database.execAsync('PRAGMA user_version = 2;');
+    await seedTruckAndDriver(database);
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'legacy-trip', 'primary-truck', 'primary-driver', 'Panipat', 'Delhi',
+      '2026-12-07', 100000, 'in_progress',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO trip_expenses (
+        id, trip_id, amount_paise, category, incurred_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      'legacy-expense', 'legacy-trip', 25000, 'diesel',
+      '2026-12-07', '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+    );
+
+    await initializeDatabase(database);
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const [expense] = await listTripExpenses(database, 'legacy-trip');
+    assert.equal(version.user_version, 3);
+    assert.equal(expense.id, 'legacy-expense');
+    assert.equal(expense.amountPaise, 25000);
+    await assert.rejects(
+      database.runAsync('UPDATE trip_expenses SET amount_paise = 1.5 WHERE id = ?', 'legacy-expense'),
+      /positive integer number of paise/,
+    );
+  } finally {
+    database.close();
+  }
+});
