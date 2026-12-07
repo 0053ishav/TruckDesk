@@ -301,7 +301,15 @@ function TripCard({
             ) : <Text style={styles.settledNote}>Driver payment fully settled.</Text>}
           </>
         ) : <Text style={styles.noCollections}>No driver trip payment due recorded yet.</Text>}
-        <Pressable accessibilityRole="button" onPress={() => setShowSettlementForm((visible) => !visible)} style={styles.collectionToggle}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setDueAmount(settlement ? (settlement.amountDuePaise / 100).toFixed(2) : '');
+            setSettlementNote(settlement?.note ?? '');
+            setShowSettlementForm((visible) => !visible);
+          }}
+          style={styles.collectionToggle}
+        >
           <Text style={styles.collectionToggleText}>{showSettlementForm ? 'Close settlement form' : settlement ? 'Edit agreed driver payment' : '+ Set driver payment due'}</Text>
         </Pressable>
         {showSettlementForm ? (

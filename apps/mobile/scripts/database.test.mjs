@@ -195,7 +195,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 3);
+    assert.equal(version.user_version, 4);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -555,7 +555,7 @@ test('expense database triggers reject fractional paise on insert and update', a
 });
 
 
-test('version 2 to 3 expense migration preserves existing records and installs integer guards', async () => {
+test('version 2 to 4 migrations preserve existing expense records and install integer guards', async () => {
   const database = new NodeSqliteAdapter();
 
   try {
@@ -587,7 +587,7 @@ test('version 2 to 3 expense migration preserves existing records and installs i
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 3);
+    assert.equal(version.user_version, 4);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
