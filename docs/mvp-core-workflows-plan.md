@@ -1,0 +1,84 @@
+# Android MVP Core Workflows
+
+**Milestone branch:** `feature/mvp-core-workflows`  
+**Base:** `main`  
+**Status:** Planned
+
+## Objective
+
+Deliver a usable Android MVP for a small truck owner to manage truck and driver details, trips, freight collections, trip expenses, driver settlements, and a clear operational financial overview.
+
+## Scope and delivery checklist
+
+- [ ] **1. Connect the shared domain package to Expo**
+  - Reuse shared business types, validation, and financial calculations from the mobile app.
+  - Keep business rules out of screen components.
+
+- [ ] **2. Implement SQLite persistence**
+  - Persist operational records locally for offline use.
+  - Use versioned, forward-safe migrations.
+  - Verify data survives app restarts and migrations.
+
+- [ ] **3. Truck and driver profiles**
+  - View and edit the truck profile.
+  - View and edit the assigned driver's basic profile.
+  - Keep optional personal data to a minimum.
+
+- [ ] **4. Trip management**
+  - Create and view trips, including origin, destination, date, agreed freight, and notes.
+  - Support in-progress and completed trip states.
+  - Preserve trip history when a trip is completed.
+
+- [ ] **5. Freight collections**
+  - Record multiple advances and subsequent collections per trip.
+  - Preserve each collection as a separate dated record.
+  - Show total collected and remaining freight.
+
+- [ ] **6. Trip expenses**
+  - Record dated expenses against a trip.
+  - Initial categories: diesel, toll, driver expense/allowance, food, loading/unloading, repair/maintenance, and other.
+  - Allow correction or deletion with safeguards.
+
+- [ ] **7. Driver settlements**
+  - Record the agreed driver trip payment separately from trip allowances/expenses.
+  - Track amount due and actual amount paid.
+  - Support partial payments if the pilot workflow requires them.
+
+- [ ] **8. Dashboard**
+  - Show truck, assigned driver, current trip, recent activity, trip count, freight recorded, expenses recorded, and outstanding freight.
+  - Use precise labels; do not present trip contribution as net business profit.
+
+- [ ] **9. Validation and tests**
+  - Validate money as integer paise in the domain layer.
+  - Test collection balances, expense totals, driver settlement, and trip contribution.
+  - Test persistence, migration, and invalid-input paths.
+
+- [ ] **10. Android UI refinement**
+  - Keep forms short and touch-friendly.
+  - Use INR formatting and clear empty, loading, success, and error states.
+  - Confirm destructive actions and verify on a physical Android device.
+
+## Financial invariants
+
+1. Agreed freight and cash collected are separate values.
+2. Remaining freight is `max(0, agreed freight - recorded collections)`.
+3. Completing a trip does not settle freight or driver payments.
+4. Operating expenses, driver trip payment obligation, and actual driver payments are distinct.
+5. Trip contribution is an operational estimate, not net business profit.
+6. Financial values use integer paise; never use floating-point currency arithmetic.
+
+## Explicitly out of scope
+
+- GPS/live tracking, route optimization, automatic fuel or toll imports.
+- Driver login, payroll, customer portals, freight marketplace.
+- Online payment processing, GST/accounting, AI/OCR.
+- Vehicle compliance/document reminders and general maintenance management.
+- Production multi-user backend/authentication in this local-first workflow milestone; production readiness requires a separate security and backend gate before real business records rely on the app.
+
+## Delivery approach
+
+Implement the checklist in small, reviewable commits on this single feature branch. Run relevant domain tests, mobile lint/typecheck, Expo Android export, and device checks as appropriate. Update this document as each item is completed. Do not merge until the MVP acceptance checks and required CI checks pass.
+
+## MVP acceptance
+
+The owner can independently create a trip, record freight collections and expenses, track driver settlement separately, complete a trip without losing financial history, and retrieve a correct trip financial summary and dashboard overview.
