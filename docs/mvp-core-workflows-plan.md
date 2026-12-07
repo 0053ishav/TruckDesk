@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** In progress — Stage 1 complete; Stage 2 implementation under verification
+**Status:** In progress — Stages 1–3 complete; Stage 4 underway
 
 ## Objective
 
@@ -15,16 +15,17 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Keep business rules out of screen components.
   - Mobile-facing validated financial entry point added at `apps/mobile/lib/trip-finance.ts`; CI typecheck, domain tests, mobile lint, and Expo Android export passed.
 
-- [ ] **2. Implement SQLite persistence**
+- [x] **2. Implement SQLite persistence**
   - Persist operational records locally for offline use.
   - Use versioned, forward-safe migrations.
   - Verify data survives app restarts and migrations.
-  - Version 2 schema and automated migration/persistence tests added; CI verification is pending.
+  - Version 2 schema, append-only migrations, and automated integration tests passed in CI, including fresh setup, v1 upgrade, reopen persistence, future-version rejection, and invalid-value checks. CI and security workflows passed on commit `5a80ce5`.
 
-- [ ] **3. Truck and driver profiles**
+- [x] **3. Truck and driver profiles**
   - View and edit the truck profile.
   - View and edit the assigned driver's basic profile.
   - Keep optional personal data to a minimum.
+  - Delivered in merged PR #1; profile data is stored in SQLite and surfaced on the home screen. Only basic operational/contact fields are collected.
 
 - [ ] **4. Trip management**
   - Create and view trips, including origin, destination, date, agreed freight, and notes.
