@@ -2,7 +2,6 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,6 +12,8 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+
+import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 
 import {
   createTripExpense,
@@ -68,6 +69,7 @@ function formatDate(value: string): string {
 
 export default function ExpensesScreen() {
   const database = useSQLiteContext();
+  const { showAlert } = useAppAlert();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
   const [selectedTripId, setSelectedTripId] = useState('');
@@ -137,7 +139,7 @@ export default function ExpensesScreen() {
     if (!selectedTripId) return;
     const amountPaise = rupeesToPaise(amount);
     if (amountPaise === null || amountPaise <= 0) {
-      Alert.alert('Check expense amount', 'Enter an amount greater than zero, using up to two decimal places.');
+      showAlert({ title: 'Check expense amount', message: 'Enter an amount greater than zero, using up to two decimal places.' });
       return;
     }
     const input: TripExpenseInput = { amountPaise, category, expenseDate, note };
@@ -150,34 +152,34 @@ export default function ExpensesScreen() {
       }
       await refresh();
       resetForm();
-      Alert.alert('Expense saved', 'The trip expense has been recorded.');
+      showAlert({ title: 'Expense saved', message: 'The trip expense has been recorded.' });
     } catch (error) {
-      Alert.alert('Could not save expense', error instanceof Error ? error.message : 'Please try again.');
+      showAlert({ title: 'Could not save expense', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
       setSaving(false);
     }
   }
 
   function confirmDelete(expense: TripExpenseRecord) {
-    Alert.alert(
-      'Delete this expense?',
-      `${CATEGORY_LABELS[expense.category]} · ${formatMoney(expense.amountPaise)} will be permanently deleted from this trip.`,
-      [
-        { text: 'Keep expense', style: 'cancel' },
+    showAlert({
+      title: 'Delete this expense?',
+      message: `${CATEGORY_LABELS[expense.category]} · ${formatMoney(expense.amountPaise)} will be permanently deleted from this trip.`,
+      actions: [
+        { label: 'Keep expense', style: 'cancel' },
         {
-          text: 'Delete',
+          label: 'Delete',
           style: 'destructive',
           onPress: () => {
             void deleteTripExpense(database, expense.id)
               .then(refresh)
-              .catch((error: unknown) => Alert.alert(
-                'Could not delete expense',
-                error instanceof Error ? error.message : 'Please try again.',
-              ));
+              .catch((error: unknown) => showAlert({
+                title: 'Could not delete expense',
+                message: error instanceof Error ? error.message : 'Please try again.',
+              }));
           },
         },
       ],
-    );
+    });
   }
 
   const selectedTrip = trips.find((trip) => trip.id === selectedTripId) ?? null;

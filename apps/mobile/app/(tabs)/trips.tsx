@@ -2,7 +2,6 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,6 +12,8 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+
+import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
 import {
@@ -128,6 +129,7 @@ function TripCard({
   onSaveSettlement: (tripId: string, amountDuePaise: number, note: string) => Promise<void>;
   onAddSettlementPayment: (settlementId: string, amountPaise: number, paidDate: string, note: string) => Promise<void>;
 }) {
+  const { showAlert } = useAppAlert();
   const active = trip.status === 'in_progress';
   const [showCollectionForm, setShowCollectionForm] = useState(false);
   const [collectionAmount, setCollectionAmount] = useState('');
@@ -161,7 +163,7 @@ function TripCard({
   async function handleSaveCollection() {
     const amountPaise = rupeesToPaise(collectionAmount);
     if (amountPaise === null || amountPaise <= 0) {
-      Alert.alert('Check collection amount', 'Enter an amount greater than zero, using up to two decimal places.');
+      showAlert({ title: 'Check collection amount', message: 'Enter an amount greater than zero, using up to two decimal places.' });
       return;
     }
     setSavingCollection(true);
@@ -177,9 +179,9 @@ function TripCard({
       setCollectionDate(localDateString());
       setCollectionType('advance');
       setShowCollectionForm(false);
-      Alert.alert('Collection saved', 'The freight collection has been recorded.');
+      showAlert({ title: 'Collection saved', message: 'The freight collection has been recorded.' });
     } catch (error) {
-      Alert.alert('Could not save collection', error instanceof Error ? error.message : 'Please try again.');
+      showAlert({ title: 'Could not save collection', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
       setSavingCollection(false);
     }
@@ -187,16 +189,16 @@ function TripCard({
   async function handleSaveSettlementForm() {
     const amountDuePaise = rupeesToPaise(dueAmount);
     if (amountDuePaise === null) {
-      Alert.alert('Check driver payment due', 'Enter zero or a positive amount in rupees, using up to two decimal places.');
+      showAlert({ title: 'Check driver payment due', message: 'Enter zero or a positive amount in rupees, using up to two decimal places.' });
       return;
     }
     setSavingSettlement(true);
     try {
       await onSaveSettlement(trip.id, amountDuePaise, settlementNote);
       setShowSettlementForm(false);
-      Alert.alert('Driver payment due saved', 'The agreed driver trip payment has been recorded.');
+      showAlert({ title: 'Driver payment due saved', message: 'The agreed driver trip payment has been recorded.' });
     } catch (error) {
-      Alert.alert('Could not save driver payment due', error instanceof Error ? error.message : 'Please try again.');
+      showAlert({ title: 'Could not save driver payment due', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
       setSavingSettlement(false);
     }
@@ -206,7 +208,7 @@ function TripCard({
     if (!settlement) return;
     const amountPaise = rupeesToPaise(paymentAmount);
     if (amountPaise === null || amountPaise <= 0) {
-      Alert.alert('Check payment amount', 'Enter an amount greater than zero, using up to two decimal places.');
+      showAlert({ title: 'Check payment amount', message: 'Enter an amount greater than zero, using up to two decimal places.' });
       return;
     }
     setSavingPayment(true);
@@ -215,9 +217,9 @@ function TripCard({
       setPaymentAmount('');
       setPaymentDate(localDateString());
       setPaymentNote('');
-      Alert.alert('Driver payment recorded', 'The payment has been added to the settlement history.');
+      showAlert({ title: 'Driver payment recorded', message: 'The payment has been added to the settlement history.' });
     } catch (error) {
-      Alert.alert('Could not record driver payment', error instanceof Error ? error.message : 'Please try again.');
+      showAlert({ title: 'Could not record driver payment', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
       setSavingPayment(false);
     }
@@ -396,6 +398,7 @@ function TripCard({
 
 export default function TripsScreen() {
   const database = useSQLiteContext();
+  const { showAlert } = useAppAlert();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
@@ -458,7 +461,7 @@ export default function TripsScreen() {
   async function handleCreateTrip() {
     const amount = rupeesToPaise(freightText);
     if (amount === null) {
-      Alert.alert('Check freight amount', 'Enter an amount in rupees, using up to two decimal places.');
+      showAlert({ title: 'Check freight amount', message: 'Enter an amount in rupees, using up to two decimal places.' });
       return;
     }
 
@@ -469,12 +472,12 @@ export default function TripsScreen() {
       setForm(emptyForm());
       setFreightText('');
       setShowForm(false);
-      Alert.alert('Trip created', 'The trip is now saved as in progress.');
+      showAlert({ title: 'Trip created', message: 'The trip is now saved as in progress.' });
     } catch (error) {
-      Alert.alert(
-        'Could not create trip',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
+      showAlert({
+        title: 'Could not create trip',
+        message: error instanceof Error ? error.message : 'Please try again.',
+      });
     } finally {
       setSaving(false);
     }
@@ -497,26 +500,26 @@ export default function TripsScreen() {
   }
 
   function confirmComplete(trip: TripRecord) {
-    Alert.alert(
-      'Complete this trip?',
-      'The trip will move to history. Freight collection and driver settlement will remain separate and can still be recorded.',
-      [
-        { text: 'Keep in progress', style: 'cancel' },
+    showAlert({
+      title: 'Complete this trip?',
+      message: 'The trip will move to history. Freight collection and driver settlement will remain separate and can still be recorded.',
+      actions: [
+        { label: 'Keep in progress', style: 'cancel' },
         {
-          text: 'Complete trip',
+          label: 'Complete trip',
           onPress: () => {
             void completeTrip(database, trip.id)
               .then(refreshTrips)
               .catch((error: unknown) => {
-                Alert.alert(
-                  'Could not complete trip',
-                  error instanceof Error ? error.message : 'Refresh and try again.',
-                );
+                showAlert({
+                  title: 'Could not complete trip',
+                  message: error instanceof Error ? error.message : 'Refresh and try again.',
+                });
               });
           },
         },
       ],
-    );
+    });
   }
 
   const activeTrips = trips.filter((trip) => trip.status === 'in_progress');

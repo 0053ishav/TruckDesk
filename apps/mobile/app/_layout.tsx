@@ -7,6 +7,7 @@ import 'react-native-reanimated';
 
 import { initializeDatabase } from '@/lib/database';
 import { useColorScheme } from '@/components/useColorScheme';
+import { AppAlertProvider } from '@/components/alert-dialog/AppAlertProvider';
 
 export {
   ErrorBoundary,
@@ -49,10 +50,12 @@ function RootLayoutNav() {
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <Stack>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
-      </Stack>
+      <AppAlertProvider>
+        <Stack>
+          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
+        </Stack>
+      </AppAlertProvider>
     </ThemeProvider>
   );
 }
