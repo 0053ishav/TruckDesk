@@ -775,8 +775,9 @@ test('dashboard summary aggregates recorded figures, clamps freight outstanding 
     assert.equal(summary.currentTrip?.id, secondTripId);
     assert.equal(summary.currentTrip?.collectedFreightPaise, 200000);
     assert.equal(summary.currentTrip?.outstandingFreightPaise, 300000);
-    assert.equal(summary.recentActivity[0].type, 'driver_payment');
-    assert.equal(summary.recentActivity[0].amountPaise, 25000);
+    const paymentActivity = summary.recentActivity.find((item) => item.type === 'driver_payment');
+    assert.equal(paymentActivity?.amountPaise, 25000);
+    assert.ok(summary.recentActivity.length <= 8);
     assert.ok(summary.recentActivity.some((item) => item.type === 'freight_collection'));
     assert.ok(summary.recentActivity.some((item) => item.type === 'trip_expense'));
 

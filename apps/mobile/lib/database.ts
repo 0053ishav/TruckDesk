@@ -1013,7 +1013,7 @@ export async function getDashboardSummary(
   ]);
 
   return {
-    profile,
+    profile: profile ?? null,
     tripCount: totals?.tripCount ?? 0,
     freightRecordedPaise: totals?.freightRecordedPaise ?? 0,
     expensesRecordedPaise: totals?.expensesRecordedPaise ?? 0,
