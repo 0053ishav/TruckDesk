@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** In progress — Stages 1–3 complete; Stage 4 implementation under verification
+**Status:** In progress — Stages 1–4 complete; Stage 5 implementation under verification
 
 ## Objective
 
@@ -27,16 +27,17 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Keep optional personal data to a minimum.
   - Delivered in merged PR #1; profile data is stored in SQLite and surfaced on the home screen. Only basic operational/contact fields are collected.
 
-- [ ] **4. Trip management**
+- [x] **4. Trip management**
   - Create and view trips, including origin, destination, date, agreed freight, and notes.
   - Support in-progress and completed trip states.
   - Preserve trip history when a trip is completed.
-  - Implemented trip creation/listing/completion operations and an Android screen; automated lifecycle and validation tests added. CI verification pending.
+  - Implemented trip creation/listing/completion operations and an Android screen; automated lifecycle and validation tests added. CI passed.
 
 - [ ] **5. Freight collections**
   - Record multiple advances and subsequent collections per trip.
   - Preserve each collection as a separate dated record.
   - Show total collected and remaining freight.
+  - Implemented dated advance/subsequent collection records, per-trip history, and collected/remaining freight totals in the trip screen; automated validation and balance tests added. CI verification pending.
 
 - [ ] **6. Trip expenses**
   - Record dated expenses against a trip.
