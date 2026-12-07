@@ -37,13 +37,13 @@ export default function NativeAppAlert({ options, onDismiss }: NativeAppAlertPro
         ) : null}
         <AlertDialog.ConfirmButton>
           <TextButton onClick={() => runAction(confirmAction)}>
-            <Text>{confirmAction.label}</Text>
+            <Text color={confirmAction.style === 'destructive' ? '#B3261E' : undefined}>{confirmAction.label}</Text>
           </TextButton>
         </AlertDialog.ConfirmButton>
         {secondaryAction ? (
           <AlertDialog.DismissButton>
             <TextButton onClick={() => runAction(secondaryAction)}>
-              <Text>{secondaryAction.label}</Text>
+              <Text color={secondaryAction.style === 'destructive' ? '#B3261E' : undefined}>{secondaryAction.label}</Text>
             </TextButton>
           </AlertDialog.DismissButton>
         ) : null}
