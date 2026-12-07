@@ -9,6 +9,8 @@ import {
   DATABASE_MIGRATIONS,
   completeTrip,
   createTrip,
+  createTripCollection,
+  listTripCollections,
   getTruckDriverProfile,
   initializeDatabase,
   listTrips,
@@ -342,6 +344,81 @@ test('trip creation rejects invalid route, date, and paise amounts', async () =>
     await assert.rejects(createTrip(database, { ...base, tripDate: '2026-02-31' }), /valid trip date/);
     await assert.rejects(createTrip(database, { ...base, agreedFreightPaise: -1 }), /valid freight amount/);
     await assert.rejects(createTrip(database, { ...base, agreedFreightPaise: 1.5 }), /valid freight amount/);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('freight collections preserve multiple dated records and calculate remaining freight', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 10000000,
+      notes: '',
+    });
+
+    await createTripCollection(database, tripId, {
+      amountPaise: 2500000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-06',
+      note: 'Booking advance',
+    });
+    await createTripCollection(database, tripId, {
+      amountPaise: 3000000,
+      collectionType: 'subsequent',
+      collectionDate: '2026-12-09',
+      note: 'After delivery',
+    });
+
+    const collections = await listTripCollections(database);
+    const tripCollections = collections.filter((item) => item.tripId === tripId);
+    const totalCollected = tripCollections.reduce((sum, item) => sum + item.amountPaise, 0);
+    const remainingFreight = Math.max(0, 10000000 - totalCollected);
+
+    assert.equal(tripCollections.length, 2);
+    assert.equal(tripCollections[0].collectionType, 'subsequent');
+    assert.equal(tripCollections[0].collectionDate, '2026-12-09');
+    assert.equal(tripCollections[1].collectionType, 'advance');
+    assert.equal(totalCollected, 5500000);
+    assert.equal(remainingFreight, 4500000);
+    assert.equal(tripCollections[1].note, 'Booking advance');
+  } finally {
+    database.close();
+  }
+});
+
+test('freight collection validation rejects invalid amounts, dates, types, and missing trips', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+    const valid = {
+      amountPaise: 10000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-07',
+      note: '',
+    };
+
+    await assert.rejects(createTripCollection(database, tripId, { ...valid, amountPaise: 0 }), /greater than zero/);
+    await assert.rejects(createTripCollection(database, tripId, { ...valid, amountPaise: 1.5 }), /greater than zero/);
+    await assert.rejects(createTripCollection(database, tripId, { ...valid, collectionDate: '2026-02-31' }), /valid collection date/);
+    await assert.rejects(createTripCollection(database, tripId, { ...valid, collectionType: 'cash' }), /Choose advance or subsequent/);
+    await assert.rejects(createTripCollection(database, 'missing-trip', valid), /Trip not found/);
   } finally {
     database.close();
   }
