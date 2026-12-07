@@ -3,6 +3,13 @@ import type {
   TripFinancialSummary,
 } from "./types";
 
+/**
+ * Calculates a trip's recorded operational position.
+ *
+ * Callers that accept untrusted or user-entered values must validate first with
+ * validateTripFinancialInput (or the mobile validated wrapper). This function
+ * deliberately does not silently clamp or repair invalid inputs.
+ */
 export function calculateTripFinancials(
   input: TripFinancialInput
 ): TripFinancialSummary {
@@ -16,8 +23,7 @@ export function calculateTripFinancials(
     0
   );
 
-  const driverPaymentDuePaise =
-    input.driverPaymentDuePaise ?? 0;
+  const driverPaymentDuePaise = input.driverPaymentDuePaise ?? 0;
 
   const remainingFreightPaise = Math.max(
     0,
