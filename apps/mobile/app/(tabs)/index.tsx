@@ -1,16 +1,32 @@
 import { useCallback, useState } from 'react';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { getTruckDriverProfile } from '@/lib/database';
+import {
+  getDashboardSummary,
+  type DashboardActivityRecord,
+  type DashboardSummary,
+} from '@/lib/database';
 
-const metrics = [
-  { label: 'Trips recorded', value: '—', note: 'No trip records yet' },
-  { label: 'Freight recorded', value: '—', note: 'Agreed freight totals' },
-  { label: 'Balance to collect', value: '—', note: 'Based on recorded collections' },
-  { label: 'Expenses recorded', value: '—', note: 'Manually entered expenses' },
-];
+function formatMoney(amountPaise: number): string {
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(amountPaise / 100);
+}
+
+function formatDate(value: string): string {
+  const date = new Date(`${value.slice(0, 10)}T00:00:00.000Z`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(date);
+}
 
 function SectionHeading({ title, detail }: { title: string; detail?: string }) {
   return (
@@ -21,35 +37,92 @@ function SectionHeading({ title, detail }: { title: string; detail?: string }) {
   );
 }
 
+function ActivityIcon({ type }: { type: DashboardActivityRecord['type'] }) {
+  const icon = type === 'trip_created' || type === 'trip_completed'
+    ? '🛣️'
+    : type === 'freight_collection'
+      ? '₹'
+      : type === 'trip_expense'
+        ? '↗'
+        : '🤝';
+  return (
+    <View style={styles.activityIcon}>
+      <Text style={styles.activityEmoji}>{icon}</Text>
+    </View>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  note,
+}: {
+  label: string;
+  value: string;
+  note: string;
+}) {
+  return (
+    <View style={styles.metricCard}>
+      <Text style={styles.metricLabel}>{label}</Text>
+      <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Text style={styles.metricNote}>{note}</Text>
+    </View>
+  );
+}
+
 export default function HomeScreen() {
   const database = useSQLiteContext();
-  const [profile, setProfile] = useState<{
-    registrationNumber: string;
-    nickname: string | null;
-    driverName: string;
-  } | null>(null);
+  const [summary, setSummary] = useState<DashboardSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
-      getTruckDriverProfile(database)
+      setLoading(true);
+      getDashboardSummary(database)
         .then((result) => {
-          if (active) {
-            setProfile(result ? {
-              registrationNumber: result.registrationNumber,
-              nickname: result.nickname,
-              driverName: result.driverName,
-            } : null);
-          }
+          if (!active) return;
+          setSummary(result);
+          setLoadError('');
         })
-        .catch(() => {
-          if (active) setProfile(null);
+        .catch((error: unknown) => {
+          if (!active) return;
+          setLoadError(error instanceof Error ? error.message : 'Could not load dashboard records.');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
         });
       return () => {
         active = false;
       };
     }, [database]),
   );
+
+  const profile = summary?.profile;
+  const currentTrip = summary?.currentTrip;
+  const metrics = summary ? [
+    {
+      label: 'Trips recorded',
+      value: String(summary.tripCount),
+      note: 'All saved trips',
+    },
+    {
+      label: 'Agreed freight',
+      value: formatMoney(summary.freightRecordedPaise),
+      note: 'Total agreed across trips',
+    },
+    {
+      label: 'Outstanding freight',
+      value: formatMoney(summary.outstandingFreightPaise),
+      note: 'Still to collect',
+    },
+    {
+      label: 'Expenses recorded',
+      value: formatMoney(summary.expensesRecordedPaise),
+      note: 'Trip expenses only',
+    },
+  ] : [];
 
   return (
     <ScrollView
@@ -70,9 +143,16 @@ export default function HomeScreen() {
       <View style={styles.welcome}>
         <Text style={styles.pageTitle}>Your business, at a glance.</Text>
         <Text style={styles.pageSubtitle}>
-          Keep track of your truck, trips and money in one place.
+          A clear view of your truck, trips and recorded money movements.
         </Text>
       </View>
+
+      {loadError ? (
+        <View style={styles.errorCard}>
+          <Text style={styles.errorTitle}>Dashboard unavailable</Text>
+          <Text style={styles.errorText}>{loadError}</Text>
+        </View>
+      ) : null}
 
       <View style={styles.setupCard}>
         <View style={styles.setupTopline}>
@@ -98,47 +178,113 @@ export default function HomeScreen() {
       </View>
 
       <SectionHeading title="Business overview" detail="Recorded figures only" />
-      <View style={styles.metricsGrid}>
-        {metrics.map((metric) => (
-          <View key={metric.label} style={styles.metricCard}>
-            <Text style={styles.metricLabel}>{metric.label}</Text>
-            <Text style={styles.metricValue}>{metric.value}</Text>
-            <Text style={styles.metricNote}>{metric.note}</Text>
+      {loading && !summary ? (
+        <View style={styles.loadingCard}>
+          <ActivityIndicator color="#315F91" />
+          <Text style={styles.loadingText}>Loading your business figures…</Text>
+        </View>
+      ) : summary ? (
+        <View style={styles.metricsGrid}>
+          {metrics.map((metric) => (
+            <MetricCard key={metric.label} {...metric} />
+          ))}
+        </View>
+      ) : (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyTitle}>Figures could not be loaded</Text>
+          <Text style={styles.emptyDescription}>Open the Home tab again to retry.</Text>
+        </View>
+      )}
+
+      <SectionHeading title="Current trip" detail="Saved trip status" />
+      {loading && !summary ? (
+        <View style={styles.loadingCard}>
+          <ActivityIndicator color="#315F91" />
+        </View>
+      ) : currentTrip ? (
+        <View style={styles.currentTripCard}>
+          <View style={styles.tripStatusRow}>
+            <Text style={styles.tripStatus}>IN PROGRESS</Text>
+            <Text style={styles.tripDate}>{formatDate(currentTrip.tripDate)}</Text>
           </View>
-        ))}
-      </View>
+          <Text style={styles.routeTitle}>{currentTrip.origin} → {currentTrip.destination}</Text>
+          <View style={styles.tripMoneyRow}>
+            <View style={styles.tripMoneyCell}>
+              <Text style={styles.tripMoneyLabel}>AGREED FREIGHT</Text>
+              <Text style={styles.tripMoneyValue}>{formatMoney(currentTrip.agreedFreightPaise)}</Text>
+            </View>
+            <View style={styles.tripMoneyCell}>
+              <Text style={styles.tripMoneyLabel}>COLLECTED</Text>
+              <Text style={styles.tripMoneyValue}>{formatMoney(currentTrip.collectedFreightPaise)}</Text>
+            </View>
+            <View style={styles.tripMoneyCell}>
+              <Text style={styles.tripMoneyLabel}>TO COLLECT</Text>
+              <Text style={styles.tripMoneyOutstanding}>{formatMoney(currentTrip.outstandingFreightPaise)}</Text>
+            </View>
+          </View>
+          <Link href="/(tabs)/trips" style={styles.textLink}>Open trip records <Text style={styles.linkArrow}>→</Text></Link>
+        </View>
+      ) : (
+        <View style={styles.emptyCard}>
+          <View style={styles.emptyIcon}>
+            <Text style={styles.emptyEmoji}>🛣️</Text>
+          </View>
+          <View style={styles.emptyTextWrap}>
+            <Text style={styles.emptyTitle}>No active trip</Text>
+            <Text style={styles.emptyDescription}>
+              Create a trip to see its route and freight collection position here.
+            </Text>
+          </View>
+          <Link href="/(tabs)/trips" style={styles.textLink}>
+            View trips <Text style={styles.linkArrow}>→</Text>
+          </Link>
+        </View>
+      )}
 
-      <SectionHeading title="Current trip" detail="Live operational status" />
-      <View style={styles.emptyCard}>
-        <View style={styles.emptyIcon}>
-          <Text style={styles.emptyEmoji}>🛣️</Text>
+      <SectionHeading title="Recent activity" detail="Latest saved entries" />
+      {loading && !summary ? (
+        <View style={styles.loadingCard}>
+          <ActivityIndicator color="#315F91" />
+          <Text style={styles.loadingText}>Loading recent activity…</Text>
         </View>
-        <View style={styles.emptyTextWrap}>
-          <Text style={styles.emptyTitle}>No active trip</Text>
-          <Text style={styles.emptyDescription}>
-            When you record a trip, its route and progress will appear here.
-          </Text>
+      ) : summary && summary.recentActivity.length > 0 ? (
+        <View style={styles.activityList}>
+          {summary.recentActivity.map((activity) => (
+            <View key={activity.id} style={styles.activityRow}>
+              <ActivityIcon type={activity.type} />
+              <View style={styles.activityTextWrap}>
+                <Text style={styles.activityTitle}>{activity.title}</Text>
+                <Text style={styles.activityDescription}>{activity.description}</Text>
+                <Text style={styles.activityDate}>{formatDate(activity.activityDate)}</Text>
+              </View>
+              {activity.amountPaise !== null ? (
+                <Text style={styles.activityAmount}>{formatMoney(activity.amountPaise)}</Text>
+              ) : null}
+            </View>
+          ))}
         </View>
-        <Link href="/(tabs)/trips" style={styles.textLink}>
-          View trips <Text style={styles.linkArrow}>→</Text>
-        </Link>
-      </View>
+      ) : (
+        <View style={styles.activityCard}>
+          <View style={styles.activityIcon}>
+            <Text style={styles.activityEmoji}>📋</Text>
+          </View>
+          <View style={styles.activityTextWrap}>
+            <Text style={styles.activityTitle}>Nothing recorded yet</Text>
+            <Text style={styles.activityDescription}>
+              Trips, collections, expenses and driver payments will appear here.
+            </Text>
+          </View>
+        </View>
+      )}
 
-      <SectionHeading title="Recent activity" detail="Your latest entries" />
-      <View style={styles.activityCard}>
-        <View style={styles.activityIcon}>
-          <Text style={styles.activityEmoji}>📋</Text>
-        </View>
-        <View style={styles.activityTextWrap}>
-          <Text style={styles.activityTitle}>Nothing recorded yet</Text>
-          <Text style={styles.activityDescription}>
-            Trips, collections and expenses will show up here as you use Truck Desk.
-          </Text>
-        </View>
+      <View style={styles.quickLinks}>
+        <Link href="/(tabs)/trips" style={styles.quickLink}>Trips <Text style={styles.linkArrow}>→</Text></Link>
+        <Link href="/(tabs)/expenses" style={styles.quickLink}>Expenses <Text style={styles.linkArrow}>→</Text></Link>
+        <Link href="/(tabs)/truck" style={styles.quickLink}>Truck profile <Text style={styles.linkArrow}>→</Text></Link>
       </View>
 
       <Text style={styles.footerNote}>
-        Your figures will update when you add real business records.
+        Recorded operational figures only. This is not audited profit or live vehicle tracking.
       </Text>
     </ScrollView>
   );
@@ -174,7 +320,7 @@ const styles = StyleSheet.create({
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   metricCard: { width: '48%', flexGrow: 1, minHeight: 112, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#E9EDF2', gap: 7 },
   metricLabel: { color: '#68788D', fontSize: 11, fontWeight: '700' },
-  metricValue: { color: '#182B43', fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  metricValue: { color: '#182B43', fontSize: 23, fontWeight: '800', letterSpacing: -0.5 },
   metricNote: { color: '#98A3B1', fontSize: 10, lineHeight: 14 },
   emptyCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 12 },
   emptyIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#F0F4F8', alignItems: 'center', justifyContent: 'center' },
@@ -183,11 +329,34 @@ const styles = StyleSheet.create({
   emptyTitle: { color: '#24364D', fontSize: 14, fontWeight: '800' },
   emptyDescription: { color: '#7D8999', fontSize: 12, lineHeight: 18 },
   textLink: { color: '#315F91', fontSize: 12, fontWeight: '800' },
+  currentTripCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 12 },
+  tripStatusRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  tripStatus: { color: '#1D6A4B', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  tripDate: { color: '#8290A3', fontSize: 10, fontWeight: '700' },
+  routeTitle: { color: '#24364D', fontSize: 17, fontWeight: '800' },
+  tripMoneyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  tripMoneyCell: { flex: 1, minWidth: '28%', gap: 4 },
+  tripMoneyLabel: { color: '#8290A3', fontSize: 8, fontWeight: '800' },
+  tripMoneyValue: { color: '#24364D', fontSize: 12, fontWeight: '800' },
+  tripMoneyOutstanding: { color: '#A14D25', fontSize: 12, fontWeight: '900' },
+  loadingCard: { minHeight: 74, alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 15 },
+  loadingText: { color: '#8290A3', fontSize: 11 },
+  errorCard: { backgroundColor: '#FFF5F2', borderColor: '#F1D4C8', borderWidth: 1, borderRadius: 14, padding: 13, gap: 5 },
+  errorTitle: { color: '#914A32', fontSize: 12, fontWeight: '800' },
+  errorText: { color: '#914A32', fontSize: 11, lineHeight: 16 },
+  activityList: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', paddingHorizontal: 14 },
+  activityRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: '#EEF1F5', paddingVertical: 12 },
+  activityIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#F0F4F8', alignItems: 'center', justifyContent: 'center' },
+  activityEmoji: { color: '#315F91', fontSize: 15, fontWeight: '900' },
+  activityTextWrap: { flex: 1, gap: 3 },
+  activityTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
+  activityDescription: { color: '#7D8999', fontSize: 10, lineHeight: 15 },
+  activityDate: { color: '#9AA5B3', fontSize: 9 },
+  activityAmount: { color: '#24364D', fontSize: 11, fontWeight: '800' },
   activityCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15 },
-  activityIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: '#F0F4F8', alignItems: 'center', justifyContent: 'center' },
+  quickLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  quickLink: { backgroundColor: '#E8EEF5', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#315F91', fontSize: 11, fontWeight: '800' },
   activityEmoji: { fontSize: 17 },
   activityTextWrap: { flex: 1, gap: 4 },
-  activityTitle: { color: '#24364D', fontSize: 13, fontWeight: '800' },
-  activityDescription: { color: '#7D8999', fontSize: 11, lineHeight: 17 },
   footerNote: { color: '#98A3B1', fontSize: 10, textAlign: 'center', marginTop: 2 },
 });

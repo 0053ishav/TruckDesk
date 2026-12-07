@@ -843,3 +843,182 @@ export async function createDriverSettlementPayment(
   );
   return id;
 }
+
+
+export type DashboardActivityType =
+  | 'trip_created'
+  | 'trip_completed'
+  | 'freight_collection'
+  | 'trip_expense'
+  | 'driver_payment';
+
+export interface DashboardActivityRecord {
+  id: string;
+  type: DashboardActivityType;
+  title: string;
+  description: string;
+  amountPaise: number | null;
+  activityDate: string;
+  recordedAt: string;
+  tripId: string;
+}
+
+export interface DashboardCurrentTrip extends TripRecord {
+  collectedFreightPaise: number;
+  outstandingFreightPaise: number;
+}
+
+export interface DashboardSummary {
+  profile: TruckDriverProfile | null;
+  tripCount: number;
+  freightRecordedPaise: number;
+  expensesRecordedPaise: number;
+  outstandingFreightPaise: number;
+  currentTrip: DashboardCurrentTrip | null;
+  recentActivity: DashboardActivityRecord[];
+}
+
+/**
+ * Read the owner's operational dashboard from saved SQLite records.
+ * All monetary totals remain integer paise and are labelled as recorded figures,
+ * not audited profit or live vehicle telemetry.
+ */
+export async function getDashboardSummary(
+  database: SQLiteDatabase,
+): Promise<DashboardSummary> {
+  const [profile, totals, currentTrip, recentActivity] = await Promise.all([
+    getTruckDriverProfile(database),
+    database.getFirstAsync<{
+      tripCount: number;
+      freightRecordedPaise: number;
+      expensesRecordedPaise: number;
+      outstandingFreightPaise: number;
+    }>(`
+      SELECT
+        COUNT(*) AS tripCount,
+        COALESCE(SUM(t.agreed_freight_paise), 0) AS freightRecordedPaise,
+        (SELECT COALESCE(SUM(amount_paise), 0) FROM trip_expenses) AS expensesRecordedPaise,
+        COALESCE(SUM(MAX(
+          0,
+          t.agreed_freight_paise - COALESCE(c.total_collected_paise, 0)
+        )), 0) AS outstandingFreightPaise
+      FROM trips t
+      LEFT JOIN (
+        SELECT trip_id, SUM(amount_paise) AS total_collected_paise
+        FROM trip_collections
+        GROUP BY trip_id
+      ) c ON c.trip_id = t.id
+    `),
+    database.getFirstAsync<DashboardCurrentTrip>(`
+      SELECT
+        t.id,
+        t.origin,
+        t.destination,
+        t.trip_date AS tripDate,
+        t.agreed_freight_paise AS agreedFreightPaise,
+        t.status,
+        t.notes,
+        t.completed_at AS completedAt,
+        t.created_at AS createdAt,
+        t.updated_at AS updatedAt,
+        COALESCE(c.total_collected_paise, 0) AS collectedFreightPaise,
+        MAX(0, t.agreed_freight_paise - COALESCE(c.total_collected_paise, 0))
+          AS outstandingFreightPaise
+      FROM trips t
+      LEFT JOIN (
+        SELECT trip_id, SUM(amount_paise) AS total_collected_paise
+        FROM trip_collections
+        GROUP BY trip_id
+      ) c ON c.trip_id = t.id
+      WHERE t.status = 'in_progress'
+      ORDER BY t.trip_date DESC, t.created_at DESC
+      LIMIT 1
+    `),
+    database.getAllAsync<DashboardActivityRecord>(`
+      SELECT * FROM (
+        SELECT
+          'trip_created' AS type,
+          t.id || '-created' AS id,
+          'Trip recorded' AS title,
+          t.origin || ' → ' || t.destination AS description,
+          t.agreed_freight_paise AS amountPaise,
+          t.trip_date AS activityDate,
+          t.created_at AS recordedAt,
+          t.id AS tripId
+        FROM trips t
+
+        UNION ALL
+
+        SELECT
+          'trip_completed' AS type,
+          t.id || '-completed' AS id,
+          'Trip completed' AS title,
+          t.origin || ' → ' || t.destination AS description,
+          NULL AS amountPaise,
+          substr(t.completed_at, 1, 10) AS activityDate,
+          t.completed_at AS recordedAt,
+          t.id AS tripId
+        FROM trips t
+        WHERE t.completed_at IS NOT NULL
+
+        UNION ALL
+
+        SELECT
+          'freight_collection' AS type,
+          c.id AS id,
+          CASE c.collection_type
+            WHEN 'advance' THEN 'Freight advance received'
+            ELSE 'Freight collection received'
+          END AS title,
+          t.origin || ' → ' || t.destination AS description,
+          c.amount_paise AS amountPaise,
+          c.collected_at AS activityDate,
+          c.created_at AS recordedAt,
+          t.id AS tripId
+        FROM trip_collections c
+        JOIN trips t ON t.id = c.trip_id
+
+        UNION ALL
+
+        SELECT
+          'trip_expense' AS type,
+          e.id AS id,
+          'Trip expense · ' || replace(e.category, '_', ' ') AS title,
+          t.origin || ' → ' || t.destination AS description,
+          e.amount_paise AS amountPaise,
+          e.incurred_at AS activityDate,
+          e.created_at AS recordedAt,
+          t.id AS tripId
+        FROM trip_expenses e
+        JOIN trips t ON t.id = e.trip_id
+
+        UNION ALL
+
+        SELECT
+          'driver_payment' AS type,
+          p.id AS id,
+          'Driver payment recorded' AS title,
+          t.origin || ' → ' || t.destination AS description,
+          p.amount_paise AS amountPaise,
+          p.paid_at AS activityDate,
+          p.created_at AS recordedAt,
+          t.id AS tripId
+        FROM driver_settlement_payments p
+        JOIN driver_settlements s ON s.id = p.settlement_id
+        JOIN trips t ON t.id = s.trip_id
+      )
+      ORDER BY recordedAt DESC, id DESC
+      LIMIT 8
+    `),
+  ]);
+
+  return {
+    profile,
+    tripCount: totals?.tripCount ?? 0,
+    freightRecordedPaise: totals?.freightRecordedPaise ?? 0,
+    expensesRecordedPaise: totals?.expensesRecordedPaise ?? 0,
+    outstandingFreightPaise: totals?.outstandingFreightPaise ?? 0,
+    currentTrip: currentTrip ?? null,
+    recentActivity,
+  };
+}

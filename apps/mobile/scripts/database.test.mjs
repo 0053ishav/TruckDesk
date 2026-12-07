@@ -7,6 +7,7 @@ import test from 'node:test';
 
 import {
   DATABASE_MIGRATIONS,
+  getDashboardSummary,
   createTripExpense,
   createDriverSettlementPayment,
   listDriverSettlementPayments,
@@ -725,6 +726,81 @@ test('settlement migration preserves existing records and guards fractional pais
         'overpay', 'legacy-settlement', 30001, '2026-12-08', '2026-12-08T10:00:00.000Z'),
       /cannot exceed amount due/,
     );
+  } finally {
+    database.close();
+  }
+});
+
+test('dashboard summary aggregates recorded figures, clamps freight outstanding per trip, and lists latest activity', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+
+    const firstTripId = await createTrip(database, {
+      origin: 'Panipat', destination: 'Mumbai', tripDate: '2026-12-05',
+      agreedFreightPaise: 1000000, notes: '',
+    });
+    const secondTripId = await createTrip(database, {
+      origin: 'Delhi', destination: 'Jaipur', tripDate: '2026-12-07',
+      agreedFreightPaise: 500000, notes: '',
+    });
+
+    await createTripCollection(database, firstTripId, {
+      amountPaise: 1200000, collectionType: 'advance',
+      collectionDate: '2026-12-06', note: 'Over-collected entry to test zero floor',
+    });
+    await createTripCollection(database, secondTripId, {
+      amountPaise: 200000, collectionType: 'advance',
+      collectionDate: '2026-12-07', note: 'Advance',
+    });
+    await createTripExpense(database, firstTripId, {
+      amountPaise: 300000, category: 'diesel',
+      expenseDate: '2026-12-06', note: 'Fuel',
+    });
+    const settlementId = await saveDriverSettlement(database, secondTripId, {
+      amountDuePaise: 100000, note: '',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 25000, paidDate: '2026-12-07', note: 'Part payment',
+    });
+
+    const summary = await getDashboardSummary(database);
+    assert.equal(summary.profile?.registrationNumber, 'HR 00 AB 1234');
+    assert.equal(summary.profile?.driverName, 'Test Driver');
+    assert.equal(summary.tripCount, 2);
+    assert.equal(summary.freightRecordedPaise, 1500000);
+    assert.equal(summary.expensesRecordedPaise, 300000);
+    assert.equal(summary.outstandingFreightPaise, 300000);
+    assert.equal(summary.currentTrip?.id, secondTripId);
+    assert.equal(summary.currentTrip?.collectedFreightPaise, 200000);
+    assert.equal(summary.currentTrip?.outstandingFreightPaise, 300000);
+    assert.equal(summary.recentActivity[0].type, 'driver_payment');
+    assert.equal(summary.recentActivity[0].amountPaise, 25000);
+    assert.ok(summary.recentActivity.some((item) => item.type === 'freight_collection'));
+    assert.ok(summary.recentActivity.some((item) => item.type === 'trip_expense'));
+
+    await completeTrip(database, secondTripId);
+    const afterCompletion = await getDashboardSummary(database);
+    assert.equal(afterCompletion.currentTrip?.id, firstTripId);
+    assert.equal(afterCompletion.tripCount, 2);
+  } finally {
+    database.close();
+  }
+});
+
+test('dashboard returns zero totals and empty activity when no trips exist', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    const summary = await getDashboardSummary(database);
+    assert.equal(summary.profile, null);
+    assert.equal(summary.tripCount, 0);
+    assert.equal(summary.freightRecordedPaise, 0);
+    assert.equal(summary.expensesRecordedPaise, 0);
+    assert.equal(summary.outstandingFreightPaise, 0);
+    assert.equal(summary.currentTrip, null);
+    assert.deepEqual(summary.recentActivity, []);
   } finally {
     database.close();
   }

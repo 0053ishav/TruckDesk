@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** In progress — Stages 1–6 complete; Stage 7 implementation under verification
+**Status:** In progress — Stages 1–7 complete; Stage 8 implementation under verification
 
 ## Objective
 
@@ -45,15 +45,16 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Allow correction or deletion with safeguards.
   - Implemented the Expenses tab with trip selection, category-based expense entry, history, totals, editing, and confirmation-protected deletion. Added database integer-paise triggers and CRUD/validation tests passed in CI on commit `56999aa`.
 
-- [ ] **7. Driver settlements**
+- [x] **7. Driver settlements**
   - Record the agreed driver trip payment separately from trip allowances/expenses.
   - Track amount due and actual amount paid.
   - Support partial payments, preserve each payment as a dated record, and calculate outstanding driver payment.
-  - Implemented per-trip agreed driver payment, payment history, partial payments, outstanding balance, and safeguards against overpayment or reducing the due below payments already made. Added append-only SQLite v4 triggers and migration/validation tests; CI verification pending.
+  - Implemented per-trip agreed driver payment, payment history, partial payments, outstanding balance, and safeguards against overpayment or reducing the due below payments already made. Added append-only SQLite v4 triggers and migration/validation tests. TypeScript, lint, Expo export, domain/database tests, Android debug APK, and Security workflows passed on commit `c6b3c1d`.
 
-- [ ] **8. Dashboard**
+- [x] **8. Dashboard**
   - Show truck, assigned driver, current trip, recent activity, trip count, freight recorded, expenses recorded, and outstanding freight.
   - Use precise labels; do not present trip contribution as net business profit.
+  - Implemented a SQLite-backed dashboard summary for profile, trip count, agreed freight, trip expenses, per-trip-clamped outstanding freight, current active trip, and the eight most recently recorded trip/collection/expense/driver-payment events. All totals remain integer paise; empty/loading/error states and refresh-on-focus are handled. Added aggregation and empty-state tests; CI verification pending.
 
 - [ ] **9. Validation and tests**
   - Validate money as integer paise in the domain layer.
