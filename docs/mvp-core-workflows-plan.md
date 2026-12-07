@@ -51,7 +51,7 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Support partial payments, preserve each payment as a dated record, and calculate outstanding driver payment.
   - Implemented per-trip agreed driver payment, payment history, partial payments, outstanding balance, and safeguards against overpayment or reducing the due below payments already made. Added append-only SQLite v4 triggers and migration/validation tests. TypeScript, lint, Expo export, domain/database tests, Android debug APK, and Security workflows passed on commit `c6b3c1d`.
 
-- [x] **8. Dashboard**
+- [ ] **8. Dashboard**
   - Show truck, assigned driver, current trip, recent activity, trip count, freight recorded, expenses recorded, and outstanding freight.
   - Use precise labels; do not present trip contribution as net business profit.
   - Implemented a SQLite-backed dashboard summary for profile, trip count, agreed freight, trip expenses, per-trip-clamped outstanding freight, current active trip, and the eight most recently recorded trip/collection/expense/driver-payment events. All totals remain integer paise; empty/loading/error states and refresh-on-focus are handled. Added aggregation and empty-state tests; CI verification pending.

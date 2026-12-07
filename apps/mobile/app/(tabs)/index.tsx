@@ -356,7 +356,5 @@ const styles = StyleSheet.create({
   activityCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15 },
   quickLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   quickLink: { backgroundColor: '#E8EEF5', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#315F91', fontSize: 11, fontWeight: '800' },
-  activityEmoji: { fontSize: 17 },
-  activityTextWrap: { flex: 1, gap: 4 },
   footerNote: { color: '#98A3B1', fontSize: 10, textAlign: 'center', marginTop: 2 },
 });
