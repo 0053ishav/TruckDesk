@@ -3,6 +3,8 @@ import { useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -183,7 +185,8 @@ export default function ExpensesScreen() {
   const totalExpensesPaise = visibleExpenses.reduce((total, expense) => total + expense.amountPaise, 0);
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <Text style={styles.eyebrow}>MONEY MANAGEMENT</Text>
       <Text style={styles.title}>Trip expenses</Text>
       <Text style={styles.subtitle}>Record and review operating costs against the trip they belong to.</Text>
@@ -276,6 +279,7 @@ export default function ExpensesScreen() {
                   </View>
                   <Text style={styles.fieldLabel}>AMOUNT (₹)</Text>
                   <TextInput
+                    accessibilityLabel="Expense amount in rupees"
                     value={amount}
                     onChangeText={setAmount}
                     placeholder="e.g. 2500.00"
@@ -283,9 +287,9 @@ export default function ExpensesScreen() {
                     style={styles.input}
                   />
                   <Text style={styles.fieldLabel}>EXPENSE DATE (YYYY-MM-DD)</Text>
-                  <TextInput value={expenseDate} onChangeText={setExpenseDate} placeholder="2026-12-07" style={styles.input} />
+                  <TextInput accessibilityLabel="Expense date in YYYY-MM-DD format" value={expenseDate} onChangeText={setExpenseDate} placeholder="2026-12-07" style={styles.input} />
                   <Text style={styles.fieldLabel}>NOTE · OPTIONAL</Text>
-                  <TextInput value={note} onChangeText={setNote} placeholder="Station, receipt reference, or details" style={styles.input} />
+                  <TextInput accessibilityLabel="Optional expense note" value={note} onChangeText={setNote} placeholder="Station, receipt reference, or details" style={styles.input} />
                   <Pressable
                     accessibilityRole="button"
                     disabled={saving}
@@ -327,12 +331,14 @@ export default function ExpensesScreen() {
           ) : null}
         </>
       )}
-    </ScrollView>
+      </ScrollView>
+    </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F6F9' },
+  scroll: { flex: 1 },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 10 },
   eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
@@ -342,7 +348,7 @@ const styles = StyleSheet.create({
   categoryText: { color: '#52647A', fontSize: 10, fontWeight: '700' },
   sectionTitle: { color: '#53657A', fontSize: 10, fontWeight: '900', letterSpacing: 0.8, marginTop: 5 },
   tripPicker: { gap: 8 },
-  tripChoice: { backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E4EAF0', padding: 12, gap: 4 },
+  tripChoice: { minHeight: 56, justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 12, borderWidth: 1, borderColor: '#E4EAF0', padding: 12, gap: 4 },
   tripChoiceSelected: { borderColor: '#315F91', backgroundColor: '#EEF3F8' },
   tripChoiceTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
   tripChoiceTitleSelected: { color: '#244C75' },
@@ -352,18 +358,18 @@ const styles = StyleSheet.create({
   summaryLabel: { color: '#8995A5', fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
   summaryValue: { color: '#182B43', fontSize: 20, fontWeight: '900', marginTop: 4 },
   summaryCount: { color: '#718096', fontSize: 11, fontWeight: '700' },
-  primaryButton: { backgroundColor: '#244C75', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
+  primaryButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#244C75', borderRadius: 12, paddingVertical: 14, alignItems: 'center' },
   primaryButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
   formCard: { backgroundColor: '#FFFFFF', borderRadius: 15, borderWidth: 1, borderColor: '#E9EDF2', padding: 14, gap: 10 },
   formTitle: { color: '#24364D', fontSize: 16, fontWeight: '900', marginBottom: 2 },
   fieldLabel: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  input: { minHeight: 45, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 10, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 10, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
   categoryChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginBottom: 3 },
-  categoryChoice: { borderRadius: 20, borderWidth: 1, borderColor: '#DCE4ED', backgroundColor: '#FFFFFF', paddingHorizontal: 11, paddingVertical: 9 },
+  categoryChoice: { minHeight: 44, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: '#DCE4ED', backgroundColor: '#FFFFFF', paddingHorizontal: 11, paddingVertical: 9 },
   categoryChoiceSelected: { backgroundColor: '#244C75', borderColor: '#244C75' },
   categoryChoiceText: { color: '#52647A', fontSize: 10, fontWeight: '800' },
   categoryChoiceTextSelected: { color: '#FFFFFF' },
-  saveButton: { backgroundColor: '#1D6A4B', paddingVertical: 14, borderRadius: 11, alignItems: 'center', marginTop: 4 },
+  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#1D6A4B', paddingVertical: 14, borderRadius: 11, alignItems: 'center', marginTop: 4 },
   saveButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
   disabledButton: { opacity: 0.6 },
   stateCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 22, alignItems: 'center', gap: 9 },
@@ -380,8 +386,8 @@ const styles = StyleSheet.create({
   expenseNote: { color: '#718096', fontSize: 11, lineHeight: 16 },
   expenseAmount: { color: '#A33E36', fontSize: 14, fontWeight: '900' },
   expenseActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 10 },
-  secondaryButton: { backgroundColor: '#EEF3F8', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9 },
+  secondaryButton: { minHeight: 44, justifyContent: 'center', backgroundColor: '#EEF3F8', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9 },
   secondaryButtonText: { color: '#315F91', fontSize: 10, fontWeight: '900' },
-  deleteButton: { backgroundColor: '#FBEFEE', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9 },
+  deleteButton: { minHeight: 44, justifyContent: 'center', backgroundColor: '#FBEFEE', paddingHorizontal: 14, paddingVertical: 9, borderRadius: 9 },
   deleteButtonText: { color: '#A33E36', fontSize: 10, fontWeight: '900' },
 });
