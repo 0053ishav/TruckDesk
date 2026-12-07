@@ -379,3 +379,88 @@ export async function completeTrip(
     throw new Error('This trip is no longer in progress. Refresh the trip list and try again.');
   }
 }
+
+
+export type TripCollectionType = 'advance' | 'subsequent';
+
+export interface TripCollectionRecord {
+  id: string;
+  tripId: string;
+  amountPaise: number;
+  collectionType: TripCollectionType;
+  collectionDate: string;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTripCollectionInput {
+  amountPaise: number;
+  collectionType: TripCollectionType;
+  collectionDate: string;
+  note: string;
+}
+
+function isValidCalendarDate(value: string): boolean {
+  if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export async function listTripCollections(
+  database: SQLiteDatabase,
+): Promise<TripCollectionRecord[]> {
+  return database.getAllAsync<TripCollectionRecord>(`
+    SELECT
+      id,
+      trip_id AS tripId,
+      amount_paise AS amountPaise,
+      collection_type AS collectionType,
+      collected_at AS collectionDate,
+      note,
+      created_at AS createdAt,
+      updated_at AS updatedAt
+    FROM trip_collections
+    ORDER BY collected_at DESC, created_at DESC
+  `);
+}
+
+export async function createTripCollection(
+  database: SQLiteDatabase,
+  tripId: string,
+  input: CreateTripCollectionInput,
+): Promise<string> {
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Enter a collection amount greater than zero.');
+  }
+  if (input.collectionType !== 'advance' && input.collectionType !== 'subsequent') {
+    throw new Error('Choose advance or subsequent collection.');
+  }
+  const collectionDate = input.collectionDate.trim();
+  if (!isValidCalendarDate(collectionDate)) {
+    throw new Error('Enter a valid collection date.');
+  }
+
+  const trip = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM trips WHERE id = ?',
+    tripId,
+  );
+  if (!trip) throw new Error('Trip not found. Refresh the trip list and try again.');
+
+  const id = createRecordId('collection');
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO trip_collections (
+      id, trip_id, amount_paise, collection_type, collected_at, note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    tripId,
+    input.amountPaise,
+    input.collectionType,
+    collectionDate,
+    input.note.trim() || null,
+    now,
+    now,
+  );
+  return id;
+}
