@@ -48,7 +48,8 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
 - [ ] **7. Driver settlements**
   - Record the agreed driver trip payment separately from trip allowances/expenses.
   - Track amount due and actual amount paid.
-  - Support partial payments, preserve each payment as a dated record, and calculate outstanding driver payment.\n  - Implemented per-trip agreed driver payment, payment history, partial payments, outstanding balance, and safeguards against overpayment or reducing the due below payments already made. Added append-only SQLite v4 triggers and migration/validation tests; CI verification pending.
+  - Support partial payments, preserve each payment as a dated record, and calculate outstanding driver payment.
+  - Implemented per-trip agreed driver payment, payment history, partial payments, outstanding balance, and safeguards against overpayment or reducing the due below payments already made. Added append-only SQLite v4 triggers and migration/validation tests; CI verification pending.
 
 - [ ] **8. Dashboard**
   - Show truck, assigned driver, current trip, recent activity, trip count, freight recorded, expenses recorded, and outstanding freight.

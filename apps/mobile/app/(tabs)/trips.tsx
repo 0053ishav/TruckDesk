@@ -19,10 +19,16 @@ import {
   completeTrip,
   createTrip,
   createTripCollection,
+  createDriverSettlementPayment,
+  listDriverSettlementPayments,
+  listDriverSettlements,
+  saveDriverSettlement,
   listTripCollections,
   listTrips,
   type CreateTripCollectionInput,
   type TripCollectionRecord,
+  type DriverSettlementRecord,
+  type DriverSettlementPaymentRecord,
   type CreateTripInput,
   type TripRecord,
 } from '@/lib/database';
@@ -118,7 +124,15 @@ function TripCard({
   const [collectionDate, setCollectionDate] = useState(localDateString());
   const [collectionType, setCollectionType] = useState<'advance' | 'subsequent'>('advance');
   const [collectionNote, setCollectionNote] = useState('');
-  const [savingCollection, setSavingCollection] = useState(false);\n  const [showSettlementForm, setShowSettlementForm] = useState(false);\n  const [dueAmount, setDueAmount] = useState(settlement ? (settlement.amountDuePaise / 100).toFixed(2) : '');\n  const [settlementNote, setSettlementNote] = useState(settlement?.note ?? '');\n  const [paymentAmount, setPaymentAmount] = useState('');\n  const [paymentDate, setPaymentDate] = useState(localDateString());\n  const [paymentNote, setPaymentNote] = useState('');\n  const [savingSettlement, setSavingSettlement] = useState(false);\n  const [savingPayment, setSavingPayment] = useState(false);
+  const [savingCollection, setSavingCollection] = useState(false);
+  const [showSettlementForm, setShowSettlementForm] = useState(false);
+  const [dueAmount, setDueAmount] = useState(settlement ? (settlement.amountDuePaise / 100).toFixed(2) : '');
+  const [settlementNote, setSettlementNote] = useState(settlement?.note ?? '');
+  const [paymentAmount, setPaymentAmount] = useState('');
+  const [paymentDate, setPaymentDate] = useState(localDateString());
+  const [paymentNote, setPaymentNote] = useState('');
+  const [savingSettlement, setSavingSettlement] = useState(false);
+  const [savingPayment, setSavingPayment] = useState(false);
   const financialResult = calculateValidatedTripFinancials({
     freightAmountPaise: trip.agreedFreightPaise,
     collections: collections.map((item) => ({
@@ -326,7 +340,9 @@ function TripCard({
 export default function TripsScreen() {
   const database = useSQLiteContext();
   const [trips, setTrips] = useState<TripRecord[]>([]);
-  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);\n  const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);\n  const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
+  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
+  const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
+  const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
   const [form, setForm] = useState<CreateTripInput>(emptyForm);
   const [freightText, setFreightText] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -335,23 +351,34 @@ export default function TripsScreen() {
   const [loadError, setLoadError] = useState('');
 
   const refreshTrips = useCallback(async () => {
-    const [records, collectionRecords] = await Promise.all([
+    const [records, collectionRecords, settlementRecords, paymentRecords] = await Promise.all([
       listTrips(database),
       listTripCollections(database),
+      listDriverSettlements(database),
+      listDriverSettlementPayments(database),
     ]);
     setTrips(records);
     setCollections(collectionRecords);
+    setSettlements(settlementRecords);
+    setSettlementPayments(paymentRecords);
   }, [database]);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
-      Promise.all([listTrips(database), listTripCollections(database)])
-        .then(([records, collectionRecords]) => {
+      Promise.all([
+        listTrips(database),
+        listTripCollections(database),
+        listDriverSettlements(database),
+        listDriverSettlementPayments(database),
+      ])
+        .then(([records, collectionRecords, settlementRecords, paymentRecords]) => {
           if (active) {
             setTrips(records);
             setCollections(collectionRecords);
+            setSettlements(settlementRecords);
+            setSettlementPayments(paymentRecords);
             setLoadError('');
           }
         })

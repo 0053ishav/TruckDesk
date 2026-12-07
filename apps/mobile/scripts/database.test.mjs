@@ -7,7 +7,11 @@ import test from 'node:test';
 
 import {
   DATABASE_MIGRATIONS,
-  createTripExpense,\n  createDriverSettlementPayment,\n  listDriverSettlementPayments,\n  listDriverSettlements,\n  saveDriverSettlement,
+  createTripExpense,
+  createDriverSettlementPayment,
+  listDriverSettlementPayments,
+  listDriverSettlements,
+  saveDriverSettlement,
   updateTripExpense,
   deleteTripExpense,
   listTripExpenses,
