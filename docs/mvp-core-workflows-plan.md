@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** In progress — Stages 1–7 complete; Stage 8 implementation under verification
+**Status:** In progress — Stages 1–9 implemented; Stage 10 UI refinements in CI and physical-device acceptance pending
 
 ## Objective
 
@@ -51,20 +51,22 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Support partial payments, preserve each payment as a dated record, and calculate outstanding driver payment.
   - Implemented per-trip agreed driver payment, payment history, partial payments, outstanding balance, and safeguards against overpayment or reducing the due below payments already made. Added append-only SQLite v4 triggers and migration/validation tests. TypeScript, lint, Expo export, domain/database tests, Android debug APK, and Security workflows passed on commit `c6b3c1d`.
 
-- [ ] **8. Dashboard**
+- [x] **8. Dashboard**
   - Show truck, assigned driver, current trip, recent activity, trip count, freight recorded, expenses recorded, and outstanding freight.
   - Use precise labels; do not present trip contribution as net business profit.
-  - Implemented a SQLite-backed dashboard summary for profile, trip count, agreed freight, trip expenses, per-trip-clamped outstanding freight, current active trip, and the eight most recently recorded trip/collection/expense/driver-payment events. All totals remain integer paise; empty/loading/error states and refresh-on-focus are handled. Added aggregation and empty-state tests; CI verification pending.
+  - Implemented a SQLite-backed dashboard summary for profile, trip count, agreed freight, trip expenses, per-trip-clamped outstanding freight, current active trip, and the eight most recently recorded trip/collection/expense/driver-payment events. All totals remain integer paise; empty/loading/error states and refresh-on-focus are handled. Added aggregation and empty-state tests; domain/database tests, Expo export, lint, typecheck, web build and Security passed on commit `04adac2`. A subsequent UI-only branch update is running fresh CI.
 
-- [ ] **9. Validation and tests**
+- [x] **9. Validation and tests**
   - Validate money as integer paise in the domain layer.
   - Test collection balances, expense totals, driver settlement, and trip contribution.
   - Test persistence, migration, and invalid-input paths.
+  - Shared validation rejects invalid integer-paise inputs, unsupported collection/expense types and unsafe aggregate/contribution arithmetic; financial edge-case and SQLite integration tests passed in CI on commit `04adac2`.
 
 - [ ] **10. Android UI refinement**
   - Keep forms short and touch-friendly.
   - Use INR formatting and clear empty, loading, success, and error states.
   - Confirm destructive actions and verify on a physical Android device.
+  - UI refinement committed: expense form now avoids the keyboard on screen resize, labels inputs for accessibility, and uses larger touch targets for trip selection, categories, save, edit and delete controls. Trip form inputs now expose accessibility labels and larger touch targets. Fresh CI is required for these UI changes.
 
 ## Financial invariants
 
@@ -86,6 +88,41 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
 ## Delivery approach
 
 Implement the checklist in small, reviewable commits on this single feature branch. Run relevant domain tests, mobile lint/typecheck, Expo Android export, and device checks as appropriate. Update this document as each item is completed. Do not merge until the MVP acceptance checks and required CI checks pass.
+
+
+## Stage 10 device acceptance record
+
+Do not mark Stage 10 complete until a real Android device has been used with the latest APK built from the current PR head.
+
+### Device and build record
+
+- Device model / Android version: pending owner verification
+- APK workflow run / artifact: pending fresh APK for current UI commit
+- Installed app version / build variant: pending
+- Tester / date: pending
+
+### Manual acceptance checklist
+
+- [ ] App launches without crash; Home, Trips, Expenses and Truck tabs are visible and reachable above Android system navigation.
+- [ ] Profile shows the saved truck and assigned driver; editing and reopening preserves the profile.
+- [ ] Create a trip with route, date, agreed freight and optional note; the trip appears under In progress.
+- [ ] Record an advance and a subsequent freight collection; both records persist and remaining freight is clamped at zero if over-collected.
+- [ ] Record expenses in at least Diesel and Driver allowance categories; totals and history are correct after leaving and reopening the screen.
+- [ ] Set driver payment due, record a partial payment, and verify outstanding amount equals due minus paid; attempt an overpayment and confirm it is rejected.
+- [ ] Complete the trip; it moves to Trip history without deleting collections, expenses or driver settlement records.
+- [ ] Dashboard totals, current trip and recent activity match the records entered above; dashboard wording does not claim audited net profit or live tracking.
+- [ ] Test empty, loading, error and success states where reachable; verify the keyboard does not hide form fields or save actions.
+- [ ] Confirm destructive expense deletion and verify the record disappears only after confirmation.
+- [ ] Force-close and relaunch the app; verify all test records remain.
+- [ ] Capture any layout defects, crashes or incorrect totals before acceptance.
+
+### Acceptance outcome
+
+- Result: pending physical-device test
+- Defects / follow-up commits: pending
+- Accepted by owner: pending
+
+Use test data only. Do not enter real customer or driver personal details during this acceptance run.
 
 ## MVP acceptance
 
