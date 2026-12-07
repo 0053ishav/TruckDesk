@@ -1,0 +1,290 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+
+import {
+  DATABASE_MIGRATIONS,
+  getTruckDriverProfile,
+  initializeDatabase,
+  saveTruckDriverProfile,
+} from '../lib/database.ts';
+
+class NodeSqliteAdapter {
+  constructor(path = ':memory:') {
+    this.database = new DatabaseSync(path);
+  }
+
+  async execAsync(sql) {
+    this.database.exec(sql);
+  }
+
+  async getFirstAsync(sql, ...params) {
+    return this.database.prepare(sql).get(...params);
+  }
+
+  async runAsync(sql, ...params) {
+    return this.database.prepare(sql).run(...params);
+  }
+
+  async withTransactionAsync(callback) {
+    this.database.exec('BEGIN');
+    try {
+      await callback();
+      this.database.exec('COMMIT');
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  close() {
+    this.database.close();
+  }
+}
+
+async function seedTruckAndDriver(database) {
+  await saveTruckDriverProfile(database, {
+    registrationNumber: 'HR 00 AB 1234',
+    nickname: 'Pilot truck',
+    truckNotes: '',
+    driverName: 'Test Driver',
+    driverPhone: '',
+    driverNotes: '',
+  });
+}
+
+test('fresh database applies all migrations and persists operational records after reopen', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'truck-desk-sqlite-'));
+  const path = join(directory, 'truck-desk.db');
+  let database = new NodeSqliteAdapter(path);
+
+  try {
+    await initializeDatabase(database);
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    assert.equal(version.user_version, 2);
+
+    await seedTruckAndDriver(database);
+
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'trip-1',
+      'primary-truck',
+      'primary-driver',
+      'Panipat',
+      'Mumbai',
+      '2026-12-07',
+      12500000,
+      'in_progress',
+      '2026-12-07T08:00:00.000Z',
+      '2026-12-07T08:00:00.000Z',
+    );
+
+    await database.runAsync(
+      `INSERT INTO trip_collections (
+        id, trip_id, amount_paise, collection_type, collected_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      'collection-1',
+      'trip-1',
+      2500000,
+      'advance',
+      '2026-12-07T09:00:00.000Z',
+      '2026-12-07T09:00:00.000Z',
+      '2026-12-07T09:00:00.000Z',
+    );
+
+    await database.runAsync(
+      `INSERT INTO trip_expenses (
+        id, trip_id, amount_paise, category, incurred_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      'expense-1',
+      'trip-1',
+      500000,
+      'diesel',
+      '2026-12-07T10:00:00.000Z',
+      '2026-12-07T10:00:00.000Z',
+      '2026-12-07T10:00:00.000Z',
+    );
+
+    await database.runAsync(
+      `INSERT INTO driver_settlements (
+        id, trip_id, amount_due_paise, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      'settlement-1',
+      'trip-1',
+      1500000,
+      '2026-12-07T11:00:00.000Z',
+      '2026-12-07T11:00:00.000Z',
+    );
+
+    await database.runAsync(
+      `INSERT INTO driver_settlement_payments (
+        id, settlement_id, amount_paise, paid_at, created_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      'payment-1',
+      'settlement-1',
+      500000,
+      '2026-12-07T12:00:00.000Z',
+      '2026-12-07T12:00:00.000Z',
+    );
+
+    database.close();
+    database = new NodeSqliteAdapter(path);
+    await initializeDatabase(database);
+
+    const trip = await database.getFirstAsync(
+      'SELECT agreed_freight_paise FROM trips WHERE id = ?',
+      'trip-1',
+    );
+    const collection = await database.getFirstAsync(
+      'SELECT amount_paise FROM trip_collections WHERE id = ?',
+      'collection-1',
+    );
+    const expense = await database.getFirstAsync(
+      'SELECT amount_paise FROM trip_expenses WHERE id = ?',
+      'expense-1',
+    );
+    const payment = await database.getFirstAsync(
+      'SELECT amount_paise FROM driver_settlement_payments WHERE id = ?',
+      'payment-1',
+    );
+    const profile = await getTruckDriverProfile(database);
+
+    assert.equal(trip.agreed_freight_paise, 12500000);
+    assert.equal(collection.amount_paise, 2500000);
+    assert.equal(expense.amount_paise, 500000);
+    assert.equal(payment.amount_paise, 500000);
+    assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
+    assert.equal(profile.driverName, 'Test Driver');
+  } finally {
+    database.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('upgrading a version 1 database preserves truck and driver data', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    const versionOne = DATABASE_MIGRATIONS.find((migration) => migration.version === 1);
+    assert.ok(versionOne);
+    await database.execAsync(versionOne.sql);
+    await database.execAsync('PRAGMA user_version = 1;');
+
+    await database.runAsync(
+      `INSERT INTO trucks (id, registration_number, created_at, updated_at)
+       VALUES (?, ?, ?, ?)`,
+      'primary-truck',
+      'HR 00 AB 1234',
+      '2026-12-01T00:00:00.000Z',
+      '2026-12-01T00:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO drivers (id, name, created_at, updated_at)
+       VALUES (?, ?, ?, ?)`,
+      'primary-driver',
+      'Existing Driver',
+      '2026-12-01T00:00:00.000Z',
+      '2026-12-01T00:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO truck_driver_assignments (id, truck_id, driver_id, assigned_at)
+       VALUES (?, ?, ?, ?)`,
+      'primary-assignment',
+      'primary-truck',
+      'primary-driver',
+      '2026-12-01T00:00:00.000Z',
+    );
+
+    await initializeDatabase(database);
+
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const profile = await getTruckDriverProfile(database);
+    const tripsTable = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
+    );
+
+    assert.equal(version.user_version, 2);
+    assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
+    assert.equal(profile.driverName, 'Existing Driver');
+    assert.equal(tripsTable.name, 'trips');
+  } finally {
+    database.close();
+  }
+});
+
+test('rejects databases created by a newer app version', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await database.execAsync('PRAGMA user_version = 99;');
+    await assert.rejects(
+      initializeDatabase(database),
+      /newer than this app supports/,
+    );
+  } finally {
+    database.close();
+  }
+});
+
+test('database constraints reject invalid money and unsupported enum values', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver();
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'trip-1',
+      'primary-truck',
+      'primary-driver',
+      'Panipat',
+      'Delhi',
+      '2026-12-07',
+      100000,
+      'in_progress',
+      '2026-12-07T08:00:00.000Z',
+      '2026-12-07T08:00:00.000Z',
+    );
+
+    await assert.rejects(
+      database.runAsync(
+        `INSERT INTO trip_collections (
+          id, trip_id, amount_paise, collection_type, collected_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        'bad-collection',
+        'trip-1',
+        -1,
+        'advance',
+        '2026-12-07T09:00:00.000Z',
+        '2026-12-07T09:00:00.000Z',
+        '2026-12-07T09:00:00.000Z',
+      ),
+    );
+
+    await assert.rejects(
+      database.runAsync(
+        `INSERT INTO trip_expenses (
+          id, trip_id, amount_paise, category, incurred_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        'bad-expense',
+        'trip-1',
+        100,
+        'fuel_card',
+        '2026-12-07T10:00:00.000Z',
+        '2026-12-07T10:00:00.000Z',
+        '2026-12-07T10:00:00.000Z',
+      ),
+    );
+  } finally {
+    database.close();
+  }
+});
