@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** In progress — Stages 1–3 complete; Stage 4 underway
+**Status:** In progress — Stages 1–3 complete; Stage 4 implementation under verification
 
 ## Objective
 
@@ -31,6 +31,7 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Create and view trips, including origin, destination, date, agreed freight, and notes.
   - Support in-progress and completed trip states.
   - Preserve trip history when a trip is completed.
+  - Implemented trip creation/listing/completion operations and an Android screen; automated lifecycle and validation tests added. CI verification pending.
 
 - [ ] **5. Freight collections**
   - Record multiple advances and subsequent collections per trip.
