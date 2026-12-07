@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -12,6 +11,8 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+
+import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 
 import {
   getTruckDriverProfile,
@@ -70,6 +71,7 @@ function Field({
 
 export default function TruckScreen() {
   const database = useSQLiteContext();
+  const { showAlert } = useAppAlert();
   const [form, setForm] = useState<TruckDriverProfileInput>(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -116,7 +118,7 @@ export default function TruckScreen() {
 
   async function handleSave() {
     if (!form.registrationNumber.trim() || !form.driverName.trim()) {
-      Alert.alert('Details required', 'Enter the truck registration number and driver name.');
+      showAlert({ title: 'Details required', message: 'Enter the truck registration number and driver name.' });
       return;
     }
 
@@ -135,12 +137,12 @@ export default function TruckScreen() {
         });
       }
       setSaved(true);
-      Alert.alert('Profile saved', 'Truck and driver details are saved on this device.');
+      showAlert({ title: 'Profile saved', message: 'Truck and driver details are saved on this device.' });
     } catch (error) {
-      Alert.alert(
-        'Could not save',
-        error instanceof Error ? error.message : 'Please try again.',
-      );
+      showAlert({
+        title: 'Could not save',
+        message: error instanceof Error ? error.message : 'Please try again.',
+      });
     } finally {
       setSaving(false);
     }
