@@ -92,6 +92,8 @@ function FormField({
     <View style={styles.field}>
       <Text style={styles.fieldLabel}>{label}</Text>
       <TextInput
+        accessibilityLabel={label}
+        returnKeyType="done"
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
@@ -654,16 +656,16 @@ const styles = StyleSheet.create({
   eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   subtitle: { color: '#718096', fontSize: 13, lineHeight: 20, marginBottom: 5 },
-  newTripButton: { backgroundColor: '#244C75', borderRadius: 13, paddingVertical: 15, alignItems: 'center' },
+  newTripButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#244C75', borderRadius: 13, paddingVertical: 15, alignItems: 'center' },
   newTripButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   formCard: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 13 },
   formTitle: { color: '#24364D', fontSize: 16, fontWeight: '900' },
   field: { gap: 6 },
   fieldLabel: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  input: { minHeight: 47, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
   formHint: { color: '#8995A5', fontSize: 10, lineHeight: 15 },
-  saveButton: { backgroundColor: '#1D6A4B', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
+  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#1D6A4B', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
   saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   disabledButton: { opacity: 0.6 },
   errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
@@ -713,18 +715,18 @@ const styles = StyleSheet.create({
   collectionNote: { color: '#8290A3', fontSize: 10 },
   collectionAmount: { color: '#1D6A4B', fontSize: 12, fontWeight: '900' },
   noCollections: { color: '#8A97A8', fontSize: 10, paddingVertical: 2 },
-  collectionToggle: { backgroundColor: '#EEF3F8', borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
+  collectionToggle: { minHeight: 44, justifyContent: 'center', backgroundColor: '#EEF3F8', borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
   collectionToggleText: { color: '#315F91', fontSize: 11, fontWeight: '900' },
   collectionForm: { backgroundColor: '#F8FAFC', borderRadius: 12, borderWidth: 1, borderColor: '#E7EDF3', padding: 12, gap: 11 },
   collectionTypeChoices: { flexDirection: 'row', gap: 8 },
-  collectionTypeChoice: { flex: 1, borderRadius: 9, borderWidth: 1, borderColor: '#DCE4ED', paddingVertical: 10, alignItems: 'center', backgroundColor: '#FFFFFF' },
+  collectionTypeChoice: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 9, borderWidth: 1, borderColor: '#DCE4ED', paddingVertical: 10, alignItems: 'center', backgroundColor: '#FFFFFF' },
   collectionTypeChoiceSelected: { backgroundColor: '#244C75', borderColor: '#244C75' },
   collectionTypeChoiceText: { color: '#52647A', fontSize: 11, fontWeight: '800' },
   collectionTypeChoiceTextSelected: { color: '#FFFFFF' },
   tripFooter: { borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   freightLabel: { color: '#8995A5', fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
   freightValue: { color: '#182B43', fontSize: 17, fontWeight: '900', marginTop: 3 },
-  completeButton: { backgroundColor: '#EEF3F8', paddingHorizontal: 13, paddingVertical: 11, borderRadius: 10 },
+  completeButton: { minHeight: 44, justifyContent: 'center', backgroundColor: '#EEF3F8', paddingHorizontal: 13, paddingVertical: 11, borderRadius: 10 },
   completeButtonText: { color: '#315F91', fontSize: 11, fontWeight: '900' },
   completedNote: { color: '#748195', fontSize: 10, fontWeight: '700' },
   tripNotes: { color: '#7D8999', fontSize: 11, lineHeight: 16 },
