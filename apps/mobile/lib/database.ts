@@ -154,6 +154,25 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         ON driver_settlement_payments(settlement_id, paid_at DESC);
     `,
   },
+  {
+    version: 3,
+    name: 'enforce integer paise for trip expenses',
+    sql: `
+      CREATE TRIGGER IF NOT EXISTS trg_trip_expenses_integer_amount_insert
+      BEFORE INSERT ON trip_expenses
+      WHEN typeof(NEW.amount_paise) != 'integer' OR NEW.amount_paise <= 0
+      BEGIN
+        SELECT RAISE(ABORT, 'trip expense amount must be a positive integer number of paise');
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_trip_expenses_integer_amount_update
+      BEFORE UPDATE OF amount_paise ON trip_expenses
+      WHEN typeof(NEW.amount_paise) != 'integer' OR NEW.amount_paise <= 0
+      BEGIN
+        SELECT RAISE(ABORT, 'trip expense amount must be a positive integer number of paise');
+      END;
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
@@ -463,4 +482,147 @@ export async function createTripCollection(
     now,
   );
   return id;
+}
+
+
+export type TripExpenseCategory =
+  | 'diesel'
+  | 'toll'
+  | 'driver_allowance'
+  | 'food'
+  | 'loading_unloading'
+  | 'repair_maintenance'
+  | 'other';
+
+export interface TripExpenseRecord {
+  id: string;
+  tripId: string;
+  amountPaise: number;
+  category: TripExpenseCategory;
+  expenseDate: string;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TripExpenseInput {
+  amountPaise: number;
+  category: TripExpenseCategory;
+  expenseDate: string;
+  note: string;
+}
+
+const TRIP_EXPENSE_CATEGORIES: readonly TripExpenseCategory[] = [
+  'diesel',
+  'toll',
+  'driver_allowance',
+  'food',
+  'loading_unloading',
+  'repair_maintenance',
+  'other',
+];
+
+function validateTripExpenseInput(input: TripExpenseInput): void {
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Enter an expense amount greater than zero, with up to two decimal places.');
+  }
+  if (!TRIP_EXPENSE_CATEGORIES.includes(input.category)) {
+    throw new Error('Choose a valid expense category.');
+  }
+  if (!isValidCalendarDate(input.expenseDate.trim())) {
+    throw new Error('Enter a valid expense date.');
+  }
+}
+
+export async function listTripExpenses(
+  database: SQLiteDatabase,
+  tripId?: string,
+): Promise<TripExpenseRecord[]> {
+  const sql = `
+    SELECT
+      id,
+      trip_id AS tripId,
+      amount_paise AS amountPaise,
+      category,
+      incurred_at AS expenseDate,
+      note,
+      created_at AS createdAt,
+      updated_at AS updatedAt
+    FROM trip_expenses
+    ${tripId ? 'WHERE trip_id = ?' : ''}
+    ORDER BY incurred_at DESC, created_at DESC
+  `;
+  return tripId
+    ? database.getAllAsync<TripExpenseRecord>(sql, tripId)
+    : database.getAllAsync<TripExpenseRecord>(sql);
+}
+
+async function assertTripExists(database: SQLiteDatabase, tripId: string): Promise<void> {
+  const trip = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM trips WHERE id = ?',
+    tripId,
+  );
+  if (!trip) throw new Error('Trip not found. Refresh the trip list and try again.');
+}
+
+export async function createTripExpense(
+  database: SQLiteDatabase,
+  tripId: string,
+  input: TripExpenseInput,
+): Promise<string> {
+  validateTripExpenseInput(input);
+  await assertTripExists(database, tripId);
+
+  const id = createRecordId('expense');
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO trip_expenses (
+      id, trip_id, amount_paise, category, incurred_at, note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    tripId,
+    input.amountPaise,
+    input.category,
+    input.expenseDate.trim(),
+    input.note.trim() || null,
+    now,
+    now,
+  );
+  return id;
+}
+
+export async function updateTripExpense(
+  database: SQLiteDatabase,
+  expenseId: string,
+  input: TripExpenseInput,
+): Promise<void> {
+  validateTripExpenseInput(input);
+  const now = new Date().toISOString();
+  const result = await database.runAsync(
+    `UPDATE trip_expenses
+     SET amount_paise = ?, category = ?, incurred_at = ?, note = ?, updated_at = ?
+     WHERE id = ?`,
+    input.amountPaise,
+    input.category,
+    input.expenseDate.trim(),
+    input.note.trim() || null,
+    now,
+    expenseId,
+  );
+  if (result.changes === 0) {
+    throw new Error('Expense not found. Refresh the expense list and try again.');
+  }
+}
+
+export async function deleteTripExpense(
+  database: SQLiteDatabase,
+  expenseId: string,
+): Promise<void> {
+  const result = await database.runAsync(
+    'DELETE FROM trip_expenses WHERE id = ?',
+    expenseId,
+  );
+  if (result.changes === 0) {
+    throw new Error('Expense not found. Refresh the expense list and try again.');
+  }
 }
