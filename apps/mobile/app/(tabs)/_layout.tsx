@@ -36,14 +36,14 @@ export default function TabLayout() {
         name="expenses"
         options={{
           title: 'Expenses',
-          tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'receipt.fill', android: 'receipt-long', web: 'receipt' }} tintColor={color} size={21} />,
+          tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={color} size={21} />,
         }}
       />
       <Tabs.Screen
         name="truck"
         options={{
           title: 'Truck',
-          tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'truck.box.fill', android: 'local-shipping', web: 'local-shipping' }} tintColor={color} size={21} />,
+          tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={color} size={21} />,
         }}
       />
     </Tabs>
