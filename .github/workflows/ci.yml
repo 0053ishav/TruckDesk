@@ -127,6 +127,9 @@ jobs:
       - name: Run domain tests
         run: pnpm --filter @truck-desk/domain test
 
+      - name: Run SQLite persistence and migration tests
+        run: pnpm --filter mobile test:database
+
   web_build:
     name: Web production build
     runs-on: ubuntu-latest
