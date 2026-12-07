@@ -321,7 +321,12 @@ export async function createTrip(
 
   if (!origin) throw new Error('Enter the trip origin.');
   if (!destination) throw new Error('Enter the trip destination.');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(tripDate) || Number.isNaN(Date.parse(`${tripDate}T00:00:00.000Z`))) {
+  const parsedTripDate = new Date(`${tripDate}T00:00:00.000Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(tripDate) ||
+    Number.isNaN(parsedTripDate.getTime()) ||
+    parsedTripDate.toISOString().slice(0, 10) !== tripDate
+  ) {
     throw new Error('Enter a valid trip date.');
   }
   if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
