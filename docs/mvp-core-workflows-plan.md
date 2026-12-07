@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** Planned
+**Status:** In progress — Stage 1 complete; Stage 2 implementation under verification
 
 ## Objective
 
@@ -10,14 +10,16 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
 
 ## Scope and delivery checklist
 
-- [ ] **1. Connect the shared domain package to Expo**
+- [x] **1. Connect the shared domain package to Expo**
   - Reuse shared business types, validation, and financial calculations from the mobile app.
   - Keep business rules out of screen components.
+  - Mobile-facing validated financial entry point added at `apps/mobile/lib/trip-finance.ts`; CI typecheck, domain tests, mobile lint, and Expo Android export passed.
 
 - [ ] **2. Implement SQLite persistence**
   - Persist operational records locally for offline use.
   - Use versioned, forward-safe migrations.
   - Verify data survives app restarts and migrations.
+  - Version 2 schema and automated migration/persistence tests added; CI verification is pending.
 
 - [ ] **3. Truck and driver profiles**
   - View and edit the truck profile.
