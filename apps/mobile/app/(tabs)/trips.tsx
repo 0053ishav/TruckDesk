@@ -17,7 +17,11 @@ import { useSQLiteContext } from 'expo-sqlite';
 import {
   completeTrip,
   createTrip,
+  createTripCollection,
+  listTripCollections,
   listTrips,
+  type CreateTripCollectionInput,
+  type TripCollectionRecord,
   type CreateTripInput,
   type TripRecord,
 } from '@/lib/database';
@@ -98,12 +102,51 @@ function FormField({
 
 function TripCard({
   trip,
+  collections,
   onComplete,
+  onAddCollection,
 }: {
   trip: TripRecord;
+  collections: TripCollectionRecord[];
   onComplete: (trip: TripRecord) => void;
+  onAddCollection: (tripId: string, input: CreateTripCollectionInput) => Promise<void>;
 }) {
   const active = trip.status === 'in_progress';
+  const [showCollectionForm, setShowCollectionForm] = useState(false);
+  const [collectionAmount, setCollectionAmount] = useState('');
+  const [collectionDate, setCollectionDate] = useState(localDateString());
+  const [collectionType, setCollectionType] = useState<'advance' | 'subsequent'>('advance');
+  const [collectionNote, setCollectionNote] = useState('');
+  const [savingCollection, setSavingCollection] = useState(false);
+  const totalCollectedPaise = collections.reduce((total, item) => total + item.amountPaise, 0);
+  const remainingFreightPaise = Math.max(0, trip.agreedFreightPaise - totalCollectedPaise);
+
+  async function handleSaveCollection() {
+    const amountPaise = rupeesToPaise(collectionAmount);
+    if (amountPaise === null || amountPaise <= 0) {
+      Alert.alert('Check collection amount', 'Enter an amount greater than zero, using up to two decimal places.');
+      return;
+    }
+    setSavingCollection(true);
+    try {
+      await onAddCollection(trip.id, {
+        amountPaise,
+        collectionType,
+        collectionDate,
+        note: collectionNote,
+      });
+      setCollectionAmount('');
+      setCollectionNote('');
+      setCollectionDate(localDateString());
+      setCollectionType('advance');
+      setShowCollectionForm(false);
+      Alert.alert('Collection saved', 'The freight collection has been recorded.');
+    } catch (error) {
+      Alert.alert('Could not save collection', error instanceof Error ? error.message : 'Please try again.');
+    } finally {
+      setSavingCollection(false);
+    }
+  }
   return (
     <View style={styles.tripCard}>
       <View style={styles.tripTop}>
@@ -125,6 +168,73 @@ function TripCard({
           <Text style={styles.routeText}>{trip.destination}</Text>
         </View>
       </View>
+      <View style={styles.collectionSummary}>
+        <View>
+          <Text style={styles.freightLabel}>FREIGHT COLLECTED</Text>
+          <Text style={styles.collectionTotal}>{formatMoney(totalCollectedPaise)}</Text>
+        </View>
+        <View style={styles.remainingBlock}>
+          <Text style={styles.freightLabel}>REMAINING FREIGHT</Text>
+          <Text style={styles.remainingValue}>{formatMoney(remainingFreightPaise)}</Text>
+        </View>
+      </View>
+      {collections.length ? (
+        <View style={styles.collectionList}>
+          {collections.map((item) => (
+            <View key={item.id} style={styles.collectionRow}>
+              <View style={styles.collectionDetails}>
+                <Text style={styles.collectionType}>{item.collectionType === 'advance' ? 'Advance' : 'Subsequent collection'}</Text>
+                <Text style={styles.collectionDate}>{formatTripDate(item.collectionDate)}</Text>
+                {item.note ? <Text style={styles.collectionNote}>{item.note}</Text> : null}
+              </View>
+              <Text style={styles.collectionAmount}>{formatMoney(item.amountPaise)}</Text>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <Text style={styles.noCollections}>No freight collections recorded yet.</Text>
+      )}
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setShowCollectionForm((visible) => !visible)}
+        style={styles.collectionToggle}
+      >
+        <Text style={styles.collectionToggleText}>{showCollectionForm ? 'Close collection form' : '+ Record collection'}</Text>
+      </Pressable>
+      {showCollectionForm ? (
+        <View style={styles.collectionForm}>
+          <Text style={styles.formTitle}>New freight collection</Text>
+          <View style={styles.collectionTypeChoices}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: collectionType === 'advance' }}
+              onPress={() => setCollectionType('advance')}
+              style={[styles.collectionTypeChoice, collectionType === 'advance' && styles.collectionTypeChoiceSelected]}
+            >
+              <Text style={[styles.collectionTypeChoiceText, collectionType === 'advance' && styles.collectionTypeChoiceTextSelected]}>Advance</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: collectionType === 'subsequent' }}
+              onPress={() => setCollectionType('subsequent')}
+              style={[styles.collectionTypeChoice, collectionType === 'subsequent' && styles.collectionTypeChoiceSelected]}
+            >
+              <Text style={[styles.collectionTypeChoiceText, collectionType === 'subsequent' && styles.collectionTypeChoiceTextSelected]}>Subsequent</Text>
+            </Pressable>
+          </View>
+          <FormField label="AMOUNT RECEIVED (₹)" value={collectionAmount} onChangeText={setCollectionAmount} placeholder="e.g. 15000" keyboardType="decimal-pad" />
+          <FormField label="COLLECTION DATE (YYYY-MM-DD)" value={collectionDate} onChangeText={setCollectionDate} placeholder="e.g. 2026-12-07" />
+          <FormField label="NOTE · OPTIONAL" value={collectionNote} onChangeText={setCollectionNote} placeholder="Who paid or any reference" />
+          <Pressable
+            accessibilityRole="button"
+            disabled={savingCollection}
+            onPress={() => void handleSaveCollection()}
+            style={[styles.saveButton, savingCollection && styles.disabledButton]}
+          >
+            <Text style={styles.saveButtonText}>{savingCollection ? 'Saving collection…' : 'Save collection'}</Text>
+          </Pressable>
+        </View>
+      ) : null}
       <View style={styles.tripFooter}>
         <View>
           <Text style={styles.freightLabel}>AGREED FREIGHT</Text>
@@ -150,6 +260,7 @@ function TripCard({
 export default function TripsScreen() {
   const database = useSQLiteContext();
   const [trips, setTrips] = useState<TripRecord[]>([]);
+  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
   const [form, setForm] = useState<CreateTripInput>(emptyForm);
   const [freightText, setFreightText] = useState('');
   const [showForm, setShowForm] = useState(false);
@@ -158,18 +269,23 @@ export default function TripsScreen() {
   const [loadError, setLoadError] = useState('');
 
   const refreshTrips = useCallback(async () => {
-    const records = await listTrips(database);
+    const [records, collectionRecords] = await Promise.all([
+      listTrips(database),
+      listTripCollections(database),
+    ]);
     setTrips(records);
+    setCollections(collectionRecords);
   }, [database]);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
-      listTrips(database)
-        .then((records) => {
+      Promise.all([listTrips(database), listTripCollections(database)])
+        .then(([records, collectionRecords]) => {
           if (active) {
             setTrips(records);
+            setCollections(collectionRecords);
             setLoadError('');
           }
         })
@@ -212,6 +328,12 @@ export default function TripsScreen() {
     } finally {
       setSaving(false);
     }
+  }
+
+
+  async function handleAddCollection(tripId: string, input: CreateTripCollectionInput) {
+    await createTripCollection(database, tripId, input);
+    await refreshTrips();
   }
 
   function confirmComplete(trip: TripRecord) {
@@ -323,7 +445,13 @@ export default function TripsScreen() {
               <Text style={styles.sectionCount}>{activeTrips.length}</Text>
             </View>
             {activeTrips.length ? activeTrips.map((trip) => (
-              <TripCard key={trip.id} trip={trip} onComplete={confirmComplete} />
+              <TripCard
+                key={trip.id}
+                trip={trip}
+                collections={collections.filter((item) => item.tripId === trip.id)}
+                onComplete={confirmComplete}
+                onAddCollection={handleAddCollection}
+              />
             )) : (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyIcon}>🛣️</Text>
@@ -387,6 +515,26 @@ const styles = StyleSheet.create({
   destinationDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#315F91' },
   routeLine: { height: 11, width: 1, backgroundColor: '#C7D0DB', marginLeft: 3 },
   routeText: { color: '#24364D', fontSize: 15, fontWeight: '800' },
+  collectionSummary: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
+  collectionTotal: { color: '#1D6A4B', fontSize: 16, fontWeight: '900', marginTop: 3 },
+  remainingBlock: { alignItems: 'flex-end' },
+  remainingValue: { color: '#315F91', fontSize: 16, fontWeight: '900', marginTop: 3 },
+  collectionList: { borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 8, gap: 9 },
+  collectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  collectionDetails: { flex: 1, gap: 2 },
+  collectionType: { color: '#34475E', fontSize: 11, fontWeight: '800' },
+  collectionDate: { color: '#8290A3', fontSize: 10 },
+  collectionNote: { color: '#8290A3', fontSize: 10 },
+  collectionAmount: { color: '#1D6A4B', fontSize: 12, fontWeight: '900' },
+  noCollections: { color: '#8A97A8', fontSize: 10, paddingVertical: 2 },
+  collectionToggle: { backgroundColor: '#EEF3F8', borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
+  collectionToggleText: { color: '#315F91', fontSize: 11, fontWeight: '900' },
+  collectionForm: { backgroundColor: '#F8FAFC', borderRadius: 12, borderWidth: 1, borderColor: '#E7EDF3', padding: 12, gap: 11 },
+  collectionTypeChoices: { flexDirection: 'row', gap: 8 },
+  collectionTypeChoice: { flex: 1, borderRadius: 9, borderWidth: 1, borderColor: '#DCE4ED', paddingVertical: 10, alignItems: 'center', backgroundColor: '#FFFFFF' },
+  collectionTypeChoiceSelected: { backgroundColor: '#244C75', borderColor: '#244C75' },
+  collectionTypeChoiceText: { color: '#52647A', fontSize: 11, fontWeight: '800' },
+  collectionTypeChoiceTextSelected: { color: '#FFFFFF' },
   tripFooter: { borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   freightLabel: { color: '#8995A5', fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
   freightValue: { color: '#182B43', fontSize: 17, fontWeight: '900', marginTop: 3 },
