@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
 import {
   completeTrip,
   createTrip,
@@ -51,7 +52,7 @@ function formatMoney(paise: number): string {
 }
 
 function formatTripDate(value: string): string {
-  return new Date(`${value}T00:00:00`).toLocaleDateString('en-IN', {
+  return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -118,8 +119,20 @@ function TripCard({
   const [collectionType, setCollectionType] = useState<'advance' | 'subsequent'>('advance');
   const [collectionNote, setCollectionNote] = useState('');
   const [savingCollection, setSavingCollection] = useState(false);
-  const totalCollectedPaise = collections.reduce((total, item) => total + item.amountPaise, 0);
-  const remainingFreightPaise = Math.max(0, trip.agreedFreightPaise - totalCollectedPaise);
+  const financialResult = calculateValidatedTripFinancials({
+    freightAmountPaise: trip.agreedFreightPaise,
+    collections: collections.map((item) => ({
+      amountPaise: item.amountPaise,
+      type: item.collectionType,
+    })),
+    expenses: [],
+  });
+  const totalCollectedPaise = financialResult.valid
+    ? financialResult.summary.totalCollectedPaise
+    : 0;
+  const remainingFreightPaise = financialResult.valid
+    ? financialResult.summary.remainingFreightPaise
+    : 0;
 
   async function handleSaveCollection() {
     const amountPaise = rupeesToPaise(collectionAmount);
