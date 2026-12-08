@@ -47,8 +47,8 @@ export default function TabLayout() {
       <Tabs.Screen
         name="truck"
         options={{
-          title: 'Truck',
-          tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={color} size={21} />,
+          title: 'Settings',
+          tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} tintColor={color} size={21} />,
         }}
       />
     </Tabs>
