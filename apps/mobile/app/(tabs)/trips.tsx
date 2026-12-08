@@ -12,6 +12,9 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { SymbolView } from 'expo-symbols';
+
+import { DateField } from '@/components/DateField';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 
@@ -243,39 +246,79 @@ function TripCard({
         style={styles.tripSummary}
       >
         <View style={styles.tripSummaryTop}>
-          <Text style={styles.tripNumber}>TRIP {tripNumber}</Text>
+          <View style={styles.tripNumberWrap}>
+            <SymbolView name={{ ios: 'number', android: 'tag', web: 'tag' }} tintColor="#315F91" size={13} />
+            <Text style={styles.tripNumber}>TRIP {tripNumber}</Text>
+          </View>
           <View style={[styles.statusPill, active ? styles.activePill : styles.completedPill]}>
+            <SymbolView
+              name={{ ios: active ? 'arrow.trianglehead.2.clockwise.rotate.90' : 'checkmark.circle.fill', android: active ? 'local_shipping' : 'check_circle', web: active ? 'local_shipping' : 'check_circle' }}
+              tintColor={active ? '#23734F' : '#536C89'}
+              size={12}
+            />
             <Text style={[styles.statusText, active ? styles.activeText : styles.completedText]}>
               {active ? 'IN PROGRESS' : 'COMPLETED'}
             </Text>
           </View>
         </View>
-        <View style={styles.tripSummaryRoute}>
-          <Text numberOfLines={1} style={styles.tripSummaryPlace}>{trip.origin}</Text>
-          <Text style={styles.tripSummaryArrow}>→</Text>
-          <Text numberOfLines={1} style={styles.tripSummaryPlace}>{trip.destination}</Text>
+        <View style={styles.routePanel}>
+          <View style={styles.routeIconRail}>
+            <SymbolView name={{ ios: 'circle.fill', android: 'radio_button_checked', web: 'circle' }} tintColor="#25845B" size={11} />
+            <View style={styles.routeRailLine} />
+            <SymbolView name={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'place' }} tintColor="#315F91" size={15} />
+          </View>
+          <View style={styles.tripSummaryRoute}>
+            <Text numberOfLines={1} style={styles.tripSummaryPlace}>{trip.origin}</Text>
+            <Text numberOfLines={1} style={styles.tripSummaryPlace}>{trip.destination}</Text>
+          </View>
+          <View style={styles.routeLabelColumn}>
+            <Text style={styles.routeEndpointLabel}>FROM</Text>
+            <Text style={styles.routeEndpointLabel}>TO</Text>
+          </View>
         </View>
         <View style={styles.tripSummaryBottom}>
-          <View style={styles.tripSummaryMetric}>
-            <Text style={styles.tripSummaryLabel}>{formatTripDate(trip.tripDate)}</Text>
+          <View style={[styles.tripMetricTile, styles.tripDateTile]}>
+            <View style={styles.metricIconRow}>
+              <SymbolView name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar' }} tintColor="#536F91" size={14} />
+              <Text style={styles.tripSummaryLabel}>TRIP DATE</Text>
+            </View>
+            <Text style={styles.tripSummaryDate}>{formatTripDate(trip.tripDate)}</Text>
+          </View>
+          <View style={[styles.tripMetricTile, styles.tripFreightTile]}>
+            <View style={styles.metricIconRow}>
+              <SymbolView name={{ ios: 'indianrupeesign.circle', android: 'payments', web: 'payments' }} tintColor="#315F91" size={14} />
+              <Text style={styles.tripSummaryLabel}>AGREED FREIGHT</Text>
+            </View>
             <Text style={styles.tripSummaryFreight}>{formatMoney(trip.agreedFreightPaise)}</Text>
           </View>
-          <View style={[styles.tripSummaryMetric, styles.tripSummaryMetricRight]}>
-            <Text style={styles.tripSummaryLabel}>FREIGHT LEFT</Text>
-            <Text style={styles.tripSummaryBalance}>{formatMoney(remainingFreightPaise)}</Text>
+          <View style={[styles.tripMetricTile, styles.tripBalanceTile, remainingFreightPaise > 0 ? styles.tripBalanceDue : styles.tripBalanceClear]}>
+            <View style={styles.metricIconRow}>
+              <SymbolView name={{ ios: 'wallet.bifold', android: 'account_balance_wallet', web: 'account_balance_wallet' }} tintColor={remainingFreightPaise > 0 ? '#9A5A16' : '#23734F'} size={14} />
+              <Text style={styles.tripSummaryLabel}>TO COLLECT</Text>
+            </View>
+            <Text style={[styles.tripSummaryBalance, remainingFreightPaise === 0 && styles.tripBalanceSettled]}>{formatMoney(remainingFreightPaise)}</Text>
           </View>
         </View>
-        <Text style={styles.tripSummaryAction}>{expanded ? 'Hide trip details  ↑' : 'Tap to view trip details  ↓'}</Text>
+        <View style={styles.tripSummaryFooter}>
+          <Text style={styles.tripSummaryAction}>{expanded ? 'Hide details' : 'View trip details'}</Text>
+          <SymbolView name={{ ios: expanded ? 'chevron.up' : 'chevron.down', android: expanded ? 'expand_less' : 'expand_more', web: expanded ? 'expand_less' : 'expand_more' }} tintColor="#315F91" size={17} />
+        </View>
       </Pressable>
       {expanded ? (
       <View style={styles.tripDetails}>
       <View style={styles.collectionSummary}>
-        <View>
-          <Text style={styles.freightLabel}>FREIGHT COLLECTED</Text>
+        <View style={styles.financialSummaryMetric}>
+          <View style={styles.metricIconRow}>
+            <SymbolView name={{ ios: 'arrow.down.left.circle.fill', android: 'south_west', web: 'south_west' }} tintColor="#1D6A4B" size={15} />
+            <Text style={styles.freightLabel}>FREIGHT COLLECTED</Text>
+          </View>
           <Text style={styles.collectionTotal}>{formatMoney(totalCollectedPaise)}</Text>
         </View>
-        <View style={styles.remainingBlock}>
-          <Text style={styles.freightLabel}>REMAINING FREIGHT</Text>
+        <View style={[styles.financialSummaryMetric, styles.remainingBlock]}>
+          <View style={styles.metricIconRow}>
+            <SymbolView name={{ ios: 'hourglass', android: 'hourglass_bottom', web: 'hourglass_bottom' }} tintColor="#315F91" size={14} />
+            <Text style={styles.freightLabel}>REMAINING FREIGHT</Text>
+          </View>
           <Text style={styles.remainingValue}>{formatMoney(remainingFreightPaise)}</Text>
         </View>
       </View>
@@ -324,7 +367,7 @@ function TripCard({
             </Pressable>
           </View>
           <FormField label="AMOUNT RECEIVED (₹)" value={collectionAmount} onChangeText={setCollectionAmount} placeholder="e.g. 15000" keyboardType="decimal-pad" />
-          <FormField label="COLLECTION DATE (YYYY-MM-DD)" value={collectionDate} onChangeText={setCollectionDate} placeholder="e.g. 2026-12-07" />
+          <DateField label="COLLECTION DATE" value={collectionDate} onChange={setCollectionDate} />
           <FormField label="NOTE · OPTIONAL" value={collectionNote} onChangeText={setCollectionNote} placeholder="Who paid or any reference" />
           <Pressable
             accessibilityRole="button"
@@ -339,7 +382,10 @@ function TripCard({
       <View style={styles.settlementCard}>
         <View style={styles.settlementHeader}>
           <View style={styles.settlementHeaderText}>
-            <Text style={styles.settlementTitle}>DRIVER SETTLEMENT</Text>
+            <View style={styles.metricIconRow}>
+              <SymbolView name={{ ios: 'steeringwheel', android: 'person', web: 'person' }} tintColor="#536F91" size={15} />
+              <Text style={styles.settlementTitle}>DRIVER SETTLEMENT</Text>
+            </View>
             <Text style={styles.settlementSubTitle}>Separate from driver allowance and trip expenses</Text>
           </View>
           <View style={styles.settlementAmounts}>
@@ -376,7 +422,7 @@ function TripCard({
                   <View style={styles.paymentForm}>
                     <Text style={styles.formTitle}>Record a payment</Text>
                     <FormField label="AMOUNT PAID (₹)" value={paymentAmount} onChangeText={setPaymentAmount} placeholder="e.g. 5000" keyboardType="decimal-pad" />
-                    <FormField label="PAYMENT DATE (YYYY-MM-DD)" value={paymentDate} onChangeText={setPaymentDate} placeholder="2026-12-07" />
+                    <DateField label="PAYMENT DATE" value={paymentDate} onChange={setPaymentDate} />
                     <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
                     <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPaymentForm()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
                       <Text style={styles.saveButtonText}>{savingPayment ? 'Saving payment…' : 'Save driver payment'}</Text>
@@ -606,11 +652,10 @@ export default function TripsScreen() {
               onChangeText={(value) => updateForm('destination', value)}
               placeholder="e.g. Mumbai"
             />
-            <FormField
-              label="TRIP DATE (YYYY-MM-DD)"
+            <DateField
+              label="TRIP DATE"
               value={form.tripDate}
-              onChangeText={(value) => updateForm('tripDate', value)}
-              placeholder="2026-12-07"
+              onChange={(value) => updateForm('tripDate', value)}
             />
             <FormField
               label="AGREED FREIGHT (₹)"
@@ -727,26 +772,40 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 9 },
   sectionTitle: { color: '#1C2E45', fontSize: 16, fontWeight: '900' },
   sectionCount: { color: '#6F7E91', fontSize: 11, fontWeight: '800' },
-  tripCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 14, gap: 13 },
-  tripSummary: { gap: 9 },
+  tripCard: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#DCE5EF', borderLeftWidth: 4, borderLeftColor: '#2F8A64', padding: 14, gap: 13, shadowColor: '#1D3550', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.05, shadowRadius: 9, elevation: 2 },
+  tripSummary: { gap: 11 },
   tripSummaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  tripNumber: { color: '#244C75', backgroundColor: '#EEF3F8', overflow: 'hidden', borderRadius: 7, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
-  tripSummaryRoute: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  tripSummaryPlace: { flex: 1, color: '#24364D', fontSize: 14, fontWeight: '900' },
-  tripSummaryArrow: { color: '#8290A3', fontSize: 13, fontWeight: '800' },
-  tripSummaryBottom: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 9 },
-  tripSummaryMetric: { flex: 1, gap: 3 },
-  tripSummaryMetricRight: { alignItems: 'flex-end' },
-  tripSummaryLabel: { color: '#8995A5', fontSize: 9, fontWeight: '800' },
-  tripSummaryFreight: { color: '#182B43', fontSize: 14, fontWeight: '900' },
-  tripSummaryBalance: { color: '#315F91', fontSize: 14, fontWeight: '900' },
-  tripSummaryAction: { color: '#315F91', fontSize: 10, fontWeight: '800', textAlign: 'right' },
+  tripNumberWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EAF1F8', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
+  tripNumber: { color: '#244C75', fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
+  tripSummaryRoute: { flex: 1, justifyContent: 'space-between', gap: 10 },
+  tripSummaryPlace: { color: '#24364D', fontSize: 14, fontWeight: '900' },
+  routePanel: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F5F8FC', borderRadius: 12, borderWidth: 1, borderColor: '#EAF0F6', paddingHorizontal: 12, paddingVertical: 10, minHeight: 72 },
+  routeIconRail: { width: 18, alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', paddingVertical: 3 },
+  routeRailLine: { width: 2, flex: 1, backgroundColor: '#C8D7E6', marginVertical: 3, borderRadius: 2 },
+  routeLabelColumn: { justifyContent: 'space-between', alignSelf: 'stretch', alignItems: 'flex-end' },
+  routeEndpointLabel: { color: '#96A2B1', fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
+  statusPill: { borderRadius: 20, paddingHorizontal: 9, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  tripSummaryBottom: { flexDirection: 'row', gap: 7 },
+  tripMetricTile: { flex: 1, minWidth: 0, borderRadius: 11, paddingHorizontal: 9, paddingVertical: 10, gap: 6 },
+  tripDateTile: { backgroundColor: '#F1F5F9' },
+  tripFreightTile: { backgroundColor: '#EDF4FB' },
+  tripBalanceTile: { backgroundColor: '#FFF4E6' },
+  tripBalanceDue: { backgroundColor: '#FFF3E2' },
+  tripBalanceClear: { backgroundColor: '#EAF5EE' },
+  metricIconRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  tripSummaryLabel: { color: '#7C8A9B', fontSize: 8, fontWeight: '900', letterSpacing: 0.35 },
+  tripSummaryDate: { color: '#354B64', fontSize: 10, fontWeight: '800' },
+  tripSummaryFreight: { color: '#244C75', fontSize: 12, fontWeight: '900' },
+  tripSummaryBalance: { color: '#9A5A16', fontSize: 12, fontWeight: '900' },
+  tripBalanceSettled: { color: '#23734F' },
+  tripSummaryFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, borderTopWidth: 1, borderTopColor: '#EDF1F5', paddingTop: 8 },
+  tripSummaryAction: { color: '#315F91', fontSize: 10, fontWeight: '900' },
   tripDetails: { gap: 13, borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 12 },
   tripTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tripDate: { color: '#78879A', fontSize: 11, fontWeight: '700' },
   statusPill: { borderRadius: 20, paddingHorizontal: 9, paddingVertical: 6 },
-  activePill: { backgroundColor: '#E8F2EC' },
-  completedPill: { backgroundColor: '#EDF0F4' },
+  activePill: { backgroundColor: '#E4F4EA' },
+  completedPill: { backgroundColor: '#EAF0F7' },
   statusText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
   activeText: { color: '#327052' },
   completedText: { color: '#647386' },
@@ -770,7 +829,8 @@ const styles = StyleSheet.create({
   paymentAmount: { color: '#1D6A4B', fontSize: 11, fontWeight: '900' },
   paymentForm: { backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 1, borderColor: '#E7EDF3', padding: 10, gap: 9 },
   settledNote: { color: '#1D6A4B', fontSize: 10, fontWeight: '800' },
-  collectionSummary: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4 },
+  collectionSummary: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4, backgroundColor: '#F6F9FC', borderRadius: 12, padding: 11 },
+  financialSummaryMetric: { flex: 1, gap: 3 },
   collectionTotal: { color: '#1D6A4B', fontSize: 16, fontWeight: '900', marginTop: 3 },
   remainingBlock: { alignItems: 'flex-end' },
   remainingValue: { color: '#315F91', fontSize: 16, fontWeight: '900', marginTop: 3 },
