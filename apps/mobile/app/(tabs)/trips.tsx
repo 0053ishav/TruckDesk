@@ -112,6 +112,9 @@ function FormField({
 
 function TripCard({
   trip,
+  tripNumber,
+  expanded,
+  onToggle,
   collections,
   settlement,
   settlementPayments,
@@ -121,6 +124,9 @@ function TripCard({
   onAddSettlementPayment,
 }: {
   trip: TripRecord;
+  tripNumber: string;
+  expanded: boolean;
+  onToggle: () => void;
   collections: TripCollectionRecord[];
   settlement: DriverSettlementRecord | undefined;
   settlementPayments: DriverSettlementPaymentRecord[];
@@ -138,6 +144,7 @@ function TripCard({
   const [collectionNote, setCollectionNote] = useState('');
   const [savingCollection, setSavingCollection] = useState(false);
   const [showSettlementForm, setShowSettlementForm] = useState(false);
+  const [showPaymentForm, setShowPaymentForm] = useState(false);
   const [dueAmount, setDueAmount] = useState(settlement ? (settlement.amountDuePaise / 100).toFixed(2) : '');
   const [settlementNote, setSettlementNote] = useState(settlement?.note ?? '');
   const [paymentAmount, setPaymentAmount] = useState('');
@@ -217,6 +224,7 @@ function TripCard({
       setPaymentAmount('');
       setPaymentDate(localDateString());
       setPaymentNote('');
+      setShowPaymentForm(false);
       showAlert({ title: 'Driver payment recorded', message: 'The payment has been added to the settlement history.' });
     } catch (error) {
       showAlert({ title: 'Could not record driver payment', message: error instanceof Error ? error.message : 'Please try again.' });
@@ -227,25 +235,40 @@ function TripCard({
 
   return (
     <View style={styles.tripCard}>
-      <View style={styles.tripTop}>
-        <Text style={styles.tripDate}>{formatTripDate(trip.tripDate)}</Text>
-        <View style={[styles.statusPill, active ? styles.activePill : styles.completedPill]}>
-          <Text style={[styles.statusText, active ? styles.activeText : styles.completedText]}>
-            {active ? 'IN PROGRESS' : 'COMPLETED'}
-          </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={`Trip ${tripNumber}, ${trip.origin} to ${trip.destination}. ${expanded ? 'Hide' : 'View'} details`}
+        onPress={onToggle}
+        style={styles.tripSummary}
+      >
+        <View style={styles.tripSummaryTop}>
+          <Text style={styles.tripNumber}>TRIP {tripNumber}</Text>
+          <View style={[styles.statusPill, active ? styles.activePill : styles.completedPill]}>
+            <Text style={[styles.statusText, active ? styles.activeText : styles.completedText]}>
+              {active ? 'IN PROGRESS' : 'COMPLETED'}
+            </Text>
+          </View>
         </View>
-      </View>
-      <View style={styles.route}>
-        <View style={styles.routePoint}>
-          <View style={styles.originDot} />
-          <Text style={styles.routeText}>{trip.origin}</Text>
+        <View style={styles.tripSummaryRoute}>
+          <Text numberOfLines={1} style={styles.tripSummaryPlace}>{trip.origin}</Text>
+          <Text style={styles.tripSummaryArrow}>→</Text>
+          <Text numberOfLines={1} style={styles.tripSummaryPlace}>{trip.destination}</Text>
         </View>
-        <View style={styles.routeLine} />
-        <View style={styles.routePoint}>
-          <View style={styles.destinationDot} />
-          <Text style={styles.routeText}>{trip.destination}</Text>
+        <View style={styles.tripSummaryBottom}>
+          <View style={styles.tripSummaryMetric}>
+            <Text style={styles.tripSummaryLabel}>{formatTripDate(trip.tripDate)}</Text>
+            <Text style={styles.tripSummaryFreight}>{formatMoney(trip.agreedFreightPaise)}</Text>
+          </View>
+          <View style={[styles.tripSummaryMetric, styles.tripSummaryMetricRight]}>
+            <Text style={styles.tripSummaryLabel}>FREIGHT LEFT</Text>
+            <Text style={styles.tripSummaryBalance}>{formatMoney(remainingFreightPaise)}</Text>
+          </View>
         </View>
-      </View>
+        <Text style={styles.tripSummaryAction}>{expanded ? 'Hide trip details  ↑' : 'Tap to view trip details  ↓'}</Text>
+      </Pressable>
+      {expanded ? (
+      <View style={styles.tripDetails}>
       <View style={styles.collectionSummary}>
         <View>
           <Text style={styles.freightLabel}>FREIGHT COLLECTED</Text>
@@ -340,15 +363,27 @@ function TripCard({
               </View>
             ))}
             {settlement.outstandingPaise > 0 ? (
-              <View style={styles.paymentForm}>
-                <Text style={styles.formTitle}>Record a payment</Text>
-                <FormField label="AMOUNT PAID (₹)" value={paymentAmount} onChangeText={setPaymentAmount} placeholder="e.g. 5000" keyboardType="decimal-pad" />
-                <FormField label="PAYMENT DATE (YYYY-MM-DD)" value={paymentDate} onChangeText={setPaymentDate} placeholder="2026-12-07" />
-                <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
-                <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPaymentForm()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
-                  <Text style={styles.saveButtonText}>{savingPayment ? 'Saving payment…' : 'Save driver payment'}</Text>
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: showPaymentForm }}
+                  onPress={() => setShowPaymentForm((visible) => !visible)}
+                  style={styles.collectionToggle}
+                >
+                  <Text style={styles.collectionToggleText}>{showPaymentForm ? 'Close payment form' : '+ Record a payment'}</Text>
                 </Pressable>
-              </View>
+                {showPaymentForm ? (
+                  <View style={styles.paymentForm}>
+                    <Text style={styles.formTitle}>Record a payment</Text>
+                    <FormField label="AMOUNT PAID (₹)" value={paymentAmount} onChangeText={setPaymentAmount} placeholder="e.g. 5000" keyboardType="decimal-pad" />
+                    <FormField label="PAYMENT DATE (YYYY-MM-DD)" value={paymentDate} onChangeText={setPaymentDate} placeholder="2026-12-07" />
+                    <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
+                    <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPaymentForm()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
+                      <Text style={styles.saveButtonText}>{savingPayment ? 'Saving payment…' : 'Save driver payment'}</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </>
             ) : <Text style={styles.settledNote}>Driver payment fully settled.</Text>}
           </>
         ) : <Text style={styles.noCollections}>No driver trip payment due recorded yet.</Text>}
@@ -392,6 +427,8 @@ function TripCard({
         )}
       </View>
       {trip.notes ? <Text style={styles.tripNotes}>{trip.notes}</Text> : null}
+      </View>
+      ) : null}
     </View>
   );
 }
@@ -406,6 +443,7 @@ export default function TripsScreen() {
   const [form, setForm] = useState<CreateTripInput>(emptyForm);
   const [freightText, setFreightText] = useState('');
   const [showForm, setShowForm] = useState(false);
+  const [expandedTripId, setExpandedTripId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -467,8 +505,9 @@ export default function TripsScreen() {
 
     setSaving(true);
     try {
-      await createTrip(database, { ...form, agreedFreightPaise: amount });
+      const tripId = await createTrip(database, { ...form, agreedFreightPaise: amount });
       await refreshTrips();
+      setExpandedTripId(tripId);
       setForm(emptyForm());
       setFreightText('');
       setShowForm(false);
@@ -524,6 +563,11 @@ export default function TripsScreen() {
 
   const activeTrips = trips.filter((trip) => trip.status === 'in_progress');
   const completedTrips = trips.filter((trip) => trip.status === 'completed');
+  const tripNumberById = new Map(
+    [...trips]
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
+      .map((trip, index) => [trip.id, `#${String(index + 1).padStart(3, '0')}`]),
+  );
 
   return (
     <KeyboardAvoidingView
@@ -611,6 +655,9 @@ export default function TripsScreen() {
               <TripCard
                 key={trip.id}
                 trip={trip}
+                tripNumber={tripNumberById.get(trip.id) ?? '#---'}
+                expanded={expandedTripId === trip.id}
+                onToggle={() => setExpandedTripId((current) => current === trip.id ? null : trip.id)}
                 collections={collections.filter((item) => item.tripId === trip.id)}
                 settlement={settlements.find((item) => item.tripId === trip.id)}
                 settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
@@ -635,6 +682,9 @@ export default function TripsScreen() {
               <TripCard
                 key={trip.id}
                 trip={trip}
+                tripNumber={tripNumberById.get(trip.id) ?? '#---'}
+                expanded={expandedTripId === trip.id}
+                onToggle={() => setExpandedTripId((current) => current === trip.id ? null : trip.id)}
                 collections={collections.filter((item) => item.tripId === trip.id)}
                 settlement={settlements.find((item) => item.tripId === trip.id)}
                 settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
@@ -677,7 +727,21 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 9 },
   sectionTitle: { color: '#1C2E45', fontSize: 16, fontWeight: '900' },
   sectionCount: { color: '#6F7E91', fontSize: 11, fontWeight: '800' },
-  tripCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 13 },
+  tripCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 14, gap: 13 },
+  tripSummary: { gap: 9 },
+  tripSummaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  tripNumber: { color: '#244C75', backgroundColor: '#EEF3F8', overflow: 'hidden', borderRadius: 7, paddingHorizontal: 9, paddingVertical: 5, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
+  tripSummaryRoute: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  tripSummaryPlace: { flex: 1, color: '#24364D', fontSize: 14, fontWeight: '900' },
+  tripSummaryArrow: { color: '#8290A3', fontSize: 13, fontWeight: '800' },
+  tripSummaryBottom: { flexDirection: 'row', justifyContent: 'space-between', borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 9 },
+  tripSummaryMetric: { flex: 1, gap: 3 },
+  tripSummaryMetricRight: { alignItems: 'flex-end' },
+  tripSummaryLabel: { color: '#8995A5', fontSize: 9, fontWeight: '800' },
+  tripSummaryFreight: { color: '#182B43', fontSize: 14, fontWeight: '900' },
+  tripSummaryBalance: { color: '#315F91', fontSize: 14, fontWeight: '900' },
+  tripSummaryAction: { color: '#315F91', fontSize: 10, fontWeight: '800', textAlign: 'right' },
+  tripDetails: { gap: 13, borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 12 },
   tripTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tripDate: { color: '#78879A', fontSize: 11, fontWeight: '700' },
   statusPill: { borderRadius: 20, paddingHorizontal: 9, paddingVertical: 6 },
