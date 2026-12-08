@@ -566,7 +566,7 @@ export default function TripsScreen() {
   const tripNumberById = new Map(
     [...trips]
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
-      .map((trip, index) => [trip.id, `#${String(index + 1).padStart(3, '0')}`]),
+      .map((trip, index): [string, string] => [trip.id, `#${String(index + 1).padStart(3, '0')}`]),
   );
 
   return (
