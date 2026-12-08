@@ -237,7 +237,7 @@ function TripCard({
   }
 
   return (
-    <View style={styles.tripCard}>
+    <View style={[styles.tripCard, active ? styles.activeTripCard : styles.completedTripCard]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -772,7 +772,9 @@ const styles = StyleSheet.create({
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 9 },
   sectionTitle: { color: '#1C2E45', fontSize: 16, fontWeight: '900' },
   sectionCount: { color: '#6F7E91', fontSize: 11, fontWeight: '800' },
-  tripCard: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#DCE5EF', borderLeftWidth: 4, borderLeftColor: '#2F8A64', padding: 14, gap: 13, shadowColor: '#1D3550', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.05, shadowRadius: 9, elevation: 2 },
+  tripCard: { backgroundColor: '#FFFFFF', borderRadius: 18, borderWidth: 1, borderColor: '#DCE5EF', borderLeftWidth: 4, padding: 14, gap: 13, shadowColor: '#1D3550', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.05, shadowRadius: 9, elevation: 2 },
+  activeTripCard: { borderLeftColor: '#2F8A64' },
+  completedTripCard: { borderLeftColor: '#7A8EA5', backgroundColor: '#FCFDFE' },
   tripSummary: { gap: 11 },
   tripSummaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tripNumberWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EAF1F8', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
