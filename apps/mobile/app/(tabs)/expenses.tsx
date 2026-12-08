@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 
+import { DateField } from '@/components/DateField';
+
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 
 import {
@@ -288,8 +290,7 @@ export default function ExpensesScreen() {
                     keyboardType="decimal-pad"
                     style={styles.input}
                   />
-                  <Text style={styles.fieldLabel}>EXPENSE DATE (YYYY-MM-DD)</Text>
-                  <TextInput accessibilityLabel="Expense date in YYYY-MM-DD format" value={expenseDate} onChangeText={setExpenseDate} placeholder="2026-12-07" style={styles.input} />
+                  <DateField label="EXPENSE DATE" value={expenseDate} onChange={setExpenseDate} />
                   <Text style={styles.fieldLabel}>NOTE · OPTIONAL</Text>
                   <TextInput accessibilityLabel="Optional expense note" value={note} onChangeText={setNote} placeholder="Station, receipt reference, or details" style={styles.input} />
                   <Pressable
