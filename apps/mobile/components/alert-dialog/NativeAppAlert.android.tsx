@@ -26,7 +26,14 @@ export default function NativeAppAlert({ options, onDismiss }: NativeAppAlertPro
 
   return (
     <Host matchContents>
-      <AlertDialog onDismissRequest={onDismiss}>
+      <AlertDialog
+        onDismissRequest={onDismiss}
+        colors={{
+          containerColor: '#FFFFFF',
+          titleContentColor: '#14243A',
+          textContentColor: '#53657A',
+        }}
+      >
         <AlertDialog.Title>
           <Text>{options.title}</Text>
         </AlertDialog.Title>
@@ -37,13 +44,13 @@ export default function NativeAppAlert({ options, onDismiss }: NativeAppAlertPro
         ) : null}
         <AlertDialog.ConfirmButton>
           <TextButton onClick={() => runAction(confirmAction)}>
-            <Text color={confirmAction.style === 'destructive' ? '#B3261E' : undefined}>{confirmAction.label}</Text>
+            <Text color={confirmAction.style === 'destructive' ? '#B3261E' : confirmAction.style === 'cancel' ? '#718096' : '#244C75'}>{confirmAction.label}</Text>
           </TextButton>
         </AlertDialog.ConfirmButton>
         {secondaryAction ? (
           <AlertDialog.DismissButton>
             <TextButton onClick={() => runAction(secondaryAction)}>
-              <Text color={secondaryAction.style === 'destructive' ? '#B3261E' : undefined}>{secondaryAction.label}</Text>
+              <Text color={secondaryAction.style === 'destructive' ? '#B3261E' : secondaryAction.style === 'cancel' ? '#718096' : '#244C75'}>{secondaryAction.label}</Text>
             </TextButton>
           </AlertDialog.DismissButton>
         ) : null}
