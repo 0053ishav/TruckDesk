@@ -992,6 +992,8 @@ export async function getDashboardSummary(
     database.getFirstAsync<DashboardCurrentTrip>(`
       SELECT
         t.id,
+        t.driver_id AS driverId,
+        d.name AS driverName,
         t.origin,
         t.destination,
         t.trip_date AS tripDate,
@@ -1005,6 +1007,7 @@ export async function getDashboardSummary(
         MAX(0, t.agreed_freight_paise - COALESCE(c.total_collected_paise, 0))
           AS outstandingFreightPaise
       FROM trips t
+      JOIN drivers d ON d.id = t.driver_id
       LEFT JOIN (
         SELECT trip_id, SUM(amount_paise) AS total_collected_paise
         FROM trip_collections
