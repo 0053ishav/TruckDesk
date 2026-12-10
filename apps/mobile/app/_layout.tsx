@@ -53,6 +53,7 @@ function RootLayoutNav() {
       <AppAlertProvider>
         <Stack>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+          <Stack.Screen name="truck-profile" options={{ headerShown: false }} />
           <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
         </Stack>
       </AppAlertProvider>
