@@ -82,7 +82,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
     setHasWorkspace(null);
     void refreshWorkspace();
-  }, [session?.user.id, refreshWorkspace]);
+  }, [session, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
     if (!isConfigured) return;
