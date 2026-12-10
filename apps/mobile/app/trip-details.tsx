@@ -1,0 +1,185 @@
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, router } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { SymbolView } from 'expo-symbols';
+
+import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { TripCard } from './(tabs)/trips';
+import {
+  completeTrip,
+  createDriverSettlementPayment,
+  createTripCollection,
+  listDriverSettlementPayments,
+  listDriverSettlements,
+  listTripCollections,
+  listTripExpenses,
+  listTrips,
+  saveDriverSettlement,
+  type CreateTripCollectionInput,
+  type DriverSettlementPaymentRecord,
+  type DriverSettlementRecord,
+  type TripCollectionRecord,
+  type TripExpenseRecord,
+  type TripRecord,
+} from '@/lib/database';
+
+export default function TripDetailsScreen() {
+  const database = useSQLiteContext();
+  const { showAlert } = useAppAlert();
+  const params = useLocalSearchParams<{ tripId: string }>();
+  const tripId = Array.isArray(params.tripId) ? params.tripId[0] : params.tripId;
+  const [trips, setTrips] = useState<TripRecord[]>([]);
+  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
+  const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
+  const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
+  const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+
+  const refreshTrip = useCallback(async () => {
+    const [tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
+      listTrips(database),
+      listTripCollections(database),
+      listTripExpenses(database),
+      listDriverSettlements(database),
+      listDriverSettlementPayments(database),
+    ]);
+    setTrips(tripRecords);
+    setCollections(collectionRecords);
+    setExpenses(expenseRecords);
+    setSettlements(settlementRecords);
+    setSettlementPayments(paymentRecords);
+  }, [database]);
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setLoading(true);
+      Promise.all([
+        listTrips(database),
+        listTripCollections(database),
+        listTripExpenses(database),
+        listDriverSettlements(database),
+        listDriverSettlementPayments(database),
+      ])
+        .then(([tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords]) => {
+          if (!active) return;
+          setTrips(tripRecords);
+          setCollections(collectionRecords);
+          setExpenses(expenseRecords);
+          setSettlements(settlementRecords);
+          setSettlementPayments(paymentRecords);
+          setLoadError('');
+        })
+        .catch(() => {
+          if (active) setLoadError('Could not load trip details. Please go back and try again.');
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+      return () => { active = false; };
+    }, [database]),
+  );
+
+  const trip = trips.find((item) => item.id === tripId);
+  const tripNumber = useMemo(() => {
+    const ordered = [...trips].sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
+    const index = ordered.findIndex((item) => item.id === tripId);
+    return index >= 0 ? `#${String(index + 1).padStart(3, '0')}` : '#---';
+  }, [trips, tripId]);
+
+  async function handleAddCollection(selectedTripId: string, input: CreateTripCollectionInput) {
+    await createTripCollection(database, selectedTripId, input);
+    await refreshTrip();
+  }
+
+  async function handleSaveSettlement(selectedTripId: string, amountDuePaise: number, note: string) {
+    await saveDriverSettlement(database, selectedTripId, { amountDuePaise, note });
+    await refreshTrip();
+  }
+
+  async function handleAddSettlementPayment(settlementId: string, amountPaise: number, paidDate: string, note: string) {
+    await createDriverSettlementPayment(database, settlementId, { amountPaise, paidDate, note });
+    await refreshTrip();
+  }
+
+  function confirmComplete(selectedTrip: TripRecord) {
+    showAlert({
+      title: 'Complete this trip?',
+      message: 'The trip will move to history. Freight collection and driver settlement will remain separate and can still be recorded.',
+      actions: [
+        { label: 'Keep in progress', style: 'cancel' },
+        {
+          label: 'Complete trip',
+          onPress: () => {
+            void completeTrip(database, selectedTrip.id)
+              .then(refreshTrip)
+              .then(() => showAlert({ title: 'Trip completed', message: 'This trip is now in your trip history.' }))
+              .catch((error: unknown) => {
+                showAlert({
+                  title: 'Could not complete trip',
+                  message: error instanceof Error ? error.message : 'Refresh and try again.',
+                });
+              });
+          },
+        },
+      ],
+    });
+  }
+
+  return (
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
+          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="#315F91" size={18} />
+          <Text style={styles.backText}>Back to trips</Text>
+        </Pressable>
+        <Text style={styles.eyebrow}>OPERATIONS</Text>
+        <Text style={styles.title}>Trip details</Text>
+        {loading ? (
+          <View style={styles.loading}>
+            <ActivityIndicator color="#315F91" />
+            <Text style={styles.loadingText}>Loading trip details…</Text>
+          </View>
+        ) : loadError ? (
+          <Text style={styles.errorText}>{loadError}</Text>
+        ) : !trip ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyTitle}>Trip not found</Text>
+            <Text style={styles.loadingText}>This trip may have been removed or is no longer available.</Text>
+          </View>
+        ) : (
+          <TripCard
+            trip={trip}
+            tripNumber={tripNumber}
+            expanded
+            onToggle={() => undefined}
+            collections={collections.filter((item) => item.tripId === trip.id)}
+            expenses={expenses.filter((item) => item.tripId === trip.id)}
+            settlement={settlements.find((item) => item.tripId === trip.id)}
+            settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
+            onComplete={confirmComplete}
+            onAddCollection={handleAddCollection}
+            onSaveSettlement={handleSaveSettlement}
+            onAddSettlementPayment={handleAddSettlementPayment}
+          />
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#F4F6F9' },
+  content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 12 },
+  backButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
+  backText: { color: '#315F91', fontSize: 12, fontWeight: '800' },
+  eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  loading: { padding: 30, alignItems: 'center', gap: 10 },
+  loadingText: { color: '#718096', fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
+  emptyCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 22, alignItems: 'center', gap: 8 },
+  emptyTitle: { color: '#24364D', fontSize: 14, fontWeight: '900' },
+});
