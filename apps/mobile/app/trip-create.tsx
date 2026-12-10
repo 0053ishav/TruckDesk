@@ -17,6 +17,7 @@ import { SymbolView } from 'expo-symbols';
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { createTrip, listDrivers, type CreateTripInput, type DriverRecord } from '@/lib/database';
+import { formatRupeeInput } from '@/lib/money-input';
 
 function localDateString(): string {
   const date = new Date();
@@ -65,7 +66,7 @@ function FormField({
         accessibilityLabel={label}
         returnKeyType="done"
         value={value}
-        onChangeText={onChangeText}
+        onChangeText={keyboardType === 'decimal-pad' ? (text) => onChangeText(formatRupeeInput(text)) : onChangeText}
         placeholder={placeholder}
         placeholderTextColor="#A0AAB7"
         keyboardType={keyboardType}
