@@ -1,9 +1,7 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,29 +13,18 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 
 import { DateField } from '@/components/DateField';
-
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
-
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
 import {
-  completeTrip,
-  createTrip,
-  createTripCollection,
-  createDriverSettlementPayment,
-  listDriverSettlementPayments,
   listDriverSettlements,
-  saveDriverSettlement,
   listTripCollections,
   listTripExpenses,
   listTrips,
-  listDrivers,
-  type DriverRecord,
   type CreateTripCollectionInput,
   type TripCollectionRecord,
   type DriverSettlementRecord,
   type DriverSettlementPaymentRecord,
   type TripExpenseRecord,
-  type CreateTripInput,
   type TripRecord,
 } from '@/lib/database';
 
@@ -118,7 +105,7 @@ function FormField({
   );
 }
 
-function TripCard({
+export function TripCard({
   trip,
   tripNumber,
   expanded,
@@ -252,7 +239,8 @@ function TripCard({
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={`Trip ${tripNumber}, ${trip.origin} to ${trip.destination}. ${expanded ? 'Hide' : 'View'} details`}
+        accessibilityLabel={`Trip ${tripNumber}, ${trip.origin} to ${trip.destination}. ${expanded ? 'Trip details' : 'Open trip details'}`}
+        disabled={expanded}
         onPress={onToggle}
         style={styles.tripSummary}
       >
@@ -311,10 +299,12 @@ function TripCard({
             <Text style={[styles.tripSummaryBalance, remainingFreightPaise === 0 && styles.tripBalanceSettled]}>{formatMoney(remainingFreightPaise)}</Text>
           </View>
         </View>
-        <View style={styles.tripSummaryFooter}>
-          <Text style={styles.tripSummaryAction}>{expanded ? 'Hide details' : 'View trip details'}</Text>
-          <SymbolView name={{ ios: expanded ? 'chevron.up' : 'chevron.down', android: expanded ? 'expand_less' : 'expand_more', web: expanded ? 'expand_less' : 'expand_more' }} tintColor="#315F91" size={17} />
-        </View>
+        {!expanded ? (
+          <View style={styles.tripSummaryFooter}>
+            <Text style={styles.tripSummaryAction}>View trip details</Text>
+            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor="#315F91" size={17} />
+          </View>
+        ) : null}
       </Pressable>
       {expanded ? (
       <View style={styles.tripDetails}>
@@ -514,38 +504,12 @@ function TripCard({
 
 export default function TripsScreen() {
   const database = useSQLiteContext();
-  const { showAlert } = useAppAlert();
   const [trips, setTrips] = useState<TripRecord[]>([]);
-  const [drivers, setDrivers] = useState<DriverRecord[]>([]);
-  const [showDriverOptions, setShowDriverOptions] = useState(false);
   const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
   const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
-  const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
-  const [form, setForm] = useState<CreateTripInput>(emptyForm);
-  const [freightText, setFreightText] = useState('');
-  const [showForm, setShowForm] = useState(false);
-  const [expandedTripId, setExpandedTripId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
-
-  const refreshTrips = useCallback(async () => {
-    const [records, driverRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
-      listTrips(database),
-      listDrivers(database),
-      listTripCollections(database),
-      listTripExpenses(database),
-      listDriverSettlements(database),
-      listDriverSettlementPayments(database),
-    ]);
-    setTrips(records);
-    setDrivers(driverRecords);
-    setCollections(collectionRecords);
-    setExpenses(expenseRecords);
-    setSettlements(settlementRecords);
-    setSettlementPayments(paymentRecords);
-  }, [database]);
 
   useFocusEffect(
     useCallback(() => {
@@ -553,28 +517,17 @@ export default function TripsScreen() {
       setLoading(true);
       Promise.all([
         listTrips(database),
-        listDrivers(database),
         listTripCollections(database),
         listTripExpenses(database),
         listDriverSettlements(database),
-        listDriverSettlementPayments(database),
       ])
-        .then(([records, driverRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords]) => {
-          if (active) {
-            setTrips(records);
-            setDrivers(driverRecords);
-            setForm((current) => ({
-              ...current,
-              driverId: current.driverId && driverRecords.some((driver) => driver.id === current.driverId)
-                ? current.driverId
-                : driverRecords[0]?.id ?? '',
-            }));
-            setCollections(collectionRecords);
-            setExpenses(expenseRecords);
-            setSettlements(settlementRecords);
-            setSettlementPayments(paymentRecords);
-            setLoadError('');
-          }
+        .then(([tripRecords, collectionRecords, expenseRecords, settlementRecords]) => {
+          if (!active) return;
+          setTrips(tripRecords);
+          setCollections(collectionRecords);
+          setExpenses(expenseRecords);
+          setSettlements(settlementRecords);
+          setLoadError('');
         })
         .catch(() => {
           if (active) setLoadError('Could not load trips. Please restart the app and try again.');
@@ -582,85 +535,9 @@ export default function TripsScreen() {
         .finally(() => {
           if (active) setLoading(false);
         });
-      return () => {
-        active = false;
-      };
+      return () => { active = false; };
     }, [database]),
   );
-
-  function updateForm<K extends keyof CreateTripInput>(key: K, value: CreateTripInput[K]) {
-    setForm((current) => ({ ...current, [key]: value }));
-  }
-
-  async function handleCreateTrip() {
-    const amount = rupeesToPaise(freightText);
-    if (amount === null) {
-      showAlert({ title: 'Check freight amount', message: 'Enter an amount in rupees, using up to two decimal places.' });
-      return;
-    }
-
-    setSaving(true);
-    try {
-      if (!form.driverId) {
-        showAlert({ title: 'Choose a driver', message: 'Add a driver in Truck profile, then select the driver for this trip.' });
-        return;
-      }
-      const tripId = await createTrip(database, { ...form, agreedFreightPaise: amount });
-      await refreshTrips();
-      setExpandedTripId(tripId);
-      setForm({ ...emptyForm(), driverId: drivers[0]?.id ?? '' });
-      setShowDriverOptions(false);
-      setFreightText('');
-      setShowForm(false);
-      showAlert({ title: 'Trip created', message: 'The trip is now saved as in progress.' });
-    } catch (error) {
-      showAlert({
-        title: 'Could not create trip',
-        message: error instanceof Error ? error.message : 'Please try again.',
-      });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-
-  async function handleAddCollection(tripId: string, input: CreateTripCollectionInput) {
-    await createTripCollection(database, tripId, input);
-    await refreshTrips();
-  }
-
-  async function handleSaveSettlement(tripId: string, amountDuePaise: number, note: string) {
-    await saveDriverSettlement(database, tripId, { amountDuePaise, note });
-    await refreshTrips();
-  }
-
-  async function handleAddSettlementPayment(settlementId: string, amountPaise: number, paidDate: string, note: string) {
-    await createDriverSettlementPayment(database, settlementId, { amountPaise, paidDate, note });
-    await refreshTrips();
-  }
-
-  function confirmComplete(trip: TripRecord) {
-    showAlert({
-      title: 'Complete this trip?',
-      message: 'The trip will move to history. Freight collection and driver settlement will remain separate and can still be recorded.',
-      actions: [
-        { label: 'Keep in progress', style: 'cancel' },
-        {
-          label: 'Complete trip',
-          onPress: () => {
-            void completeTrip(database, trip.id)
-              .then(refreshTrips)
-              .catch((error: unknown) => {
-                showAlert({
-                  title: 'Could not complete trip',
-                  message: error instanceof Error ? error.message : 'Refresh and try again.',
-                });
-              });
-          },
-        },
-      ],
-    });
-  }
 
   const activeTrips = trips.filter((trip) => trip.status === 'in_progress');
   const completedTrips = trips.filter((trip) => trip.status === 'completed');
@@ -670,112 +547,38 @@ export default function TripsScreen() {
       .map((trip, index): [string, string] => [trip.id, `#${String(index + 1).padStart(3, '0')}`]),
   );
 
+  function renderTripCard(trip: TripRecord) {
+    const settlement = settlements.find((item) => item.tripId === trip.id);
+    return (
+      <TripCard
+        key={trip.id}
+        trip={trip}
+        tripNumber={tripNumberById.get(trip.id) ?? '#---'}
+        expanded={false}
+        onToggle={() => router.push({ pathname: '/trip-details', params: { tripId: trip.id } })}
+        collections={collections.filter((item) => item.tripId === trip.id)}
+        expenses={expenses.filter((item) => item.tripId === trip.id)}
+        settlement={settlement}
+        settlementPayments={[]}
+        onComplete={() => undefined}
+        onAddCollection={async () => undefined}
+        onSaveSettlement={async () => undefined}
+        onAddSettlementPayment={async () => undefined}
+      />
+    );
+  }
+
   return (
-    <KeyboardAvoidingView
-      style={styles.screen}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-    >
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator={false}
-      >
+    <View style={styles.screen}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
         <Text style={styles.title}>Trips</Text>
-        <Text style={styles.subtitle}>Create a journey and keep its operational history in one place.</Text>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => setShowForm((visible) => !visible)}
-          style={styles.newTripButton}
-        >
-          <Text style={styles.newTripButtonText}>{showForm ? 'Close form' : '+  New trip'}</Text>
+        <Text style={styles.subtitle}>Your active journeys and completed trip history.</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={styles.newTripButton}>
+          <Text style={styles.newTripButtonText}>+  New trip</Text>
         </Pressable>
 
-        {showForm ? (
-          <View style={styles.formCard}>
-            <Text style={styles.formTitle}>Trip details</Text>
-            <FormField
-              label="FROM"
-              value={form.origin}
-              onChangeText={(value) => updateForm('origin', value)}
-              placeholder="e.g. Panipat"
-            />
-            <FormField
-              label="TO"
-              value={form.destination}
-              onChangeText={(value) => updateForm('destination', value)}
-              placeholder="e.g. Mumbai"
-            />
-            <DateField
-              label="TRIP DATE"
-              value={form.tripDate}
-              onChange={(value) => updateForm('tripDate', value)}
-            />
-            <FormField
-              label="AGREED FREIGHT (₹)"
-              value={freightText}
-              onChangeText={setFreightText}
-              placeholder="e.g. 45000"
-              keyboardType="decimal-pad"
-            />
-            <FormField
-              label="NOTES · OPTIONAL"
-              value={form.notes}
-              onChangeText={(value) => updateForm('notes', value)}
-              placeholder="Customer, load or other useful details"
-              multiline
-            />
-            <View style={styles.field}>
-              <Text style={styles.fieldLabel}>DRIVER</Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Choose driver for this trip"
-                accessibilityState={{ expanded: showDriverOptions }}
-                onPress={() => setShowDriverOptions((visible) => !visible)}
-                style={styles.driverDropdown}
-              >
-                <Text style={form.driverId ? styles.driverDropdownValue : styles.driverDropdownPlaceholder}>
-                  {drivers.find((driver) => driver.id === form.driverId)?.name ?? 'Choose a driver'}
-                </Text>
-                <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
-              </Pressable>
-              {showDriverOptions ? (
-                <View style={styles.driverOptions}>
-                  {drivers.length ? drivers.map((driver) => (
-                    <Pressable
-                      key={driver.id}
-                      accessibilityRole="button"
-                      accessibilityState={{ selected: form.driverId === driver.id }}
-                      onPress={() => {
-                        updateForm('driverId', driver.id);
-                        setShowDriverOptions(false);
-                      }}
-                      style={[styles.driverOption, form.driverId === driver.id && styles.driverOptionSelected]}
-                    >
-                      <Text style={[styles.driverOptionName, form.driverId === driver.id && styles.driverOptionNameSelected]}>{driver.name}</Text>
-                      {driver.phone ? <Text style={styles.driverOptionPhone}>{driver.phone}</Text> : null}
-                    </Pressable>
-                  )) : (
-                    <Text style={styles.formHint}>No drivers saved yet. Add a driver in Truck profile first.</Text>
-                  )}
-                </View>
-              ) : null}
-            </View>
-            <Text style={styles.formHint}>The selected driver is saved on this trip and will remain in its history.</Text>
-            <Pressable
-              accessibilityRole="button"
-              disabled={saving}
-              onPress={() => void handleCreateTrip()}
-              style={[styles.saveButton, saving && styles.disabledButton]}
-            >
-              <Text style={styles.saveButtonText}>{saving ? 'Saving trip…' : 'Save trip'}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
         {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
-
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator color="#315F91" />
@@ -787,23 +590,7 @@ export default function TripsScreen() {
               <Text style={styles.sectionTitle}>In progress</Text>
               <Text style={styles.sectionCount}>{activeTrips.length}</Text>
             </View>
-            {activeTrips.length ? activeTrips.map((trip) => (
-              <TripCard
-                key={trip.id}
-                trip={trip}
-                tripNumber={tripNumberById.get(trip.id) ?? '#---'}
-                expanded={expandedTripId === trip.id}
-                onToggle={() => setExpandedTripId((current) => current === trip.id ? null : trip.id)}
-                collections={collections.filter((item) => item.tripId === trip.id)}
-                expenses={expenses.filter((item) => item.tripId === trip.id)}
-                settlement={settlements.find((item) => item.tripId === trip.id)}
-                settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
-                onComplete={confirmComplete}
-                onAddCollection={handleAddCollection}
-                onSaveSettlement={handleSaveSettlement}
-                onAddSettlementPayment={handleAddSettlementPayment}
-              />
-            )) : (
+            {activeTrips.length ? activeTrips.map(renderTripCard) : (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyIcon}>🛣️</Text>
                 <Text style={styles.emptyTitle}>No active trips</Text>
@@ -815,29 +602,13 @@ export default function TripsScreen() {
               <Text style={styles.sectionTitle}>Trip history</Text>
               <Text style={styles.sectionCount}>{completedTrips.length}</Text>
             </View>
-            {completedTrips.length ? completedTrips.map((trip) => (
-              <TripCard
-                key={trip.id}
-                trip={trip}
-                tripNumber={tripNumberById.get(trip.id) ?? '#---'}
-                expanded={expandedTripId === trip.id}
-                onToggle={() => setExpandedTripId((current) => current === trip.id ? null : trip.id)}
-                collections={collections.filter((item) => item.tripId === trip.id)}
-                expenses={expenses.filter((item) => item.tripId === trip.id)}
-                settlement={settlements.find((item) => item.tripId === trip.id)}
-                settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
-                onComplete={confirmComplete}
-                onAddCollection={handleAddCollection}
-                onSaveSettlement={handleSaveSettlement}
-                onAddSettlementPayment={handleAddSettlementPayment}
-              />
-            )) : (
+            {completedTrips.length ? completedTrips.map(renderTripCard) : (
               <Text style={styles.historyHint}>Completed trips will stay here for future reference.</Text>
             )}
           </>
         )}
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
