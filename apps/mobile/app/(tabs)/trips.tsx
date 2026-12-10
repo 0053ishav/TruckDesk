@@ -30,6 +30,8 @@ import {
   listTripCollections,
   listTripExpenses,
   listTrips,
+  listDrivers,
+  type DriverRecord,
   type CreateTripCollectionInput,
   type TripCollectionRecord,
   type DriverSettlementRecord,
@@ -72,6 +74,7 @@ function formatTripDate(value: string): string {
 }
 
 const emptyForm = (): CreateTripInput => ({
+  driverId: '',
   origin: '',
   destination: '',
   tripDate: localDateString(),
@@ -314,6 +317,7 @@ function TripCard({
       </Pressable>
       {expanded ? (
       <View style={styles.tripDetails}>
+      <Text style={styles.tripDriverLine}>Driver: {trip.driverName}</Text>
       <View style={styles.collectionSummary}>
         <View style={styles.financialSummaryMetric}>
           <View style={styles.metricIconRow}>
@@ -512,6 +516,8 @@ export default function TripsScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
   const [trips, setTrips] = useState<TripRecord[]>([]);
+  const [drivers, setDrivers] = useState<DriverRecord[]>([]);
+  const [showDriverOptions, setShowDriverOptions] = useState(false);
   const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
   const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
@@ -525,14 +531,16 @@ export default function TripsScreen() {
   const [loadError, setLoadError] = useState('');
 
   const refreshTrips = useCallback(async () => {
-    const [records, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
+    const [records, driverRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
       listTrips(database),
+      listDrivers(database),
       listTripCollections(database),
       listTripExpenses(database),
       listDriverSettlements(database),
       listDriverSettlementPayments(database),
     ]);
     setTrips(records);
+    setDrivers(driverRecords);
     setCollections(collectionRecords);
     setExpenses(expenseRecords);
     setSettlements(settlementRecords);
@@ -545,14 +553,22 @@ export default function TripsScreen() {
       setLoading(true);
       Promise.all([
         listTrips(database),
+        listDrivers(database),
         listTripCollections(database),
         listTripExpenses(database),
         listDriverSettlements(database),
         listDriverSettlementPayments(database),
       ])
-        .then(([records, collectionRecords, expenseRecords, settlementRecords, paymentRecords]) => {
+        .then(([records, driverRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords]) => {
           if (active) {
             setTrips(records);
+            setDrivers(driverRecords);
+            setForm((current) => ({
+              ...current,
+              driverId: current.driverId && driverRecords.some((driver) => driver.id === current.driverId)
+                ? current.driverId
+                : driverRecords[0]?.id ?? '',
+            }));
             setCollections(collectionRecords);
             setExpenses(expenseRecords);
             setSettlements(settlementRecords);
@@ -585,10 +601,15 @@ export default function TripsScreen() {
 
     setSaving(true);
     try {
+      if (!form.driverId) {
+        showAlert({ title: 'Choose a driver', message: 'Add a driver in Truck profile, then select the driver for this trip.' });
+        return;
+      }
       const tripId = await createTrip(database, { ...form, agreedFreightPaise: amount });
       await refreshTrips();
       setExpandedTripId(tripId);
-      setForm(emptyForm());
+      setForm({ ...emptyForm(), driverId: drivers[0]?.id ?? '' });
+      setShowDriverOptions(false);
       setFreightText('');
       setShowForm(false);
       showAlert({ title: 'Trip created', message: 'The trip is now saved as in progress.' });
@@ -705,7 +726,42 @@ export default function TripsScreen() {
               placeholder="Customer, load or other useful details"
               multiline
             />
-            <Text style={styles.formHint}>The trip is linked to the truck and driver currently saved in your profile.</Text>
+            <View style={styles.field}>
+              <Text style={styles.fieldLabel}>DRIVER</Text>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showDriverOptions }}
+                onPress={() => setShowDriverOptions((visible) => !visible)}
+                style={styles.driverDropdown}
+              >
+                <Text style={form.driverId ? styles.driverDropdownValue : styles.driverDropdownPlaceholder}>
+                  {drivers.find((driver) => driver.id === form.driverId)?.name ?? 'Choose a driver'}
+                </Text>
+                <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
+              </Pressable>
+              {showDriverOptions ? (
+                <View style={styles.driverOptions}>
+                  {drivers.length ? drivers.map((driver) => (
+                    <Pressable
+                      key={driver.id}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: form.driverId === driver.id }}
+                      onPress={() => {
+                        updateForm('driverId', driver.id);
+                        setShowDriverOptions(false);
+                      }}
+                      style={[styles.driverOption, form.driverId === driver.id && styles.driverOptionSelected]}
+                    >
+                      <Text style={[styles.driverOptionName, form.driverId === driver.id && styles.driverOptionNameSelected]}>{driver.name}</Text>
+                      {driver.phone ? <Text style={styles.driverOptionPhone}>{driver.phone}</Text> : null}
+                    </Pressable>
+                  )) : (
+                    <Text style={styles.formHint}>No drivers saved yet. Add a driver in Truck profile first.</Text>
+                  )}
+                </View>
+              ) : null}
+            </View>
+            <Text style={styles.formHint}>The selected driver is saved on this trip and will remain in its history.</Text>
             <Pressable
               accessibilityRole="button"
               disabled={saving}
@@ -799,6 +855,16 @@ const styles = StyleSheet.create({
   input: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
   formHint: { color: '#8995A5', fontSize: 10, lineHeight: 15 },
+  driverDropdown: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, backgroundColor: '#FBFCFD', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  driverDropdownValue: { color: '#1D3048', fontSize: 13, fontWeight: '700' },
+  driverDropdownPlaceholder: { color: '#A0AAB7', fontSize: 13 },
+  driverOptions: { borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, backgroundColor: '#FFFFFF', overflow: 'hidden' },
+  driverOption: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: '#EEF1F5', gap: 2 },
+  driverOptionSelected: { backgroundColor: '#EEF4FA' },
+  driverOptionName: { color: '#34475E', fontSize: 12, fontWeight: '800' },
+  driverOptionNameSelected: { color: '#244C75' },
+  driverOptionPhone: { color: '#8290A3', fontSize: 10 },
+  tripDriverLine: { color: '#53657A', fontSize: 11, fontWeight: '800' },
   saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#1D6A4B', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
   saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   disabledButton: { opacity: 0.6 },
