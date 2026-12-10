@@ -56,7 +56,7 @@ export function getSupabaseClient(): SupabaseClient<Database> {
   const key = process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) throw new Error("Missing EXPO_PUBLIC_SUPABASE_URL or EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY.");
   client = createClient<Database>(url, key, {
-    auth: { storage: secureSessionStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
+    auth: { flowType: "pkce", storage: secureSessionStorage, autoRefreshToken: true, persistSession: true, detectSessionInUrl: false },
   });
   return client;
 }
