@@ -205,6 +205,79 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
   }
 });
 
+test('reassigning a driver preserves historical trip identity and assignment history', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const originalProfile = await getTruckDriverProfile(database);
+    assert.ok(originalProfile);
+
+    const firstTripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 4500000,
+      notes: 'Driven by the original driver',
+    });
+
+    await saveTruckDriverProfile(database, {
+      registrationNumber: 'HR 00 AB 1234',
+      nickname: 'Pilot truck',
+      truckNotes: '',
+      driverName: 'Replacement Driver',
+      driverPhone: '9999999999',
+      driverNotes: 'New assignment',
+      replaceDriver: true,
+    });
+
+    const replacementProfile = await getTruckDriverProfile(database);
+    assert.ok(replacementProfile);
+    assert.notEqual(replacementProfile.driverId, originalProfile.driverId);
+    assert.equal(replacementProfile.driverName, 'Replacement Driver');
+
+    const historicalTripDriver = await database.getFirstAsync<{
+      driverId: string;
+      driverName: string;
+    }>(
+      `SELECT t.driver_id AS driverId, d.name AS driverName
+       FROM trips t
+       JOIN drivers d ON d.id = t.driver_id
+       WHERE t.id = ?`,
+      firstTripId,
+    );
+    assert.equal(historicalTripDriver.driverId, originalProfile.driverId);
+    assert.equal(historicalTripDriver.driverName, 'Test Driver');
+
+    const oldAssignment = await database.getFirstAsync<{ ended_at: string | null }>(
+      'SELECT ended_at FROM truck_driver_assignments WHERE driver_id = ?',
+      originalProfile.driverId,
+    );
+    const activeAssignment = await database.getFirstAsync<{ ended_at: string | null }>(
+      'SELECT ended_at FROM truck_driver_assignments WHERE driver_id = ?',
+      replacementProfile.driverId,
+    );
+    assert.ok(oldAssignment?.ended_at);
+    assert.equal(activeAssignment?.ended_at, null);
+
+    const secondTripId = await createTrip(database, {
+      origin: 'Delhi',
+      destination: 'Jaipur',
+      tripDate: '2026-12-08',
+      agreedFreightPaise: 3000000,
+      notes: '',
+    });
+    const newTripDriver = await database.getFirstAsync<{ driverId: string }>(
+      'SELECT driver_id AS driverId FROM trips WHERE id = ?',
+      secondTripId,
+    );
+    assert.equal(newTripDriver.driverId, replacementProfile.driverId);
+  } finally {
+    database.close();
+  }
+});
+
 test('rejects databases created by a newer app version', async () => {
   const database = new NodeSqliteAdapter();
 
