@@ -2,48 +2,48 @@
 
 ## 1. Pull the branch
 
-\`\`\`bash
+```bash
 git fetch origin
 git switch feature/supabase-foundation
 git pull origin feature/supabase-foundation
-\`\`\`
+```
 
-If the branch is not local: \`git switch --track origin/feature/supabase-foundation\`.
+If the branch is not local: `git switch --track origin/feature/supabase-foundation`.
 
 ## 2. Install
 
 Use Node 22.13+ and pinned pnpm:
 
-\`\`\`bash
+```bash
 node --version
 corepack enable
 corepack prepare pnpm@11.15.1 --activate
 pnpm install
-\`\`\`
+```
 
 ## 3. Add local credentials
 
-In Supabase Dashboard → Truck Desk project → Connect, copy Project URL and Publishable key (starts with \`sb_publishable_\`). Create \`apps/web/.env.local\` and \`apps/mobile/.env\`, using root \`.env.example\`. Do not paste credentials into chat or commit them.
+In Supabase Dashboard → Truck Desk project → Connect, copy Project URL and Publishable key (starts with `sb_publishable_`). Create `apps/web/.env.local` and `apps/mobile/.env`, using root `.env.example`. Do not paste credentials into chat or commit them.
 
 ## 4. Run the apps
 
-\`\`\`bash
+```bash
 pnpm --filter web dev
 pnpm --filter mobile start
-\`\`\`
+```
 
 Mobile screens still use SQLite; Android records will not sync to cloud yet.
 
 ## 5. Run checks
 
-\`\`\`bash
+```bash
 pnpm --filter @truck-desk/domain typecheck
 pnpm --filter mobile lint
 pnpm --filter web lint
 pnpm --filter mobile exec tsc --noEmit
 pnpm --filter web build
 pnpm --filter mobile test:database
-\`\`\`
+```
 
 Send me the first error exactly; do not randomly change dependencies.
 
@@ -55,4 +55,4 @@ After you pull the branch, install and run checks, send me the results and confi
 
 ## Safety
 
-Never share a service-role/secret key. Do not run \`supabase db reset\` against the cloud project. Do not use real personal data until onboarding, RLS tests, backups and recovery are complete. Keep SQLite intact until sync and conflict handling are proven.
+Never share a service-role/secret key. Do not run `supabase db reset` against the cloud project. Do not use real personal data until onboarding, RLS tests, backups and recovery are complete. Keep SQLite intact until sync and conflict handling are proven.

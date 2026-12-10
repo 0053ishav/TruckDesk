@@ -21,7 +21,11 @@ const secureSessionStorage = {
   async setItem(key: string, value: string): Promise<void> {
     const storageKey = PREFIX + "." + key;
     const oldCount = Number((await SecureStore.getItemAsync(storageKey + ".count")) ?? "0");
-    const chunks = value.match(new RegExp("[\\\\s\\\\S]{1," + CHUNK_SIZE + "}", "g")) ?? [""];
+    const chunks: string[] = [];
+    for (let offset = 0; offset < value.length; offset += CHUNK_SIZE) {
+      chunks.push(value.slice(offset, offset + CHUNK_SIZE));
+    }
+    if (chunks.length === 0) chunks.push("");
     if (chunks.length > 32) throw new Error("Supabase session is too large for secure device storage.");
     await Promise.all(chunks.map((chunk, i) => SecureStore.setItemAsync(storageKey + "." + i, chunk)));
     await SecureStore.setItemAsync(storageKey + ".count", String(chunks.length));

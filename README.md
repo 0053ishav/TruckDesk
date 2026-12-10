@@ -11,18 +11,18 @@ Android-first operations software for small truck owners, starting with one real
 
 ## Repository
 
-- \`apps/mobile\` — Expo / React Native.
-- \`apps/web\` — Next.js 16.
-- \`packages/domain\` — shared business rules and generated database types.
-- \`supabase\` — CLI configuration and migrations.
-- \`docs\` — implementation notes and founder next steps.
+- `apps/mobile` — Expo / React Native.
+- `apps/web` — Next.js 16.
+- `packages/domain` — shared business rules and generated database types.
+- `supabase` — CLI configuration and migrations.
+- `docs` — implementation notes and founder next steps.
 
 ## Start
 
-\`\`\`bash
+```bash
 pnpm install
 pnpm --filter mobile start
 pnpm --filter web dev
-\`\`\`
+```
 
 See [Supabase foundation](docs/supabase-foundation.md) and [Founder next steps](docs/next-steps.md).
