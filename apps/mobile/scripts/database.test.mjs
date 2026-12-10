@@ -239,10 +239,7 @@ test('reassigning a driver preserves historical trip identity and assignment his
     assert.notEqual(replacementProfile.driverId, originalProfile.driverId);
     assert.equal(replacementProfile.driverName, 'Replacement Driver');
 
-    const historicalTripDriver = await database.getFirstAsync<{
-      driverId: string;
-      driverName: string;
-    }>(
+    const historicalTripDriver = await database.getFirstAsync(
       `SELECT t.driver_id AS driverId, d.name AS driverName
        FROM trips t
        JOIN drivers d ON d.id = t.driver_id
@@ -252,11 +249,11 @@ test('reassigning a driver preserves historical trip identity and assignment his
     assert.equal(historicalTripDriver.driverId, originalProfile.driverId);
     assert.equal(historicalTripDriver.driverName, 'Test Driver');
 
-    const oldAssignment = await database.getFirstAsync<{ ended_at: string | null }>(
+    const oldAssignment = await database.getFirstAsync(
       'SELECT ended_at FROM truck_driver_assignments WHERE driver_id = ?',
       originalProfile.driverId,
     );
-    const activeAssignment = await database.getFirstAsync<{ ended_at: string | null }>(
+    const activeAssignment = await database.getFirstAsync(
       'SELECT ended_at FROM truck_driver_assignments WHERE driver_id = ?',
       replacementProfile.driverId,
     );
@@ -270,7 +267,7 @@ test('reassigning a driver preserves historical trip identity and assignment his
       agreedFreightPaise: 3000000,
       notes: '',
     });
-    const newTripDriver = await database.getFirstAsync<{ driverId: string }>(
+    const newTripDriver = await database.getFirstAsync(
       'SELECT driver_id AS driverId FROM trips WHERE id = ?',
       secondTripId,
     );
