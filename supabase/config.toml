@@ -1,1 +1,4 @@
 project_id = "truck-desk"
+
+[functions.bootstrap-owner]
+verify_jwt = true
