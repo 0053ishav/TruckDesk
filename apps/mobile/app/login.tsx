@@ -45,7 +45,7 @@ export default function LoginScreen() {
         if (authError) throw authError;
         setMessage(data.session
           ? "Account created. Continue with the owner setup."
-          : "Check your inbox and verify your email. Then return to Truck Desk and sign in.");
+          : "Check your inbox and open the verification link on this device. It will return you to Truck Desk.");
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Authentication failed. Please try again.");
