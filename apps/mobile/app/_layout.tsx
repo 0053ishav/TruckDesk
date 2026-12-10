@@ -51,15 +51,12 @@ function RootLayoutNav() {
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
       <AppAlertProvider>
         <Stack>
-          <Stack.Protected guard={isConfigured && !isLoading && !session}>
-            <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
-            <Stack.Screen name="login" options={{ headerShown: false }} />
-          </Stack.Protected>
           <Stack.Protected guard={authLoading}>
             <Stack.Screen name="loading" options={{ headerShown: false }} />
           </Stack.Protected>
-          <Stack.Protected guard={isConfigured && !isLoading && !!session}>
-            <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+          <Stack.Protected guard={isConfigured && !isLoading && !session}>
+            <Stack.Screen name="login" options={{ headerShown: false }} />
+            <Stack.Screen name="auth/callback" options={{ headerShown: false }} />
           </Stack.Protected>
           <Stack.Protected guard={isConfigured && !isLoading && !!session && hasWorkspace === false}>
             <Stack.Screen name="onboarding" options={{ headerShown: false }} />
@@ -71,7 +68,10 @@ function RootLayoutNav() {
             <Stack.Screen name="trip-details" options={{ headerShown: false }} />
             <Stack.Screen name="modal" options={{ presentation: 'modal' }} />
           </Stack.Protected>
-        </Stack>
+          <Stack.Protected guard={isConfigured && !isLoading && !!session}>
+            <Stack.Screen name="reset-password" options={{ headerShown: false }} />
+          </Stack.Protected>
+        </Stack></Stack>
       </AppAlertProvider>
     </ThemeProvider>
   );
