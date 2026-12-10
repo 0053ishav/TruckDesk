@@ -28,7 +28,7 @@ function localDateString(): string {
 
 function rupeesToPaise(value: string): number | null {
   const normalized = value.trim().replace(/,/g, '');
-  if (!/^\\d+(\\.\\d{1,2})?$/.test(normalized)) return null;
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
   const [rupees, paise = ''] = normalized.split('.');
   const amount = Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
   return Number.isSafeInteger(amount) ? amount : null;
