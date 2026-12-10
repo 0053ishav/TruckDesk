@@ -38,7 +38,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
 
   return {
     ...config,
-    plugins: [...(config.plugins ?? []), "expo-status-bar"],
+    plugins: [...(config.plugins ?? []), "expo-status-bar", "expo-secure-store"],
     name: identity.name,
     slug: "truck-desk",
     scheme: identity.scheme,

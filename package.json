@@ -15,6 +15,7 @@
     "clean": "turbo clean"
   },
   "devDependencies": {
+    "supabase": "3.5.0",
     "turbo": "^2.11.13"
   }
 }
