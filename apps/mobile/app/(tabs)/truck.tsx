@@ -19,7 +19,7 @@ function SettingsRow({
   description,
   value,
 }: {
-  icon: string;
+  icon: { ios: string; android: string; web: string };
   title: string;
   description: string;
   value?: string;
@@ -27,7 +27,7 @@ function SettingsRow({
   return (
     <View style={styles.settingsRow}>
       <View style={styles.rowIcon}>
-        <SymbolView name={{ ios: icon, android: icon, web: icon }} tintColor="#536F91" size={19} />
+        <SymbolView name={icon} tintColor="#536F91" size={19} />
       </View>
       <View style={styles.rowContent}>
         <Text style={styles.rowTitle}>{title}</Text>
@@ -126,19 +126,19 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>PREFERENCES</Text>
-        <SettingsRow icon="globe" title="Language" description="English is active · Hindi is planned" value="EN" />
-        <SettingsRow icon="paintbrush.pointed" title="Appearance" description="Truck Desk light theme" value="LIGHT" />
+        <SettingsRow icon={{ ios: 'globe', android: 'language', web: 'language' }} title="Language" description="English is active · Hindi is planned" value="EN" />
+        <SettingsRow icon={{ ios: 'paintbrush.pointed', android: 'palette', web: 'palette' }} title="Appearance" description="Truck Desk light theme" value="LIGHT" />
       </View>
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>VEHICLE MANAGEMENT</Text>
-        <SettingsRow icon="doc.text" title="Documents & compliance" description="RC, insurance, fitness, permit and PUC records" value="PLANNED" />
-        <SettingsRow icon="wrench.and.screwdriver" title="Maintenance" description="Service history, costs and next service reminders" value="PLANNED" />
+        <SettingsRow icon={{ ios: 'doc.text', android: 'description', web: 'description' }} title="Documents & compliance" description="RC, insurance, fitness, permit and PUC records" value="PLANNED" />
+        <SettingsRow icon={{ ios: 'wrench.and.screwdriver', android: 'build', web: 'build' }} title="Maintenance" description="Service history, costs and next service reminders" value="PLANNED" />
       </View>
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>DATA & PRIVACY</Text>
-        <SettingsRow icon="iphone" title="Storage location" description="Your records are stored locally on this device" value="LOCAL" />
+        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Your records are stored locally on this device" value="LOCAL" />
         <View style={styles.warningCard}>
           <Text style={styles.warningTitle}>Backup is not available yet</Text>
           <Text style={styles.warningText}>Records are not synced or backed up to an account. Keep another copy of important business records. Cloud backup and restore must be added before this app is used as the only record system.</Text>
@@ -151,7 +151,7 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>ABOUT</Text>
-        <SettingsRow icon="truck.box" title="Truck Desk" description="Truck operations and trip finance records" value="MVP" />
+        <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" />
         <Text style={styles.aboutNote}>Built for owner-operated transport businesses. Financial figures are based on information entered by the owner and are not audited accounts or official compliance status.</Text>
       </View>
     </ScrollView>
