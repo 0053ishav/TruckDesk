@@ -71,7 +71,7 @@ function RootLayoutNav() {
           <Stack.Protected guard={isConfigured && !isLoading && !!session}>
             <Stack.Screen name="reset-password" options={{ headerShown: false }} />
           </Stack.Protected>
-        </Stack></Stack>
+        </Stack>
       </AppAlertProvider>
     </ThemeProvider>
   );
