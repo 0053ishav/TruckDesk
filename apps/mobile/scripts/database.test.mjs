@@ -19,12 +19,14 @@ import {
   deleteTripExpense,
   listTripExpenses,
   completeTrip,
+  createDriver,
   createTrip,
   createTripCollection,
   listTripCollections,
   getTruckDriverProfile,
   initializeDatabase,
   listTrips,
+  listDrivers,
   saveTruckDriverProfile,
 } from '../lib/database.ts';
 
@@ -207,7 +209,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
   }
 });
 
-test('reassigning a driver preserves historical trip identity and assignment history', async () => {
+test('multiple saved drivers can be selected per trip without changing earlier trip history', async () => {
   const database = new NodeSqliteAdapter();
 
   try {
@@ -217,61 +219,60 @@ test('reassigning a driver preserves historical trip identity and assignment his
     assert.ok(originalProfile);
 
     const firstTripId = await createTrip(database, {
+      driverId: originalProfile.driverId,
       origin: 'Panipat',
       destination: 'Mumbai',
       tripDate: '2026-12-07',
       agreedFreightPaise: 4500000,
-      notes: 'Driven by the original driver',
+      notes: 'Driven by the primary driver',
     });
 
-    await saveTruckDriverProfile(database, {
-      registrationNumber: 'HR 00 AB 1234',
-      nickname: 'Pilot truck',
-      truckNotes: '',
-      driverName: 'Replacement Driver',
-      driverPhone: '9999999999',
-      driverNotes: 'New assignment',
-      replaceDriver: true,
+    const secondDriverId = await createDriver(database, {
+      name: 'Second Driver',
+      phone: '9999999999',
+      notes: 'Additional saved driver',
     });
-
-    const replacementProfile = await getTruckDriverProfile(database);
-    assert.ok(replacementProfile);
-    assert.notEqual(replacementProfile.driverId, originalProfile.driverId);
-    assert.equal(replacementProfile.driverName, 'Replacement Driver');
-
-    const historicalTripDriver = await database.getFirstAsync(
-      `SELECT t.driver_id AS driverId, d.name AS driverName
-       FROM trips t
-       JOIN drivers d ON d.id = t.driver_id
-       WHERE t.id = ?`,
-      firstTripId,
-    );
-    assert.equal(historicalTripDriver.driverId, originalProfile.driverId);
-    assert.equal(historicalTripDriver.driverName, 'Test Driver');
-
-    const oldAssignment = await database.getFirstAsync(
-      'SELECT ended_at FROM truck_driver_assignments WHERE driver_id = ?',
-      originalProfile.driverId,
-    );
-    const activeAssignment = await database.getFirstAsync(
-      'SELECT ended_at FROM truck_driver_assignments WHERE driver_id = ?',
-      replacementProfile.driverId,
-    );
-    assert.ok(oldAssignment?.ended_at);
-    assert.equal(activeAssignment?.ended_at, null);
+    const savedDrivers = await listDrivers(database);
+    assert.equal(savedDrivers.length, 2);
+    assert.equal(savedDrivers.find((driver) => driver.id === secondDriverId)?.name, 'Second Driver');
 
     const secondTripId = await createTrip(database, {
+      driverId: secondDriverId,
       origin: 'Delhi',
       destination: 'Jaipur',
       tripDate: '2026-12-08',
       agreedFreightPaise: 3000000,
       notes: '',
     });
-    const newTripDriver = await database.getFirstAsync(
-      'SELECT driver_id AS driverId FROM trips WHERE id = ?',
+
+    const firstTrip = await database.getFirstAsync(
+      `SELECT t.driver_id AS driverId, d.name AS driverName
+       FROM trips t JOIN drivers d ON d.id = t.driver_id
+       WHERE t.id = ?`,
+      firstTripId,
+    );
+    const secondTrip = await database.getFirstAsync(
+      `SELECT t.driver_id AS driverId, d.name AS driverName
+       FROM trips t JOIN drivers d ON d.id = t.driver_id
+       WHERE t.id = ?`,
       secondTripId,
     );
-    assert.equal(newTripDriver.driverId, replacementProfile.driverId);
+
+    assert.equal(firstTrip.driverId, originalProfile.driverId);
+    assert.equal(firstTrip.driverName, 'Test Driver');
+    assert.equal(secondTrip.driverId, secondDriverId);
+    assert.equal(secondTrip.driverName, 'Second Driver');
+
+    const activeAssignment = await database.getFirstAsync(
+      'SELECT driver_id AS driverId, ended_at FROM truck_driver_assignments WHERE truck_id = ? AND ended_at IS NULL',
+      originalProfile.truckId,
+    );
+    assert.equal(activeAssignment.driverId, originalProfile.driverId);
+    assert.equal(activeAssignment.ended_at, null);
+
+    const trips = await listTrips(database);
+    assert.equal(trips.find((trip) => trip.id === firstTripId)?.driverName, 'Test Driver');
+    assert.equal(trips.find((trip) => trip.id === secondTripId)?.driverName, 'Second Driver');
   } finally {
     database.close();
   }
