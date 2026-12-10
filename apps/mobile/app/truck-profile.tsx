@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { useFocusEffect, router } from 'expo-router';
 import {
   ActivityIndicator,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -16,10 +17,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import {
+  archiveDriver,
   createDriver,
   getTruckDriverProfile,
   listDrivers,
   saveTruckDriverProfile,
+  updateDriver,
   type DriverRecord,
   type TruckDriverProfileInput,
 } from '@/lib/database';
@@ -84,6 +87,9 @@ export default function TruckProfileScreen() {
   const [showAddDriver, setShowAddDriver] = useState(false);
   const [newDriver, setNewDriver] = useState(emptyNewDriver);
   const [savingNewDriver, setSavingNewDriver] = useState(false);
+  const [editingDriverId, setEditingDriverId] = useState<string | null>(null);
+  const [editingDriver, setEditingDriver] = useState(emptyNewDriver);
+  const [savingDriverEdit, setSavingDriverEdit] = useState(false);
   const [loadError, setLoadError] = useState('');
 
   useFocusEffect(
@@ -193,6 +199,59 @@ export default function TruckProfileScreen() {
     }
   }
 
+
+  function startEditingDriver(driver: DriverRecord) {
+    setEditingDriverId(driver.id);
+    setEditingDriver({ name: driver.name, phone: driver.phone ?? '', notes: driver.notes ?? '' });
+    setShowAddDriver(false);
+  }
+
+  async function handleSaveDriverEdit() {
+    if (!editingDriverId) return;
+    if (!editingDriver.name.trim()) {
+      showAlert({ title: 'Driver name required', message: 'Enter the driver name.' });
+      return;
+    }
+    setSavingDriverEdit(true);
+    try {
+      await updateDriver(database, editingDriverId, editingDriver);
+      setDrivers(await listDrivers(database));
+      setEditingDriverId(null);
+      setEditingDriver(emptyNewDriver());
+      showAlert({ title: 'Driver updated', message: 'Driver details have been updated.' });
+    } catch (error) {
+      showAlert({ title: 'Could not update driver', message: error instanceof Error ? error.message : 'Please try again.' });
+    } finally {
+      setSavingDriverEdit(false);
+    }
+  }
+
+  function confirmRemoveDriver(driver: DriverRecord) {
+    Alert.alert(
+      'Remove driver?',
+      `${driver.name} will be removed from the active driver list. Existing trips and assignment history will be preserved.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remove',
+          style: 'destructive',
+          onPress: () => {
+            void (async () => {
+              try {
+                await archiveDriver(database, driver.id);
+                setDrivers(await listDrivers(database));
+                if (editingDriverId === driver.id) setEditingDriverId(null);
+                showAlert({ title: 'Driver removed', message: 'The driver is no longer available for new trip selection. Existing records are preserved.' });
+              } catch (error) {
+                showAlert({ title: 'Could not remove driver', message: error instanceof Error ? error.message : 'Please try again.' });
+              }
+            })();
+          },
+        },
+      ],
+    );
+  }
+
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
@@ -295,15 +354,39 @@ export default function TruckProfileScreen() {
                 </View>
               </View>
               {drivers.length ? drivers.map((driver) => (
-                <View key={driver.id} style={styles.driverRow}>
-                  <View style={styles.driverAvatar}>
-                    <SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} tintColor="#315F91" size={16} />
+                <View key={driver.id} style={styles.driverEntry}>
+                  <View style={styles.driverRow}>
+                    <View style={styles.driverAvatar}>
+                      <SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} tintColor="#315F91" size={16} />
+                    </View>
+                    <View style={styles.driverRowText}>
+                      <Text style={styles.driverName}>{driver.name}</Text>
+                      {driver.phone ? <Text style={styles.driverMeta}>{driver.phone}</Text> : null}
+                      {driver.notes ? <Text style={styles.driverMeta}>{driver.notes}</Text> : null}
+                    </View>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Edit ${driver.name}`} onPress={() => startEditingDriver(driver)} style={styles.driverAction}>
+                      <Text style={styles.driverEditText}>Edit</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${driver.name}`} onPress={() => confirmRemoveDriver(driver)} style={styles.driverAction}>
+                      <Text style={styles.driverDeleteText}>Remove</Text>
+                    </Pressable>
                   </View>
-                  <View style={styles.driverRowText}>
-                    <Text style={styles.driverName}>{driver.name}</Text>
-                    {driver.phone ? <Text style={styles.driverMeta}>{driver.phone}</Text> : null}
-                    {driver.notes ? <Text style={styles.driverMeta}>{driver.notes}</Text> : null}
-                  </View>
+                  {editingDriverId === driver.id ? (
+                    <View style={styles.addDriverForm}>
+                      <Text style={styles.addDriverHeading}>Edit driver details</Text>
+                      <Field label="Driver name" value={editingDriver.name} onChangeText={(value) => setEditingDriver((current) => ({ ...current, name: value }))} placeholder="Enter driver's name" autoCapitalize="words" />
+                      <Field label="Phone number" value={editingDriver.phone} onChangeText={(value) => setEditingDriver((current) => ({ ...current, phone: value }))} placeholder="Optional phone number" optional keyboardType="phone-pad" autoCapitalize="none" />
+                      <Field label="Driver notes" value={editingDriver.notes} onChangeText={(value) => setEditingDriver((current) => ({ ...current, notes: value }))} placeholder="Optional notes" optional multiline />
+                      <View style={styles.driverEditActions}>
+                        <Pressable accessibilityRole="button" disabled={savingDriverEdit} onPress={() => setEditingDriverId(null)} style={styles.cancelDriverButton}>
+                          <Text style={styles.cancelDriverText}>Cancel</Text>
+                        </Pressable>
+                        <Pressable accessibilityRole="button" disabled={savingDriverEdit} onPress={() => void handleSaveDriverEdit()} style={[styles.saveButton, savingDriverEdit && styles.saveButtonDisabled]}>
+                          <Text style={styles.saveButtonText}>{savingDriverEdit ? 'Saving…' : 'Save driver'}</Text>
+                        </Pressable>
+                      </View>
+                    </View>
+                  ) : null}
                 </View>
               )) : <Text style={styles.driverProfileHint}>Save the truck profile first to add your first driver.</Text>}
               <Pressable
@@ -377,11 +460,18 @@ const styles = StyleSheet.create({
   input: { minHeight: 47, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
   driverProfileHint: { color: '#8290A3', fontSize: 10, lineHeight: 15 },
-  driverRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: '#EEF1F5' },
+  driverEntry: { gap: 8, borderBottomWidth: 1, borderBottomColor: '#EEF1F5', paddingBottom: 10 },
+  driverRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
   driverAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#E7F0F9', alignItems: 'center', justifyContent: 'center' },
   driverRowText: { flex: 1, gap: 2 },
   driverName: { color: '#34475E', fontSize: 12, fontWeight: '800' },
   driverMeta: { color: '#8290A3', fontSize: 10, lineHeight: 14 },
+  driverAction: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 7 },
+  driverEditText: { color: '#315F91', fontSize: 10, fontWeight: '900' },
+  driverDeleteText: { color: '#B23B3B', fontSize: 10, fontWeight: '900' },
+  driverEditActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cancelDriverButton: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
+  cancelDriverText: { color: '#53657A', fontSize: 11, fontWeight: '800' },
   addDriverButton: { minHeight: 44, borderRadius: 10, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
   addDriverButtonText: { color: '#315F91', fontSize: 11, fontWeight: '900' },
   addDriverForm: { gap: 12, borderWidth: 1, borderColor: '#E7EDF3', borderRadius: 12, padding: 12, backgroundColor: '#F8FAFC' },
