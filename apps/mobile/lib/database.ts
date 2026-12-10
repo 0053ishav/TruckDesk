@@ -18,6 +18,8 @@ export interface TruckDriverProfileInput {
   driverName: string;
   driverPhone: string;
   driverNotes: string;
+  /** Start a new driver identity instead of editing the currently assigned driver. */
+  replaceDriver?: boolean;
 }
 
 export interface DatabaseMigration {
@@ -293,12 +295,8 @@ export async function saveTruckDriverProfile(
   const registrationNumber = input.registrationNumber.trim().toUpperCase();
   const driverName = input.driverName.trim();
 
-  if (!registrationNumber) {
-    throw new Error('Enter the truck registration number.');
-  }
-  if (!driverName) {
-    throw new Error('Enter the driver name.');
-  }
+  if (!registrationNumber) throw new Error('Enter the truck registration number.');
+  if (!driverName) throw new Error('Enter the driver name.');
 
   await database.withTransactionAsync(async () => {
     await database.runAsync(
@@ -316,14 +314,53 @@ export async function saveTruckDriverProfile(
       now,
     );
 
+    const currentAssignment = await database.getFirstAsync<{
+      id: string;
+      driverId: string;
+    }>(
+      `SELECT id, driver_id AS driverId
+       FROM truck_driver_assignments
+       WHERE truck_id = 'primary-truck' AND ended_at IS NULL
+       ORDER BY assigned_at DESC
+       LIMIT 1`,
+    );
+
+    if (currentAssignment && !input.replaceDriver) {
+      await database.runAsync(
+        `UPDATE drivers
+         SET name = ?, phone = ?, notes = ?, updated_at = ?
+         WHERE id = ?`,
+        driverName,
+        input.driverPhone.trim() || null,
+        input.driverNotes.trim() || null,
+        now,
+        currentAssignment.driverId,
+      );
+      return;
+    }
+
+    if (currentAssignment) {
+      await database.runAsync(
+        'UPDATE truck_driver_assignments SET ended_at = ? WHERE id = ? AND ended_at IS NULL',
+        now,
+        currentAssignment.id,
+      );
+    }
+
+    const existingPrimaryDriver = await database.getFirstAsync<{ id: string }>(
+      "SELECT id FROM drivers WHERE id = 'primary-driver'",
+    );
+    const driverId = !currentAssignment && !existingPrimaryDriver
+      ? 'primary-driver'
+      : createRecordId('driver');
+    const assignmentId = !currentAssignment
+      ? 'primary-assignment'
+      : createRecordId('assignment');
+
     await database.runAsync(
       `INSERT INTO drivers (id, name, phone, notes, created_at, updated_at)
-       VALUES ('primary-driver', ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         name = excluded.name,
-         phone = excluded.phone,
-         notes = excluded.notes,
-         updated_at = excluded.updated_at`,
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      driverId,
       driverName,
       input.driverPhone.trim() || null,
       input.driverNotes.trim() || null,
@@ -333,10 +370,9 @@ export async function saveTruckDriverProfile(
 
     await database.runAsync(
       `INSERT INTO truck_driver_assignments (id, truck_id, driver_id, assigned_at, ended_at)
-       VALUES ('primary-assignment', 'primary-truck', 'primary-driver', ?, NULL)
-       ON CONFLICT(id) DO UPDATE SET
-         driver_id = excluded.driver_id,
-         ended_at = NULL`,
+       VALUES (?, 'primary-truck', ?, ?, NULL)`,
+      assignmentId,
+      driverId,
       now,
     );
   });
