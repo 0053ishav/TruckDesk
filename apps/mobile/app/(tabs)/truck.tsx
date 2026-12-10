@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ComponentProps } from 'react';
 import { useFocusEffect, router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
@@ -19,7 +19,7 @@ function SettingsRow({
   description,
   value,
 }: {
-  icon: { ios: string; android: string; web: string };
+  icon: ComponentProps<typeof SymbolView>['name'];
   title: string;
   description: string;
   value?: string;
