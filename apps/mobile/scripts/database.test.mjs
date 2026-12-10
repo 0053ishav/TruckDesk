@@ -306,27 +306,33 @@ test('drivers can be edited and removed from selection without deleting trip his
     assert.equal(updated?.name, 'Updated Driver');
     assert.equal(updated?.phone, '9876543210');
     assert.equal(updated?.notes, 'Updated notes');
+    await assert.rejects(archiveDriver(database, profile.driverId), /current primary driver/);
 
-    await archiveDriver(database, profile.driverId);
-    assert.equal((await listDrivers(database)).some((driver) => driver.id === profile.driverId), false);
-    const historicalTrip = await database.getFirstAsync(
-      'SELECT driver_id AS driverId FROM trips WHERE id = ?',
-      tripId,
-    );
-    assert.equal(historicalTrip.driverId, profile.driverId);
-    const preservedProfile = await getTruckDriverProfile(database);
-    assert.equal(preservedProfile?.driverId, profile.driverId);
-
-    await updateDriver(database, profile.driverId, {
-      name: 'Reactivated Driver',
-      phone: '',
+    const secondaryDriverId = await createDriver(database, {
+      name: 'Secondary Driver', phone: '', notes: '',
+    });
+    const secondaryTripId = await createTrip(database, {
+      driverId: secondaryDriverId,
+      origin: 'Delhi',
+      destination: 'Jaipur',
+      tripDate: '2026-12-08',
+      agreedFreightPaise: 100000,
       notes: '',
     });
-    assert.equal((await listDrivers(database)).some((driver) => driver.id === profile.driverId), true);
+    await archiveDriver(database, secondaryDriverId);
+    assert.equal((await listDrivers(database)).some((driver) => driver.id === secondaryDriverId), false);
+    const historicalTrip = await database.getFirstAsync(
+      'SELECT driver_id AS driverId FROM trips WHERE id = ?',
+      secondaryTripId,
+    );
+    assert.equal(historicalTrip.driverId, secondaryDriverId);
+    assert.equal((await listTrips(database)).some((trip) => trip.id === secondaryTripId), true);
+    assert.equal((await getTruckDriverProfile(database))?.driverId, profile.driverId);
+    await assert.rejects(archiveDriver(database, 'missing-driver'), /Driver not found/);
     await assert.rejects(updateDriver(database, 'missing-driver', {
       name: 'Missing', phone: '', notes: '',
     }), /Driver not found/);
-    await assert.rejects(archiveDriver(database, 'missing-driver'), /Driver not found/);
+    assert.equal((await listTrips(database)).find((trip) => trip.id === tripId)?.driverName, 'Updated Driver');
   } finally {
     database.close();
   }
