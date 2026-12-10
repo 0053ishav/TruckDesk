@@ -171,7 +171,7 @@ export default function TruckProfileScreen() {
           </View>
           <Text style={styles.eyebrow}>VEHICLE & DRIVER</Text>
           <Text style={styles.title}>Truck profile</Text>
-          <Text style={styles.subtitle}>Keep the truck identity and its assigned driver's contact details in one place.</Text>
+          <Text style={styles.subtitle}>Keep the truck identity and its assigned driver&apos;s contact details in one place.</Text>
         </View>
 
         {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
