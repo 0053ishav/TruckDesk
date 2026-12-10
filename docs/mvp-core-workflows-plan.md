@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** In progress — core workflows implemented; driver-history preservation and trip-level financial summary added in follow-up; fresh CI and updated-build device recheck pending
+**Status:** In progress — multiple saved drivers and per-trip driver selection added; trip-level financial summary is implemented; fresh CI and updated-build device recheck pending
 
 ## Objective
 
@@ -25,7 +25,7 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - View and edit the truck profile.
   - View and edit the assigned driver's basic profile.
   - Keep optional personal data to a minimum.
-  - Delivered in merged PR #1; profile data is stored in SQLite and surfaced on the home screen. Reassignment now ends the previous truck-driver assignment and creates a new driver identity, so existing trips keep their original driver reference. Editing the current driver's contact details keeps the same identity. Automated reassignment/history regression test added.
+  - Delivered in merged PR #1; profile data is stored in SQLite and surfaced on the home screen. Truck profile supports multiple saved driver records with name, phone and notes. The trip form lets the owner select the driver for each trip; the selected driver ID is stored on that trip, so adding another driver never changes existing trip history. Automated multi-driver/per-trip selection regression test added.
 
 - [x] **4. Trip management**
   - Create and view trips, including origin, destination, date, agreed freight, and notes.
@@ -60,13 +60,13 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Validate money as integer paise in the domain layer.
   - Test collection balances, expense totals, driver settlement, and trip contribution.
   - Test persistence, migration, and invalid-input paths.
-  - Shared validation rejects invalid integer-paise inputs, unsupported collection/expense types and unsafe aggregate/contribution arithmetic. Added regression coverage for driver reassignment history and for the combined trip financial summary; these new tests require fresh CI verification.
+  - Shared validation rejects invalid integer-paise inputs, unsupported collection/expense types and unsafe aggregate/contribution arithmetic. Added regression coverage for per-trip driver selection and for the combined trip financial summary; these new tests require fresh CI verification.
 
 - [ ] **10. Android UI refinement**
   - Keep forms short and touch-friendly.
   - Use INR formatting and clear empty, loading, success, and error states.
   - Confirm destructive actions and verify on a physical Android device.
-  - Owner reports an APK has already been installed and tested on a physical Android device. Device model, Android version, build variant and workflow artifact were not provided. The driver-history and trip-economics changes in this follow-up require a fresh APK and focused recheck before Stage 10 can be accepted.
+  - Owner reports an APK has already been installed and tested on a physical Android device. Device model, Android version, build variant and workflow artifact were not provided. The multi-driver selection and trip-economics changes in this follow-up require a fresh APK and focused recheck before Stage 10 can be accepted.
   - UI refinement committed: expense form now avoids the keyboard on screen resize, labels inputs for accessibility, and uses larger touch targets for trip selection, categories, save, edit and delete controls. Trip form inputs now expose accessibility labels and larger touch targets. Fresh CI is required for these UI changes.
 
 ## Financial invariants
@@ -107,7 +107,7 @@ Do not mark Stage 10 complete until a real Android device has been used with the
 
 - [ ] App launches without crash; Home, Trips, Expenses and Truck tabs are visible and reachable above Android system navigation.
 - [ ] Profile shows the saved truck and assigned driver; editing and reopening preserves the profile.
-- [ ] Reassign the truck to a different driver; verify old trips still show the previous driver and new trips use the replacement driver.
+- [ ] Add a second driver in Truck profile; create separate trips with each driver selected in the Trips dropdown; verify each trip retains its selected driver in history.
 - [ ] Create a trip with route, date, agreed freight and optional note; the trip appears under In progress.
 - [ ] Record an advance and a subsequent freight collection; both records persist and remaining freight is clamped at zero if over-collected.
 - [ ] Record expenses in at least Diesel and Driver allowance categories; totals and history are correct after leaving and reopening the screen.
@@ -123,7 +123,7 @@ Do not mark Stage 10 complete until a real Android device has been used with the
 ### Acceptance outcome
 
 - Result: owner reports an earlier APK passed physical-device testing; the updated PR build is not yet tested
-- Defects / follow-up commits: driver reassignment and trip financial summary implemented; fresh APK recheck pending
+- Defects / follow-up commits: multiple saved drivers, per-trip driver dropdown and trip financial summary implemented; fresh APK recheck pending
 - Accepted by owner: pending for the updated build
 
 Use test data only. Do not enter real customer or driver personal details during this acceptance run.
