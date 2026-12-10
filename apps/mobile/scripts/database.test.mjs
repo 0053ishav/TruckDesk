@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
-import { calculateValidatedTripFinancials } from '../lib/trip-finance.ts';
+import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts';
 
 import {
   DATABASE_MIGRATIONS,
@@ -719,7 +719,7 @@ test('trip financial summary combines recorded collections, expenses, and agreed
     const collections = await listTripCollections(database);
     const expenses = await listTripExpenses(database, tripId);
     const [settlement] = await listDriverSettlements(database);
-    const result = calculateValidatedTripFinancials({
+    const summary = calculateTripFinancials({
       freightAmountPaise: trip.agreedFreightPaise,
       collections: collections
         .filter((item) => item.tripId === tripId)
@@ -731,13 +731,11 @@ test('trip financial summary combines recorded collections, expenses, and agreed
       driverPaymentDuePaise: settlement.amountDuePaise,
     });
 
-    assert.equal(result.valid, true);
-    if (!result.valid) return;
-    assert.equal(result.summary.totalCollectedPaise, 250000);
-    assert.equal(result.summary.remainingFreightPaise, 750000);
-    assert.equal(result.summary.totalOperatingExpensesPaise, 200000);
-    assert.equal(result.summary.driverPaymentDuePaise, 100000);
-    assert.equal(result.summary.tripContributionPaise, 700000);
+    assert.equal(summary.totalCollectedPaise, 250000);
+    assert.equal(summary.remainingFreightPaise, 750000);
+    assert.equal(summary.totalOperatingExpensesPaise, 200000);
+    assert.equal(summary.driverPaymentDuePaise, 100000);
+    assert.equal(summary.tripContributionPaise, 700000);
   } finally {
     database.close();
   }
