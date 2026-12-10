@@ -33,7 +33,7 @@ The RPC is executable only by `service_role`; it is not callable by anon or auth
 2. Deploy `supabase/functions/bootstrap-owner/index.ts` as the `bootstrap-owner` Edge Function with JWT verification enabled.
 3. Configure the Edge Function secret `TRUCK_DESK_OWNER_EMAIL` to the exact email address intended for the first owner. Do not commit this email or any key to source control.
 4. Confirm the function runtime has `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. These are server-side Edge Function environment variables; the key must never be copied into either app.
-5. In Supabase Auth URL Configuration, add the exact web callback URL (for local development, `http://localhost:3000/auth/callback`) and the mobile scheme callback `mobile://auth/callback`. For Expo Go, the redirect URI differs; use a development build with the configured scheme for stable email links.
+5. In Supabase Auth URL Configuration, add the exact web callback URL (for local development, `http://localhost:3000/auth/callback`) and the mobile callback for the build variant you use: `truckdesk-dev://auth/callback` (development), `truckdesk-preview://auth/callback` (preview), or `truckdesk://auth/callback` (production). For Expo Go, the redirect URI differs; use a development build with the configured scheme for stable email links.
 6. Keep email confirmation enabled. Configure a production SMTP provider before relying on signup/password reset email delivery; the default Supabase email sender is rate-limited and best-effort.
 7. Set the Project URL and publishable key in `apps/web/.env.local` and `apps/mobile/.env`, then restart both development servers.
 
