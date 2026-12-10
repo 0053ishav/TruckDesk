@@ -279,7 +279,7 @@ function TripCard({
         <View style={styles.tripSummaryBottom}>
           <View style={[styles.tripMetricTile, styles.tripDateTile]}>
             <View style={styles.metricIconRow}>
-              <SymbolView name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar' }} tintColor="#536F91" size={14} />
+              <SymbolView name={{ ios: 'calendar', android: 'event' }} tintColor="#536F91" size={14} />
               <Text style={styles.tripSummaryLabel}>TRIP DATE</Text>
             </View>
             <Text style={styles.tripSummaryDate}>{formatTripDate(trip.tripDate)}</Text>
@@ -805,7 +805,6 @@ const styles = StyleSheet.create({
   tripDetails: { gap: 13, borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 12 },
   tripTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tripDate: { color: '#78879A', fontSize: 11, fontWeight: '700' },
-  statusPill: { borderRadius: 20, paddingHorizontal: 9, paddingVertical: 6 },
   activePill: { backgroundColor: '#E4F4EA' },
   completedPill: { backgroundColor: '#EAF0F7' },
   statusText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
