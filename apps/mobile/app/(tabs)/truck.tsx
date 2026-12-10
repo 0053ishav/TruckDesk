@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { getTruckDriverProfile } from '@/lib/database';
+import { useAuth } from '@/lib/auth';
 
 type ProfileSummary = {
   registrationNumber: string;
@@ -40,6 +41,8 @@ function SettingsRow({
 
 export default function TruckScreen() {
   const database = useSQLiteContext();
+  const { session, signOut } = useAuth();
+  const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -150,6 +153,24 @@ export default function TruckScreen() {
       </View>
 
       <View style={styles.settingsGroup}>
+        <Text style={styles.groupTitle}>ACCOUNT</Text>
+        <Text style={styles.accountEmail}>{session?.user.email ?? 'Signed-in owner'}</Text>
+        {signOutError ? <Text style={styles.errorText}>{signOutError}</Text> : null}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setSignOutError('');
+            void signOut().catch((error: unknown) => {
+              setSignOutError(error instanceof Error ? error.message : 'Could not sign out.');
+            });
+          }}
+          style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.signOutButtonText}>Sign out of Truck Desk</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>ABOUT</Text>
         <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" />
         <Text style={styles.aboutNote}>Built for owner-operated transport businesses. Financial figures are based on information entered by the owner and are not audited accounts or official compliance status.</Text>
@@ -206,4 +227,7 @@ const styles = StyleSheet.create({
   privacyTitle: { color: '#24364D', fontSize: 11, fontWeight: '900' },
   privacyText: { color: '#7D8999', fontSize: 10, lineHeight: 16 },
   aboutNote: { color: '#7D8999', fontSize: 10, lineHeight: 16, paddingTop: 9 },
+  accountEmail: { color: '#24364D', fontSize: 12, fontWeight: '700', paddingVertical: 10 },
+  signOutButton: { minHeight: 44, borderWidth: 1, borderColor: '#E4B9B5', borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  signOutButtonText: { color: '#A52D2D', fontSize: 11, fontWeight: '900' },
 });
