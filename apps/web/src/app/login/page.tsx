@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 
@@ -15,7 +15,7 @@ export default function LoginPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  async function submit(event: React.FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setMessage("");
@@ -41,7 +41,7 @@ export default function LoginPage() {
           router.replace("/onboarding");
           router.refresh();
         } else {
-          setMessage("Check your inbox and verify your email. Then return here and sign in.");
+          setMessage("Check your inbox and open the verification link. It will return you to Truck Desk.");
         }
       }
     } catch (cause) {
