@@ -28,11 +28,13 @@ import {
   listDriverSettlements,
   saveDriverSettlement,
   listTripCollections,
+  listTripExpenses,
   listTrips,
   type CreateTripCollectionInput,
   type TripCollectionRecord,
   type DriverSettlementRecord,
   type DriverSettlementPaymentRecord,
+  type TripExpenseRecord,
   type CreateTripInput,
   type TripRecord,
 } from '@/lib/database';
@@ -119,6 +121,7 @@ function TripCard({
   expanded,
   onToggle,
   collections,
+  expenses,
   settlement,
   settlementPayments,
   onComplete,
@@ -131,6 +134,7 @@ function TripCard({
   expanded: boolean;
   onToggle: () => void;
   collections: TripCollectionRecord[];
+  expenses: TripExpenseRecord[];
   settlement: DriverSettlementRecord | undefined;
   settlementPayments: DriverSettlementPaymentRecord[];
   onComplete: (trip: TripRecord) => void;
@@ -161,7 +165,11 @@ function TripCard({
       amountPaise: item.amountPaise,
       type: item.collectionType,
     })),
-    expenses: [],
+    expenses: expenses.map((item) => ({
+      amountPaise: item.amountPaise,
+      category: item.category,
+    })),
+    driverPaymentDuePaise: settlement?.amountDuePaise ?? 0,
   });
   const totalCollectedPaise = financialResult.valid
     ? financialResult.summary.totalCollectedPaise
@@ -379,6 +387,27 @@ function TripCard({
           </Pressable>
         </View>
       ) : null}
+      {financialResult.valid ? (
+        <View style={styles.tripEconomicsCard}>
+          <Text style={styles.tripEconomicsHeading}>TRIP ECONOMICS · ESTIMATE</Text>
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsLabel}>Operating expenses</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalOperatingExpensesPaise)}</Text>
+          </View>
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsLabel}>Agreed driver payment</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.driverPaymentDuePaise)}</Text>
+          </View>
+          <View style={styles.tripEconomicsDivider} />
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsContributionLabel}>Estimated trip contribution</Text>
+            <Text style={styles.tripEconomicsContributionValue}>{formatMoney(financialResult.summary.tripContributionPaise)}</Text>
+          </View>
+          <Text style={styles.tripEconomicsNote}>Agreed freight minus recorded operating expenses and agreed driver payment. This is not net profit and does not mean the freight has been collected.</Text>
+        </View>
+      ) : (
+        <Text style={styles.financialError}>Trip financial summary unavailable: {financialResult.errors.join(' ')}</Text>
+      )}
       <View style={styles.settlementCard}>
         <View style={styles.settlementHeader}>
           <View style={styles.settlementHeaderText}>
@@ -484,6 +513,7 @@ export default function TripsScreen() {
   const { showAlert } = useAppAlert();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
+  const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
   const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
   const [form, setForm] = useState<CreateTripInput>(emptyForm);
@@ -495,14 +525,16 @@ export default function TripsScreen() {
   const [loadError, setLoadError] = useState('');
 
   const refreshTrips = useCallback(async () => {
-    const [records, collectionRecords, settlementRecords, paymentRecords] = await Promise.all([
+    const [records, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
       listTrips(database),
       listTripCollections(database),
+      listTripExpenses(database),
       listDriverSettlements(database),
       listDriverSettlementPayments(database),
     ]);
     setTrips(records);
     setCollections(collectionRecords);
+    setExpenses(expenseRecords);
     setSettlements(settlementRecords);
     setSettlementPayments(paymentRecords);
   }, [database]);
@@ -514,13 +546,15 @@ export default function TripsScreen() {
       Promise.all([
         listTrips(database),
         listTripCollections(database),
+        listTripExpenses(database),
         listDriverSettlements(database),
         listDriverSettlementPayments(database),
       ])
-        .then(([records, collectionRecords, settlementRecords, paymentRecords]) => {
+        .then(([records, collectionRecords, expenseRecords, settlementRecords, paymentRecords]) => {
           if (active) {
             setTrips(records);
             setCollections(collectionRecords);
+            setExpenses(expenseRecords);
             setSettlements(settlementRecords);
             setSettlementPayments(paymentRecords);
             setLoadError('');
@@ -704,6 +738,7 @@ export default function TripsScreen() {
                 expanded={expandedTripId === trip.id}
                 onToggle={() => setExpandedTripId((current) => current === trip.id ? null : trip.id)}
                 collections={collections.filter((item) => item.tripId === trip.id)}
+                expenses={expenses.filter((item) => item.tripId === trip.id)}
                 settlement={settlements.find((item) => item.tripId === trip.id)}
                 settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
                 onComplete={confirmComplete}
@@ -731,6 +766,7 @@ export default function TripsScreen() {
                 expanded={expandedTripId === trip.id}
                 onToggle={() => setExpandedTripId((current) => current === trip.id ? null : trip.id)}
                 collections={collections.filter((item) => item.tripId === trip.id)}
+                expenses={expenses.filter((item) => item.tripId === trip.id)}
                 settlement={settlements.find((item) => item.tripId === trip.id)}
                 settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
                 onComplete={confirmComplete}
@@ -830,6 +866,16 @@ const styles = StyleSheet.create({
   paymentAmount: { color: '#1D6A4B', fontSize: 11, fontWeight: '900' },
   paymentForm: { backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 1, borderColor: '#E7EDF3', padding: 10, gap: 9 },
   settledNote: { color: '#1D6A4B', fontSize: 10, fontWeight: '800' },
+  tripEconomicsCard: { backgroundColor: '#F5F8FC', borderWidth: 1, borderColor: '#E1EAF3', borderRadius: 12, padding: 12, gap: 9 },
+  tripEconomicsHeading: { color: '#53657A', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  tripEconomicsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  tripEconomicsLabel: { color: '#718096', fontSize: 10, fontWeight: '700' },
+  tripEconomicsValue: { color: '#34475E', fontSize: 11, fontWeight: '800' },
+  tripEconomicsDivider: { height: 1, backgroundColor: '#DDE6F0' },
+  tripEconomicsContributionLabel: { color: '#24364D', fontSize: 11, fontWeight: '900', flex: 1 },
+  tripEconomicsContributionValue: { color: '#1D6A4B', fontSize: 14, fontWeight: '900' },
+  tripEconomicsNote: { color: '#8290A3', fontSize: 9, lineHeight: 14 },
+  financialError: { color: '#A52D2D', fontSize: 10, lineHeight: 15 },
   collectionSummary: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4, backgroundColor: '#F6F9FC', borderRadius: 12, padding: 11 },
   financialSummaryMetric: { flex: 1, gap: 3 },
   collectionTotal: { color: '#1D6A4B', fontSize: 16, fontWeight: '900', marginTop: 3 },
