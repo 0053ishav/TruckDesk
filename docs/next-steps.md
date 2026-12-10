@@ -21,20 +21,31 @@ corepack prepare pnpm@11.15.1 --activate
 pnpm install
 ```
 
-## 3. Add local credentials
+## 3. Configure app credentials
 
 In Supabase Dashboard → Truck Desk project → Connect, copy Project URL and Publishable key (starts with `sb_publishable_`). Create `apps/web/.env.local` and `apps/mobile/.env`, using root `.env.example`. Do not paste credentials into chat or commit them.
 
-## 4. Run the apps
+## 4. Configure and deploy owner authentication
+
+Follow [Authentication and first-owner setup](./authentication.md). In short:
+- Review and apply the new owner-bootstrap migration.
+- Deploy the `bootstrap-owner` Edge Function with JWT verification enabled.
+- Set the server-only Edge Function secret `TRUCK_DESK_OWNER_EMAIL` to the intended first owner's email.
+- Add the web and mobile callback URLs to Supabase Auth URL Configuration.
+- Keep email confirmation enabled and configure SMTP before production use.
+
+Do not put a service-role/secret key or owner allowlist into either app's public environment variables.
+
+## 5. Run the apps
 
 ```bash
 pnpm --filter web dev
 pnpm --filter mobile start
 ```
 
-Mobile screens still use SQLite; Android records will not sync to cloud yet.
+Use an Expo development build for stable mobile email callbacks; Expo Go generates a different redirect URL. Mobile operational screens still use SQLite; records will not sync to cloud yet.
 
-## 5. Run checks
+## 6. Run checks
 
 ```bash
 pnpm --filter @truck-desk/domain typecheck
@@ -46,12 +57,6 @@ pnpm --filter mobile test:database
 ```
 
 Send me the first error exactly; do not randomly change dependencies.
-
-## 6. Confirm login method
-
-Recommendation: **email + password** for the first private pilot; it avoids SMS vendor setup and OTP delivery costs. Phone login can come later.
-
-After you pull the branch, install and run checks, send me the results and confirm whether email/password is acceptable. Next we implement owner sign-in, secure workspace creation, then first-truck cloud persistence.
 
 ## Safety
 
