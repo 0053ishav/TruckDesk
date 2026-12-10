@@ -75,6 +75,8 @@ export default function TruckProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [hasExistingProfile, setHasExistingProfile] = useState(false);
+  const [replaceDriver, setReplaceDriver] = useState(false);
   const [loadError, setLoadError] = useState('');
 
   useFocusEffect(
@@ -85,6 +87,8 @@ export default function TruckProfileScreen() {
         .then((profile) => {
           if (!active) return;
           if (profile) {
+            setHasExistingProfile(true);
+            setReplaceDriver(false);
             setForm({
               registrationNumber: profile.registrationNumber,
               nickname: profile.nickname ?? '',
@@ -95,6 +99,8 @@ export default function TruckProfileScreen() {
             });
             setSaved(true);
           } else {
+            setHasExistingProfile(false);
+            setReplaceDriver(false);
             setForm(emptyForm);
             setSaved(false);
           }
@@ -129,7 +135,7 @@ export default function TruckProfileScreen() {
 
     setSaving(true);
     try {
-      await saveTruckDriverProfile(database, form);
+      await saveTruckDriverProfile(database, { ...form, replaceDriver });
       const normalized = await getTruckDriverProfile(database);
       if (normalized) {
         setForm({
@@ -142,6 +148,8 @@ export default function TruckProfileScreen() {
         });
       }
       setSaved(true);
+      setHasExistingProfile(true);
+      setReplaceDriver(false);
       showAlert({
         title: 'Profile saved',
         message: 'Truck and driver details are saved on this device.',
@@ -247,6 +255,27 @@ export default function TruckProfileScreen() {
                 optional
                 multiline
               />
+              {hasExistingProfile ? (
+                <Pressable
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: replaceDriver }}
+                  onPress={() => {
+                    setReplaceDriver((current) => !current);
+                    setSaved(false);
+                  }}
+                  style={styles.reassignDriverOption}
+                >
+                  <SymbolView
+                    name={{ ios: replaceDriver ? 'checkmark.square.fill' : 'square', android: replaceDriver ? 'check_box' : 'check_box_outline_blank', web: replaceDriver ? 'check_box' : 'check_box_outline_blank' }}
+                    tintColor={replaceDriver ? '#315F91' : '#8290A3'}
+                    size={20}
+                  />
+                  <View style={styles.reassignDriverText}>
+                    <Text style={styles.reassignDriverTitle}>A different driver is taking over</Text>
+                    <Text style={styles.reassignDriverHint}>Creates a new driver record and keeps previous trips linked to the driver who actually drove them.</Text>
+                  </View>
+                </Pressable>
+              ) : null}
             </View>
 
             <View style={styles.footer}>
@@ -298,6 +327,10 @@ const styles = StyleSheet.create({
   label: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   input: { minHeight: 47, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
+  reassignDriverOption: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
+  reassignDriverText: { flex: 1, gap: 3 },
+  reassignDriverTitle: { color: '#34475E', fontSize: 11, fontWeight: '800' },
+  reassignDriverHint: { color: '#8290A3', fontSize: 10, lineHeight: 15 },
   footer: { gap: 12 },
   saveStatus: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   savedText: { color: '#327052', fontSize: 11, fontWeight: '700' },
