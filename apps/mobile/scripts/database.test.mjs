@@ -681,7 +681,7 @@ test('trip financial summary combines recorded collections, expenses, and agreed
 
   try {
     await initializeDatabase(database);
-    await seedTruckAndDriver();
+    await seedTruckAndDriver(database);
     const tripId = await createTrip(database, {
       origin: 'Panipat',
       destination: 'Mumbai',
