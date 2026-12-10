@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
-import DateTimePicker from '@expo/ui/community/datetime-picker';
+import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 
 function parseDate(value: string): Date {
   const [year, month, day] = value.slice(0, 10).split('-').map(Number);
@@ -59,7 +59,7 @@ export function DateField({
             style={styles.trigger}
           >
             <SymbolView
-              name={{ ios: 'calendar', android: 'calendar_month', web: 'calendar' }}
+              name={{ ios: 'calendar', android: 'event' }}
               tintColor="#315F91"
               size={18}
             />
