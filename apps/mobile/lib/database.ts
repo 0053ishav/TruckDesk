@@ -343,6 +343,13 @@ export async function archiveDriver(
   database: SQLiteDatabase,
   driverId: string,
 ): Promise<void> {
+  const activeAssignment = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM truck_driver_assignments WHERE driver_id = ? AND ended_at IS NULL LIMIT 1',
+    driverId,
+  );
+  if (activeAssignment) {
+    throw new Error('This is the truck’s current primary driver. Edit the details instead; remove is disabled until the driver is no longer assigned.');
+  }
   const result = await database.runAsync(
     'UPDATE drivers SET is_active = 0, updated_at = ? WHERE id = ? AND is_active = 1',
     new Date().toISOString(),
@@ -414,7 +421,7 @@ export async function saveTruckDriverProfile(
     if (currentAssignment) {
       await database.runAsync(
         `UPDATE drivers
-         SET name = ?, phone = ?, notes = ?, updated_at = ?, is_active = 1
+         SET name = ?, phone = ?, notes = ?, updated_at = ?
          WHERE id = ?`,
         driverName,
         input.driverPhone.trim() || null,
