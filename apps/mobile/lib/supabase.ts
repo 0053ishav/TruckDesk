@@ -45,7 +45,11 @@ const secureSessionStorage = {
 
 let client: SupabaseClient<Database> | undefined;
 
-/** Lazy setup only; mobile screens remain SQLite-first until cloud sync is implemented. */
+export function isSupabaseConfigured(): boolean {
+  return Boolean(process.env.EXPO_PUBLIC_SUPABASE_URL && process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
+}
+
+/** Lazy setup only; operational screens remain SQLite-first until cloud sync is implemented. */
 export function getSupabaseClient(): SupabaseClient<Database> {
   if (client) return client;
   const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
