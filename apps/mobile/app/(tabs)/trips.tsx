@@ -60,15 +60,6 @@ function formatTripDate(value: string): string {
   });
 }
 
-const emptyForm = (): CreateTripInput => ({
-  driverId: '',
-  origin: '',
-  destination: '',
-  tripDate: localDateString(),
-  agreedFreightPaise: 0,
-  notes: '',
-});
-
 function FormField({
   label,
   value,
