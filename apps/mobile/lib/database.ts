@@ -384,7 +384,10 @@ export async function saveTruckDriverProfile(
       "SELECT id FROM drivers WHERE id = 'primary-driver'",
     );
     const driverId = existingPrimaryDriver ? createRecordId('driver') : 'primary-driver';
-    const assignmentId = 'primary-assignment';
+    const existingPrimaryAssignment = await database.getFirstAsync<{ id: string }>(
+      "SELECT id FROM truck_driver_assignments WHERE id = 'primary-assignment'",
+    );
+    const assignmentId = existingPrimaryAssignment ? createRecordId('assignment') : 'primary-assignment';
 
     await database.runAsync(
       `INSERT INTO drivers (id, name, phone, notes, created_at, updated_at)
