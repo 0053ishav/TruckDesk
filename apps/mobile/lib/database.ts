@@ -449,19 +449,19 @@ export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]>
       d.name AS driverName,
       t.origin,
       t.destination,
-      trip_date AS tripDate,
-      agreed_freight_paise AS agreedFreightPaise,
-      status,
-      notes,
-      completed_at AS completedAt,
-      created_at AS createdAt,
-      updated_at AS updatedAt
+      t.trip_date AS tripDate,
+      t.agreed_freight_paise AS agreedFreightPaise,
+      t.status,
+      t.notes,
+      t.completed_at AS completedAt,
+      t.created_at AS createdAt,
+      t.updated_at AS updatedAt
     FROM trips t
     JOIN drivers d ON d.id = t.driver_id
     ORDER BY
       CASE t.status WHEN 'in_progress' THEN 0 ELSE 1 END,
-      trip_date DESC,
-      created_at DESC
+      t.trip_date DESC,
+      t.created_at DESC
   `);
 }
 
