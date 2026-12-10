@@ -37,9 +37,12 @@ export default function LoginPage() {
           options: { emailRedirectTo },
         });
         if (authError) throw authError;
-        setMessage(data.session
-          ? "Account created. Continue with owner setup."
-          : "Check your inbox and verify your email. Then return here and sign in.");
+        if (data.session) {
+          router.replace("/onboarding");
+          router.refresh();
+        } else {
+          setMessage("Check your inbox and verify your email. Then return here and sign in.");
+        }
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Authentication failed. Please try again.");
