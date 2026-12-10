@@ -16,10 +16,15 @@ import { useSQLiteContext } from 'expo-sqlite';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import {
+  createDriver,
   getTruckDriverProfile,
+  listDrivers,
   saveTruckDriverProfile,
+  type DriverRecord,
   type TruckDriverProfileInput,
 } from '@/lib/database';
+
+const emptyNewDriver = () => ({ name: '', phone: '', notes: '' });
 
 const emptyForm: TruckDriverProfileInput = {
   registrationNumber: '',
@@ -75,20 +80,21 @@ export default function TruckProfileScreen() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
-  const [hasExistingProfile, setHasExistingProfile] = useState(false);
-  const [replaceDriver, setReplaceDriver] = useState(false);
+  const [drivers, setDrivers] = useState<DriverRecord[]>([]);
+  const [showAddDriver, setShowAddDriver] = useState(false);
+  const [newDriver, setNewDriver] = useState(emptyNewDriver);
+  const [savingNewDriver, setSavingNewDriver] = useState(false);
   const [loadError, setLoadError] = useState('');
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
-      getTruckDriverProfile(database)
-        .then((profile) => {
+      Promise.all([getTruckDriverProfile(database), listDrivers(database)])
+        .then(([profile, driverRecords]) => {
           if (!active) return;
+          setDrivers(driverRecords);
           if (profile) {
-            setHasExistingProfile(true);
-            setReplaceDriver(false);
             setForm({
               registrationNumber: profile.registrationNumber,
               nickname: profile.nickname ?? '',
@@ -99,8 +105,6 @@ export default function TruckProfileScreen() {
             });
             setSaved(true);
           } else {
-            setHasExistingProfile(false);
-            setReplaceDriver(false);
             setForm(emptyForm);
             setSaved(false);
           }
@@ -135,8 +139,12 @@ export default function TruckProfileScreen() {
 
     setSaving(true);
     try {
-      await saveTruckDriverProfile(database, { ...form, replaceDriver });
-      const normalized = await getTruckDriverProfile(database);
+      await saveTruckDriverProfile(database, form);
+      const [normalized, driverRecords] = await Promise.all([
+        getTruckDriverProfile(database),
+        listDrivers(database),
+      ]);
+      setDrivers(driverRecords);
       if (normalized) {
         setForm({
           registrationNumber: normalized.registrationNumber,
@@ -148,8 +156,6 @@ export default function TruckProfileScreen() {
         });
       }
       setSaved(true);
-      setHasExistingProfile(true);
-      setReplaceDriver(false);
       showAlert({
         title: 'Profile saved',
         message: 'Truck and driver details are saved on this device.',
@@ -162,6 +168,29 @@ export default function TruckProfileScreen() {
       });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleAddDriver() {
+    if (!newDriver.name.trim()) {
+      showAlert({ title: 'Driver name required', message: 'Enter the new driver name.' });
+      return;
+    }
+
+    setSavingNewDriver(true);
+    try {
+      await createDriver(database, newDriver);
+      setDrivers(await listDrivers(database));
+      setNewDriver(emptyNewDriver());
+      setShowAddDriver(false);
+      showAlert({ title: 'Driver added', message: 'This driver is now available in the trip driver dropdown.' });
+    } catch (error) {
+      showAlert({
+        title: 'Could not add driver',
+        message: error instanceof Error ? error.message : 'Please try again.',
+      });
+    } finally {
+      setSavingNewDriver(false);
     }
   }
 
@@ -179,7 +208,7 @@ export default function TruckProfileScreen() {
           </View>
           <Text style={styles.eyebrow}>VEHICLE & DRIVER</Text>
           <Text style={styles.title}>Truck profile</Text>
-          <Text style={styles.subtitle}>Keep the truck identity and its assigned driver&apos;s contact details in one place.</Text>
+          <Text style={styles.subtitle}>Save your truck details and keep every driver available for trip assignment.</Text>
         </View>
 
         {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
@@ -255,26 +284,47 @@ export default function TruckProfileScreen() {
                 optional
                 multiline
               />
-              {hasExistingProfile ? (
-                <Pressable
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: replaceDriver }}
-                  onPress={() => {
-                    setReplaceDriver((current) => !current);
-                    setSaved(false);
-                  }}
-                  style={styles.reassignDriverOption}
-                >
-                  <SymbolView
-                    name={{ ios: replaceDriver ? 'checkmark.square.fill' : 'square', android: replaceDriver ? 'check_box' : 'check_box_outline_blank', web: replaceDriver ? 'check_box' : 'check_box_outline_blank' }}
-                    tintColor={replaceDriver ? '#315F91' : '#8290A3'}
-                    size={20}
-                  />
-                  <View style={styles.reassignDriverText}>
-                    <Text style={styles.reassignDriverTitle}>A different driver is taking over</Text>
-                    <Text style={styles.reassignDriverHint}>Creates a new driver record and keeps previous trips linked to the driver who actually drove them.</Text>
+              <Text style={styles.driverProfileHint}>This section edits the primary driver details. Add other drivers below; each trip can use a different saved driver.</Text>
+            </View>
+
+            <View style={styles.formCard}>
+              <View style={styles.sectionHeading}>
+                <SymbolView name={{ ios: 'person.2.fill', android: 'groups', web: 'groups' }} tintColor="#315F91" size={20} />
+                <View style={styles.sectionHeadingText}>
+                  <Text style={styles.sectionTitle}>Saved drivers</Text>
+                  <Text style={styles.sectionSubtitle}>Select one of these drivers when creating a trip</Text>
+                </View>
+              </View>
+              {drivers.length ? drivers.map((driver) => (
+                <View key={driver.id} style={styles.driverRow}>
+                  <View style={styles.driverAvatar}>
+                    <SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} tintColor="#315F91" size={16} />
                   </View>
-                </Pressable>
+                  <View style={styles.driverRowText}>
+                    <Text style={styles.driverName}>{driver.name}</Text>
+                    {driver.phone ? <Text style={styles.driverMeta}>{driver.phone}</Text> : null}
+                    {driver.notes ? <Text style={styles.driverMeta}>{driver.notes}</Text> : null}
+                  </View>
+                </View>
+              )) : <Text style={styles.driverProfileHint}>Save the truck profile first to add your first driver.</Text>}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setShowAddDriver((visible) => !visible)}
+                style={styles.addDriverButton}
+              >
+                <Text style={styles.addDriverButtonText}>{showAddDriver ? 'Cancel adding driver' : '+ Add another driver'}</Text>
+              </Pressable>
+              {showAddDriver ? (
+                <View style={styles.addDriverForm}>
+                  <Text style={styles.addDriverHeading}>New driver details</Text>
+                  <Field label="Driver name" value={newDriver.name} onChangeText={(value) => setNewDriver((current) => ({ ...current, name: value }))} placeholder="Enter driver's name" autoCapitalize="words" />
+                  <Field label="Phone number" value={newDriver.phone} onChangeText={(value) => setNewDriver((current) => ({ ...current, phone: value }))} placeholder="Optional phone number" optional keyboardType="phone-pad" autoCapitalize="none" />
+                  <Field label="Driver notes" value={newDriver.notes} onChangeText={(value) => setNewDriver((current) => ({ ...current, notes: value }))} placeholder="Optional notes" optional multiline />
+                  <Pressable accessibilityRole="button" disabled={savingNewDriver || !form.registrationNumber.trim()} onPress={() => void handleAddDriver()} style={[styles.saveButton, (savingNewDriver || !form.registrationNumber.trim()) && styles.saveButtonDisabled]}>
+                    <Text style={styles.saveButtonText}>{savingNewDriver ? 'Adding driver…' : 'Save new driver'}</Text>
+                  </Pressable>
+                  {!form.registrationNumber.trim() ? <Text style={styles.driverProfileHint}>Save the truck profile before adding another driver.</Text> : null}
+                </View>
               ) : null}
             </View>
 
@@ -327,10 +377,16 @@ const styles = StyleSheet.create({
   label: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   input: { minHeight: 47, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
-  reassignDriverOption: { minHeight: 54, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5 },
-  reassignDriverText: { flex: 1, gap: 3 },
-  reassignDriverTitle: { color: '#34475E', fontSize: 11, fontWeight: '800' },
-  reassignDriverHint: { color: '#8290A3', fontSize: 10, lineHeight: 15 },
+  driverProfileHint: { color: '#8290A3', fontSize: 10, lineHeight: 15 },
+  driverRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 5, borderBottomWidth: 1, borderBottomColor: '#EEF1F5' },
+  driverAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#E7F0F9', alignItems: 'center', justifyContent: 'center' },
+  driverRowText: { flex: 1, gap: 2 },
+  driverName: { color: '#34475E', fontSize: 12, fontWeight: '800' },
+  driverMeta: { color: '#8290A3', fontSize: 10, lineHeight: 14 },
+  addDriverButton: { minHeight: 44, borderRadius: 10, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  addDriverButtonText: { color: '#315F91', fontSize: 11, fontWeight: '900' },
+  addDriverForm: { gap: 12, borderWidth: 1, borderColor: '#E7EDF3', borderRadius: 12, padding: 12, backgroundColor: '#F8FAFC' },
+  addDriverHeading: { color: '#24364D', fontSize: 13, fontWeight: '900' },
   footer: { gap: 12 },
   saveStatus: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   savedText: { color: '#327052', fontSize: 11, fontWeight: '700' },
