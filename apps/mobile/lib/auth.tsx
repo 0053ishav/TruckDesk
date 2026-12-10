@@ -44,6 +44,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setIsLoading(false);
     });
 
+    if (AppState.currentState === "active") void supabase.auth.startAutoRefresh();
+    else void supabase.auth.stopAutoRefresh();
+
     const appStateSubscription = AppState.addEventListener("change", (state) => {
       if (state === "active") void supabase.auth.startAutoRefresh();
       else void supabase.auth.stopAutoRefresh();
