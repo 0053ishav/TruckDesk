@@ -13,7 +13,7 @@ export default {
   fetch: withSupabase({ auth: "user" }, async (request, context) => {
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
-    const userId = context.userClaims?.sub;
+    const userId = context.userClaims?.id;
     if (!userId) return json({ error: "A signed-in owner session is required." }, 401);
 
     const allowedOwnerEmail = Deno.env.get("TRUCK_DESK_OWNER_EMAIL")?.trim().toLowerCase();
