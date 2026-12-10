@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
 import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts';
+import { formatRupeeInput } from '../lib/money-input.ts';
 
 import {
   DATABASE_MIGRATIONS,
@@ -79,6 +80,16 @@ async function seedTruckAndDriver(database) {
     driverNotes: '',
   });
 }
+
+test('rupee amount input uses Indian comma grouping and preserves paise entry', () => {
+  assert.equal(formatRupeeInput('45000'), '45,000');
+  assert.equal(formatRupeeInput('100000'), '1,00,000');
+  assert.equal(formatRupeeInput('12345678'), '1,23,45,678');
+  assert.equal(formatRupeeInput('1234567.5'), '12,34,567.5');
+  assert.equal(formatRupeeInput('1234567.'), '12,34,567.');
+  assert.equal(formatRupeeInput('12,34,567.89'), '12,34,567.89');
+  assert.equal(formatRupeeInput(''), '');
+});
 
 test('fresh database applies all migrations and persists operational records after reopen', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'truck-desk-sqlite-'));
