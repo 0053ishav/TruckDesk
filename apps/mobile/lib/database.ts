@@ -247,6 +247,16 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       END;
     `,
   },
+  {
+    version: 5,
+    name: 'archive drivers without removing trip history',
+    sql: `
+      ALTER TABLE drivers ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1
+        CHECK (is_active IN (0, 1));
+      CREATE INDEX IF NOT EXISTS idx_drivers_active_name
+        ON drivers(is_active, name COLLATE NOCASE);
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
@@ -280,6 +290,7 @@ export async function listDrivers(database: SQLiteDatabase): Promise<DriverRecor
   return database.getAllAsync<DriverRecord>(`
     SELECT id, name, phone, notes
     FROM drivers
+    WHERE is_active = 1
     ORDER BY created_at ASC, name COLLATE NOCASE ASC
   `);
 }
@@ -304,6 +315,40 @@ export async function createDriver(
     now,
   );
   return id;
+}
+
+export async function updateDriver(
+  database: SQLiteDatabase,
+  driverId: string,
+  input: CreateDriverInput,
+): Promise<void> {
+  const name = input.name.trim();
+  if (!name) throw new Error('Enter the driver name.');
+
+  const result = await database.runAsync(
+    `UPDATE drivers
+     SET name = ?, phone = ?, notes = ?, updated_at = ?, is_active = 1
+     WHERE id = ?`,
+    name,
+    input.phone.trim() || null,
+    input.notes.trim() || null,
+    new Date().toISOString(),
+    driverId,
+  );
+  if (result.changes === 0) throw new Error('Driver not found. Refresh the profile and try again.');
+}
+
+/** Remove a driver from selection without deleting trip or assignment history. */
+export async function archiveDriver(
+  database: SQLiteDatabase,
+  driverId: string,
+): Promise<void> {
+  const result = await database.runAsync(
+    'UPDATE drivers SET is_active = 0, updated_at = ? WHERE id = ? AND is_active = 1',
+    new Date().toISOString(),
+    driverId,
+  );
+  if (result.changes === 0) throw new Error('Driver not found or already removed.');
 }
 
 export async function getTruckDriverProfile(
