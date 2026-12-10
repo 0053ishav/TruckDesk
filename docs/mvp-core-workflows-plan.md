@@ -2,7 +2,7 @@
 
 **Milestone branch:** `feature/mvp-core-workflows`  
 **Base:** `main`  
-**Status:** In progress — Stages 1–9 implemented; Stage 10 UI refinements in CI and physical-device acceptance pending
+**Status:** In progress — core workflows implemented; driver-history preservation and trip-level financial summary added in follow-up; fresh CI and updated-build device recheck pending
 
 ## Objective
 
@@ -25,7 +25,7 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - View and edit the truck profile.
   - View and edit the assigned driver's basic profile.
   - Keep optional personal data to a minimum.
-  - Delivered in merged PR #1; profile data is stored in SQLite and surfaced on the home screen. Only basic operational/contact fields are collected.
+  - Delivered in merged PR #1; profile data is stored in SQLite and surfaced on the home screen. Reassignment now ends the previous truck-driver assignment and creates a new driver identity, so existing trips keep their original driver reference. Editing the current driver's contact details keeps the same identity. Automated reassignment/history regression test added.
 
 - [x] **4. Trip management**
   - Create and view trips, including origin, destination, date, agreed freight, and notes.
@@ -60,12 +60,13 @@ Deliver a usable Android MVP for a small truck owner to manage truck and driver 
   - Validate money as integer paise in the domain layer.
   - Test collection balances, expense totals, driver settlement, and trip contribution.
   - Test persistence, migration, and invalid-input paths.
-  - Shared validation rejects invalid integer-paise inputs, unsupported collection/expense types and unsafe aggregate/contribution arithmetic; financial edge-case and SQLite integration tests passed in CI on commit `04adac2`.
+  - Shared validation rejects invalid integer-paise inputs, unsupported collection/expense types and unsafe aggregate/contribution arithmetic. Added regression coverage for driver reassignment history and for the combined trip financial summary; these new tests require fresh CI verification.
 
 - [ ] **10. Android UI refinement**
   - Keep forms short and touch-friendly.
   - Use INR formatting and clear empty, loading, success, and error states.
   - Confirm destructive actions and verify on a physical Android device.
+  - Owner reports an APK has already been installed and tested on a physical Android device. Device model, Android version, build variant and workflow artifact were not provided. The driver-history and trip-economics changes in this follow-up require a fresh APK and focused recheck before Stage 10 can be accepted.
   - UI refinement committed: expense form now avoids the keyboard on screen resize, labels inputs for accessibility, and uses larger touch targets for trip selection, categories, save, edit and delete controls. Trip form inputs now expose accessibility labels and larger touch targets. Fresh CI is required for these UI changes.
 
 ## Financial invariants
@@ -96,20 +97,23 @@ Do not mark Stage 10 complete until a real Android device has been used with the
 
 ### Device and build record
 
-- Device model / Android version: pending owner verification
-- APK workflow run / artifact: pending fresh APK for current UI commit
-- Installed app version / build variant: pending
-- Tester / date: pending
+- Device model / Android version: owner reports physical-device testing; exact model/version not recorded
+- APK workflow run / artifact: owner reports an APK is available and was tested; exact workflow run/artifact not recorded
+- Installed app version / build variant: not recorded
+- Tester / date: owner-reported test; exact date not recorded
+- Follow-up: build and test a fresh APK containing the driver-history and trip-economics changes in this PR update
 
 ### Manual acceptance checklist
 
 - [ ] App launches without crash; Home, Trips, Expenses and Truck tabs are visible and reachable above Android system navigation.
 - [ ] Profile shows the saved truck and assigned driver; editing and reopening preserves the profile.
+- [ ] Reassign the truck to a different driver; verify old trips still show the previous driver and new trips use the replacement driver.
 - [ ] Create a trip with route, date, agreed freight and optional note; the trip appears under In progress.
 - [ ] Record an advance and a subsequent freight collection; both records persist and remaining freight is clamped at zero if over-collected.
 - [ ] Record expenses in at least Diesel and Driver allowance categories; totals and history are correct after leaving and reopening the screen.
 - [ ] Set driver payment due, record a partial payment, and verify outstanding amount equals due minus paid; attempt an overpayment and confirm it is rejected.
 - [ ] Complete the trip; it moves to Trip history without deleting collections, expenses or driver settlement records.
+- [ ] Expanded trip details show operating expense total, agreed driver payment due and estimated trip contribution; verify contribution equals agreed freight minus operating expenses minus agreed driver payment.
 - [ ] Dashboard totals, current trip and recent activity match the records entered above; dashboard wording does not claim audited net profit or live tracking.
 - [ ] Test empty, loading, error and success states where reachable; verify the keyboard does not hide form fields or save actions.
 - [ ] Confirm destructive expense deletion and verify the record disappears only after confirmation.
@@ -118,9 +122,9 @@ Do not mark Stage 10 complete until a real Android device has been used with the
 
 ### Acceptance outcome
 
-- Result: pending physical-device test
-- Defects / follow-up commits: pending
-- Accepted by owner: pending
+- Result: owner reports an earlier APK passed physical-device testing; the updated PR build is not yet tested
+- Defects / follow-up commits: driver reassignment and trip financial summary implemented; fresh APK recheck pending
+- Accepted by owner: pending for the updated build
 
 Use test data only. Do not enter real customer or driver personal details during this acceptance run.
 
