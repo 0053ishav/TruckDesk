@@ -30,8 +30,12 @@ export default {
         return json({ error: "This email address is not authorized for the private owner pilot." }, 403);
       }
 
-      let body: BootstrapBody;
-      try { body = await request.json(); } catch { return json({ error: "A valid JSON request body is required." }, 400); }
+      let parsedBody: unknown;
+      try { parsedBody = await request.json(); } catch { return json({ error: "A valid JSON request body is required." }, 400); }
+      if (!parsedBody || typeof parsedBody !== "object" || Array.isArray(parsedBody)) {
+        return json({ error: "A valid JSON object is required." }, 400);
+      }
+      const body = parsedBody as BootstrapBody;
       const displayName = typeof body.displayName === "string" ? body.displayName.trim() : "";
       const workspaceName = typeof body.workspaceName === "string" ? body.workspaceName.trim() : "";
       if (displayName.length < 2 || displayName.length > 120 || workspaceName.length < 2 || workspaceName.length > 120) {
