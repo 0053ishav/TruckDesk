@@ -20,6 +20,8 @@ import {
   listTripExpenses,
   completeTrip,
   createDriver,
+  updateDriver,
+  archiveDriver,
   createTrip,
   createTripCollection,
   listTripCollections,
@@ -86,7 +88,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 4);
+    assert.equal(version.user_version, 5);
 
     await seedTruckAndDriver(database);
 
@@ -200,7 +202,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 4);
+    assert.equal(version.user_version, 5);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -273,6 +275,58 @@ test('multiple saved drivers can be selected per trip without changing earlier t
     const trips = await listTrips(database);
     assert.equal(trips.find((trip) => trip.id === firstTripId)?.driverName, 'Test Driver');
     assert.equal(trips.find((trip) => trip.id === secondTripId)?.driverName, 'Second Driver');
+  } finally {
+    database.close();
+  }
+});
+
+test('drivers can be edited and removed from selection without deleting trip history', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+
+    await updateDriver(database, profile.driverId, {
+      name: 'Updated Driver',
+      phone: '9876543210',
+      notes: 'Updated notes',
+    });
+    const updated = (await listDrivers(database)).find((driver) => driver.id === profile.driverId);
+    assert.equal(updated?.name, 'Updated Driver');
+    assert.equal(updated?.phone, '9876543210');
+    assert.equal(updated?.notes, 'Updated notes');
+
+    await archiveDriver(database, profile.driverId);
+    assert.equal((await listDrivers(database)).some((driver) => driver.id === profile.driverId), false);
+    const historicalTrip = await database.getFirstAsync(
+      'SELECT driver_id AS driverId FROM trips WHERE id = ?',
+      tripId,
+    );
+    assert.equal(historicalTrip.driverId, profile.driverId);
+    const preservedProfile = await getTruckDriverProfile(database);
+    assert.equal(preservedProfile?.driverId, profile.driverId);
+
+    await updateDriver(database, profile.driverId, {
+      name: 'Reactivated Driver',
+      phone: '',
+      notes: '',
+    });
+    assert.equal((await listDrivers(database)).some((driver) => driver.id === profile.driverId), true);
+    await assert.rejects(updateDriver(database, 'missing-driver', {
+      name: 'Missing', phone: '', notes: '',
+    }), /Driver not found/);
+    await assert.rejects(archiveDriver(database, 'missing-driver'), /Driver not found/);
   } finally {
     database.close();
   }
@@ -655,7 +709,7 @@ test('expense database triggers reject fractional paise on insert and update', a
 });
 
 
-test('version 2 to 4 migrations preserve existing expense records and install integer guards', async () => {
+test('version 2 to 5 migrations preserve existing expense records and install integer guards', async () => {
   const database = new NodeSqliteAdapter();
 
   try {
@@ -687,7 +741,7 @@ test('version 2 to 4 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 4);
+    assert.equal(version.user_version, 5);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -849,7 +903,7 @@ test('driver settlement rejects invalid amounts, invalid dates, missing records,
   }
 });
 
-test('settlement migration preserves existing records and guards fractional paise and overpayment', async () => {
+test('settlement and driver archive migrations preserve existing records and guards fractional paise and overpayment', async () => {
   const database = new NodeSqliteAdapter();
   try {
     const migrations = DATABASE_MIGRATIONS.filter((migration) => migration.version <= 3);
@@ -882,7 +936,7 @@ test('settlement migration preserves existing records and guards fractional pais
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 4);
+    assert.equal(version.user_version, 5);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
