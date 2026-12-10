@@ -278,6 +278,32 @@ test('multiple saved drivers can be selected per trip without changing earlier t
   }
 });
 
+test('driver creation requires a name and trip creation rejects unknown driver IDs', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    await assert.rejects(
+      createDriver(database, { name: '  ', phone: '', notes: '' }),
+      /Enter the driver name/,
+    );
+    await assert.rejects(
+      createTrip(database, {
+        driverId: 'missing-driver',
+        origin: 'Panipat',
+        destination: 'Delhi',
+        tripDate: '2026-12-07',
+        agreedFreightPaise: 100000,
+        notes: '',
+      }),
+      /Choose a driver saved in the truck profile/,
+    );
+  } finally {
+    database.close();
+  }
+});
+
 test('rejects databases created by a newer app version', async () => {
   const database = new NodeSqliteAdapter();
 
