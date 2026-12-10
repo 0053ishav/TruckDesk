@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import test from 'node:test';
 
+import { calculateValidatedTripFinancials } from '../lib/trip-finance.ts';
+
 import {
   DATABASE_MIGRATIONS,
   getDashboardSummary,
@@ -673,6 +675,76 @@ test('version 2 to 4 migrations preserve existing expense records and install in
   }
 });
 
+
+test('trip financial summary combines recorded collections, expenses, and agreed driver payment', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver();
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 1000000,
+      notes: '',
+    });
+
+    await createTripCollection(database, tripId, {
+      amountPaise: 250000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-07',
+      note: 'Advance',
+    });
+    await createTripExpense(database, tripId, {
+      amountPaise: 150000,
+      category: 'diesel',
+      expenseDate: '2026-12-07',
+      note: 'Diesel',
+    });
+    await createTripExpense(database, tripId, {
+      amountPaise: 50000,
+      category: 'driver_allowance',
+      expenseDate: '2026-12-07',
+      note: 'Trip allowance',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 100000,
+      note: 'Agreed driver trip payment',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 20000,
+      paidDate: '2026-12-07',
+      note: 'Part payment',
+    });
+
+    const [trip] = await listTrips(database);
+    const collections = await listTripCollections(database);
+    const expenses = await listTripExpenses(database, tripId);
+    const [settlement] = await listDriverSettlements(database);
+    const result = calculateValidatedTripFinancials({
+      freightAmountPaise: trip.agreedFreightPaise,
+      collections: collections
+        .filter((item) => item.tripId === tripId)
+        .map((item) => ({ amountPaise: item.amountPaise, type: item.collectionType })),
+      expenses: expenses.map((item) => ({
+        amountPaise: item.amountPaise,
+        category: item.category,
+      })),
+      driverPaymentDuePaise: settlement.amountDuePaise,
+    });
+
+    assert.equal(result.valid, true);
+    if (!result.valid) return;
+    assert.equal(result.summary.totalCollectedPaise, 250000);
+    assert.equal(result.summary.remainingFreightPaise, 750000);
+    assert.equal(result.summary.totalOperatingExpensesPaise, 200000);
+    assert.equal(result.summary.driverPaymentDuePaise, 100000);
+    assert.equal(result.summary.tripContributionPaise, 700000);
+  } finally {
+    database.close();
+  }
+});
 
 test('driver settlement tracks agreed due, partial payments, and outstanding balance separately', async () => {
   const database = new NodeSqliteAdapter();
