@@ -414,7 +414,7 @@ export async function saveTruckDriverProfile(
     if (currentAssignment) {
       await database.runAsync(
         `UPDATE drivers
-         SET name = ?, phone = ?, notes = ?, updated_at = ?
+         SET name = ?, phone = ?, notes = ?, updated_at = ?, is_active = 1
          WHERE id = ?`,
         driverName,
         input.driverPhone.trim() || null,
