@@ -1,0 +1,1046 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import test from 'node:test';
+
+import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts';
+import { formatRupeeInput } from '../lib/money-input.ts';
+
+import {
+  DATABASE_MIGRATIONS,
+  getDashboardSummary,
+  createTripExpense,
+  createDriverSettlementPayment,
+  listDriverSettlementPayments,
+  listDriverSettlements,
+  saveDriverSettlement,
+  updateTripExpense,
+  deleteTripExpense,
+  listTripExpenses,
+  completeTrip,
+  createDriver,
+  updateDriver,
+  archiveDriver,
+  createTrip,
+  createTripCollection,
+  listTripCollections,
+  getTruckDriverProfile,
+  initializeDatabase,
+  listTrips,
+  listDrivers,
+  saveTruckDriverProfile,
+} from '../lib/database.ts';
+
+class NodeSqliteAdapter {
+  constructor(path = ':memory:') {
+    this.database = new DatabaseSync(path);
+  }
+
+  async execAsync(sql) {
+    this.database.exec(sql);
+  }
+
+  async getFirstAsync(sql, ...params) {
+    return this.database.prepare(sql).get(...params);
+  }
+
+  async getAllAsync(sql, ...params) {
+    return this.database.prepare(sql).all(...params);
+  }
+
+  async runAsync(sql, ...params) {
+    return this.database.prepare(sql).run(...params);
+  }
+
+  async withTransactionAsync(callback) {
+    this.database.exec('BEGIN');
+    try {
+      await callback();
+      this.database.exec('COMMIT');
+    } catch (error) {
+      this.database.exec('ROLLBACK');
+      throw error;
+    }
+  }
+
+  close() {
+    this.database.close();
+  }
+}
+
+async function seedTruckAndDriver(database) {
+  await saveTruckDriverProfile(database, {
+    registrationNumber: 'HR 00 AB 1234',
+    nickname: 'Pilot truck',
+    truckNotes: '',
+    driverName: 'Test Driver',
+    driverPhone: '',
+    driverNotes: '',
+  });
+}
+
+test('rupee amount input uses Indian comma grouping and preserves paise entry', () => {
+  assert.equal(formatRupeeInput('45000'), '45,000');
+  assert.equal(formatRupeeInput('100000'), '1,00,000');
+  assert.equal(formatRupeeInput('12345678'), '1,23,45,678');
+  assert.equal(formatRupeeInput('1234567.5'), '12,34,567.5');
+  assert.equal(formatRupeeInput('1234567.'), '12,34,567.');
+  assert.equal(formatRupeeInput('12,34,567.89'), '12,34,567.89');
+  assert.equal(formatRupeeInput(''), '');
+});
+
+test('fresh database applies all migrations and persists operational records after reopen', async () => {
+  const directory = mkdtempSync(join(tmpdir(), 'truck-desk-sqlite-'));
+  const path = join(directory, 'truck-desk.db');
+  let database = new NodeSqliteAdapter(path);
+
+  try {
+    await initializeDatabase(database);
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    assert.equal(version.user_version, 5);
+
+    await seedTruckAndDriver(database);
+
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'trip-1', 'primary-truck', 'primary-driver', 'Panipat', 'Mumbai',
+      '2026-12-07', 12500000, 'in_progress',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+
+    await database.runAsync(
+      `INSERT INTO trip_collections (
+        id, trip_id, amount_paise, collection_type, collected_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      'collection-1', 'trip-1', 2500000, 'advance',
+      '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+      '2026-12-07T09:00:00.000Z',
+    );
+
+    await database.runAsync(
+      `INSERT INTO trip_expenses (
+        id, trip_id, amount_paise, category, incurred_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      'expense-1', 'trip-1', 500000, 'diesel',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
+      '2026-12-07T10:00:00.000Z',
+    );
+
+    await database.runAsync(
+      `INSERT INTO driver_settlements (
+        id, trip_id, amount_due_paise, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      'settlement-1', 'trip-1', 1500000,
+      '2026-12-07T11:00:00.000Z', '2026-12-07T11:00:00.000Z',
+    );
+
+    await database.runAsync(
+      `INSERT INTO driver_settlement_payments (
+        id, settlement_id, amount_paise, paid_at, created_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      'payment-1', 'settlement-1', 500000,
+      '2026-12-07T12:00:00.000Z', '2026-12-07T12:00:00.000Z',
+    );
+
+    database.close();
+    database = new NodeSqliteAdapter(path);
+    await initializeDatabase(database);
+
+    const trip = await database.getFirstAsync(
+      'SELECT agreed_freight_paise FROM trips WHERE id = ?', 'trip-1',
+    );
+    const collection = await database.getFirstAsync(
+      'SELECT amount_paise FROM trip_collections WHERE id = ?', 'collection-1',
+    );
+    const expense = await database.getFirstAsync(
+      'SELECT amount_paise FROM trip_expenses WHERE id = ?', 'expense-1',
+    );
+    const payment = await database.getFirstAsync(
+      'SELECT amount_paise FROM driver_settlement_payments WHERE id = ?', 'payment-1',
+    );
+    const profile = await getTruckDriverProfile(database);
+
+    assert.equal(trip.agreed_freight_paise, 12500000);
+    assert.equal(collection.amount_paise, 2500000);
+    assert.equal(expense.amount_paise, 500000);
+    assert.equal(payment.amount_paise, 500000);
+    assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
+    assert.equal(profile.driverName, 'Test Driver');
+  } finally {
+    database.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test('upgrading a version 1 database preserves truck and driver data', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    const versionOne = DATABASE_MIGRATIONS.find((migration) => migration.version === 1);
+    assert.ok(versionOne);
+    await database.execAsync(versionOne.sql);
+    await database.execAsync('PRAGMA user_version = 1;');
+
+    await database.runAsync(
+      `INSERT INTO trucks (id, registration_number, created_at, updated_at)
+       VALUES (?, ?, ?, ?)`,
+      'primary-truck', 'HR 00 AB 1234',
+      '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO drivers (id, name, created_at, updated_at)
+       VALUES (?, ?, ?, ?)`,
+      'primary-driver', 'Existing Driver',
+      '2026-12-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO truck_driver_assignments (id, truck_id, driver_id, assigned_at)
+       VALUES (?, ?, ?, ?)`,
+      'primary-assignment', 'primary-truck', 'primary-driver',
+      '2026-12-01T00:00:00.000Z',
+    );
+
+    await initializeDatabase(database);
+
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const profile = await getTruckDriverProfile(database);
+    const tripsTable = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
+    );
+
+    assert.equal(version.user_version, 5);
+    assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
+    assert.equal(profile.driverName, 'Existing Driver');
+    assert.equal(tripsTable.name, 'trips');
+  } finally {
+    database.close();
+  }
+});
+
+test('multiple saved drivers can be selected per trip without changing earlier trip history', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const originalProfile = await getTruckDriverProfile(database);
+    assert.ok(originalProfile);
+
+    const firstTripId = await createTrip(database, {
+      driverId: originalProfile.driverId,
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 4500000,
+      notes: 'Driven by the primary driver',
+    });
+
+    const secondDriverId = await createDriver(database, {
+      name: 'Second Driver',
+      phone: '9999999999',
+      notes: 'Additional saved driver',
+    });
+    const savedDrivers = await listDrivers(database);
+    assert.equal(savedDrivers.length, 2);
+    assert.equal(savedDrivers.find((driver) => driver.id === secondDriverId)?.name, 'Second Driver');
+
+    const secondTripId = await createTrip(database, {
+      driverId: secondDriverId,
+      origin: 'Delhi',
+      destination: 'Jaipur',
+      tripDate: '2026-12-08',
+      agreedFreightPaise: 3000000,
+      notes: '',
+    });
+
+    const firstTrip = await database.getFirstAsync(
+      `SELECT t.driver_id AS driverId, d.name AS driverName
+       FROM trips t JOIN drivers d ON d.id = t.driver_id
+       WHERE t.id = ?`,
+      firstTripId,
+    );
+    const secondTrip = await database.getFirstAsync(
+      `SELECT t.driver_id AS driverId, d.name AS driverName
+       FROM trips t JOIN drivers d ON d.id = t.driver_id
+       WHERE t.id = ?`,
+      secondTripId,
+    );
+
+    assert.equal(firstTrip.driverId, originalProfile.driverId);
+    assert.equal(firstTrip.driverName, 'Test Driver');
+    assert.equal(secondTrip.driverId, secondDriverId);
+    assert.equal(secondTrip.driverName, 'Second Driver');
+
+    const activeAssignment = await database.getFirstAsync(
+      'SELECT driver_id AS driverId, ended_at FROM truck_driver_assignments WHERE truck_id = ? AND ended_at IS NULL',
+      originalProfile.truckId,
+    );
+    assert.equal(activeAssignment.driverId, originalProfile.driverId);
+    assert.equal(activeAssignment.ended_at, null);
+
+    const trips = await listTrips(database);
+    assert.equal(trips.find((trip) => trip.id === firstTripId)?.driverName, 'Test Driver');
+    assert.equal(trips.find((trip) => trip.id === secondTripId)?.driverName, 'Second Driver');
+  } finally {
+    database.close();
+  }
+});
+
+test('drivers can be edited and removed from selection without deleting trip history', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+
+    await updateDriver(database, profile.driverId, {
+      name: 'Updated Driver',
+      phone: '9876543210',
+      notes: 'Updated notes',
+    });
+    const updated = (await listDrivers(database)).find((driver) => driver.id === profile.driverId);
+    assert.equal(updated?.name, 'Updated Driver');
+    assert.equal(updated?.phone, '9876543210');
+    assert.equal(updated?.notes, 'Updated notes');
+    await assert.rejects(archiveDriver(database, profile.driverId), /current primary driver/);
+
+    const secondaryDriverId = await createDriver(database, {
+      name: 'Secondary Driver', phone: '', notes: '',
+    });
+    const secondaryTripId = await createTrip(database, {
+      driverId: secondaryDriverId,
+      origin: 'Delhi',
+      destination: 'Jaipur',
+      tripDate: '2026-12-08',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+    await archiveDriver(database, secondaryDriverId);
+    assert.equal((await listDrivers(database)).some((driver) => driver.id === secondaryDriverId), false);
+    const historicalTrip = await database.getFirstAsync(
+      'SELECT driver_id AS driverId FROM trips WHERE id = ?',
+      secondaryTripId,
+    );
+    assert.equal(historicalTrip.driverId, secondaryDriverId);
+    assert.equal((await listTrips(database)).some((trip) => trip.id === secondaryTripId), true);
+    assert.equal((await getTruckDriverProfile(database))?.driverId, profile.driverId);
+    await assert.rejects(archiveDriver(database, 'missing-driver'), /Driver not found/);
+    await assert.rejects(updateDriver(database, 'missing-driver', {
+      name: 'Missing', phone: '', notes: '',
+    }), /Driver not found/);
+    assert.equal((await listTrips(database)).find((trip) => trip.id === tripId)?.driverName, 'Updated Driver');
+  } finally {
+    database.close();
+  }
+});
+
+test('driver creation requires a name and trip creation rejects unknown driver IDs', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    await assert.rejects(
+      createDriver(database, { name: '  ', phone: '', notes: '' }),
+      /Enter the driver name/,
+    );
+    await assert.rejects(
+      createTrip(database, {
+        driverId: 'missing-driver',
+        origin: 'Panipat',
+        destination: 'Delhi',
+        tripDate: '2026-12-07',
+        agreedFreightPaise: 100000,
+        notes: '',
+      }),
+      /Choose a driver saved in the truck profile/,
+    );
+  } finally {
+    database.close();
+  }
+});
+
+test('rejects databases created by a newer app version', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await database.execAsync('PRAGMA user_version = 99;');
+    await assert.rejects(
+      initializeDatabase(database),
+      /newer than this app supports/,
+    );
+  } finally {
+    database.close();
+  }
+});
+
+test('database constraints reject invalid money and unsupported enum values', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'trip-1', 'primary-truck', 'primary-driver', 'Panipat', 'Delhi',
+      '2026-12-07', 100000, 'in_progress',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+
+    await assert.rejects(
+      database.runAsync(
+        `INSERT INTO trip_collections (
+          id, trip_id, amount_paise, collection_type, collected_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        'bad-collection', 'trip-1', -1, 'advance',
+        '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+        '2026-12-07T09:00:00.000Z',
+      ),
+    );
+
+    await assert.rejects(
+      database.runAsync(
+        `INSERT INTO trip_collections (
+          id, trip_id, amount_paise, collection_type, collected_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        'fractional-collection', 'trip-1', 1.5, 'advance',
+        '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+        '2026-12-07T09:00:00.000Z',
+      ),
+    );
+
+    await assert.rejects(
+      database.runAsync(
+        `INSERT INTO trip_expenses (
+          id, trip_id, amount_paise, category, incurred_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        'bad-expense', 'trip-1', 100, 'fuel_card',
+        '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
+        '2026-12-07T10:00:00.000Z',
+      ),
+    );
+  } finally {
+    database.close();
+  }
+});
+
+
+test('trip workflow creates, lists, completes, and preserves trip history', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await assert.rejects(
+      createTrip(database, {
+        origin: 'Panipat',
+        destination: 'Mumbai',
+        tripDate: '2026-12-07',
+        agreedFreightPaise: 4500000,
+        notes: '',
+      }),
+      /Save the truck and assigned driver profile/,
+    );
+
+    await seedTruckAndDriver(database);
+    const firstTripId = await createTrip(database, {
+      origin: ' Panipat ',
+      destination: ' Mumbai ',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 4500000,
+      notes: '  Cotton load  ',
+    });
+    const secondTripId = await createTrip(database, {
+      origin: 'Delhi',
+      destination: 'Jaipur',
+      tripDate: '2026-12-08',
+      agreedFreightPaise: 3000000,
+      notes: '',
+    });
+
+    let trips = await listTrips(database);
+    assert.equal(trips.length, 2);
+    assert.equal(trips[0].id, secondTripId);
+    assert.equal(trips[0].status, 'in_progress');
+    assert.equal(trips[1].origin, 'Panipat');
+    assert.equal(trips[1].destination, 'Mumbai');
+    assert.equal(trips[1].agreedFreightPaise, 4500000);
+    assert.equal(trips[1].notes, 'Cotton load');
+
+    await completeTrip(database, firstTripId);
+    trips = await listTrips(database);
+
+    const completed = trips.find((trip) => trip.id === firstTripId);
+    assert.equal(completed.status, 'completed');
+    assert.ok(completed.completedAt);
+    assert.equal(completed.origin, 'Panipat');
+    assert.equal(completed.destination, 'Mumbai');
+    assert.equal(completed.agreedFreightPaise, 4500000);
+    assert.equal(completed.notes, 'Cotton load');
+    assert.equal(trips[0].id, secondTripId);
+
+    await assert.rejects(completeTrip(database, firstTripId), /no longer in progress/);
+  } finally {
+    database.close();
+  }
+});
+
+test('trip creation rejects invalid route, date, and paise amounts', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+
+    const base = {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 10000,
+      notes: '',
+    };
+
+    await assert.rejects(createTrip(database, { ...base, origin: '  ' }), /origin/);
+    await assert.rejects(createTrip(database, { ...base, destination: '' }), /destination/);
+    await assert.rejects(createTrip(database, { ...base, tripDate: '07-12-2026' }), /valid trip date/);
+    await assert.rejects(createTrip(database, { ...base, tripDate: '2026-02-31' }), /valid trip date/);
+    await assert.rejects(createTrip(database, { ...base, agreedFreightPaise: -1 }), /valid freight amount/);
+    await assert.rejects(createTrip(database, { ...base, agreedFreightPaise: 1.5 }), /valid freight amount/);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('freight collections preserve multiple dated records and calculate remaining freight', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 10000000,
+      notes: '',
+    });
+
+    await createTripCollection(database, tripId, {
+      amountPaise: 2500000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-06',
+      note: 'Booking advance',
+    });
+    await createTripCollection(database, tripId, {
+      amountPaise: 3000000,
+      collectionType: 'subsequent',
+      collectionDate: '2026-12-09',
+      note: 'After delivery',
+    });
+
+    const collections = await listTripCollections(database);
+    const tripCollections = collections.filter((item) => item.tripId === tripId);
+    const totalCollected = tripCollections.reduce((sum, item) => sum + item.amountPaise, 0);
+    const remainingFreight = Math.max(0, 10000000 - totalCollected);
+
+    assert.equal(tripCollections.length, 2);
+    assert.equal(tripCollections[0].collectionType, 'subsequent');
+    assert.equal(tripCollections[0].collectionDate, '2026-12-09');
+    assert.equal(tripCollections[1].collectionType, 'advance');
+    assert.equal(totalCollected, 5500000);
+    assert.equal(remainingFreight, 4500000);
+    assert.equal(tripCollections[1].note, 'Booking advance');
+  } finally {
+    database.close();
+  }
+});
+
+test('freight collection validation rejects invalid amounts, dates, types, and missing trips', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+    const valid = {
+      amountPaise: 10000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-07',
+      note: '',
+    };
+
+    await assert.rejects(createTripCollection(database, tripId, { ...valid, amountPaise: 0 }), /greater than zero/);
+    await assert.rejects(createTripCollection(database, tripId, { ...valid, amountPaise: 1.5 }), /greater than zero/);
+    await assert.rejects(createTripCollection(database, tripId, { ...valid, collectionDate: '2026-02-31' }), /valid collection date/);
+    await assert.rejects(createTripCollection(database, tripId, { ...valid, collectionType: 'cash' }), /Choose advance or subsequent/);
+    await assert.rejects(createTripCollection(database, 'missing-trip', valid), /Trip not found/);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('trip expense CRUD preserves trip association, creation time, and update history', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 9000000,
+      notes: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 125050,
+      category: 'diesel',
+      expenseDate: '2026-12-07',
+      note: 'Fuel station receipt 41',
+    });
+
+    const created = (await listTripExpenses(database, tripId))[0];
+    assert.equal(created.id, expenseId);
+    assert.equal(created.tripId, tripId);
+    assert.equal(created.amountPaise, 125050);
+    assert.equal(created.category, 'diesel');
+    assert.equal(created.note, 'Fuel station receipt 41');
+    assert.ok(created.createdAt);
+
+    await updateTripExpense(database, expenseId, {
+      amountPaise: 150000,
+      category: 'toll',
+      expenseDate: '2026-12-08',
+      note: 'Updated toll receipt',
+    });
+    const updated = (await listTripExpenses(database, tripId))[0];
+    assert.equal(updated.amountPaise, 150000);
+    assert.equal(updated.category, 'toll');
+    assert.equal(updated.expenseDate, '2026-12-08');
+    assert.equal(updated.note, 'Updated toll receipt');
+    assert.equal(updated.createdAt, created.createdAt);
+    assert.ok(updated.updatedAt >= created.updatedAt);
+
+    await deleteTripExpense(database, expenseId);
+    assert.equal((await listTripExpenses(database, tripId)).length, 0);
+    await assert.rejects(updateTripExpense(database, expenseId, {
+      amountPaise: 100, category: 'food', expenseDate: '2026-12-09', note: '',
+    }), /Expense not found/);
+    await assert.rejects(deleteTripExpense(database, expenseId), /Expense not found/);
+  } finally {
+    database.close();
+  }
+});
+
+test('trip expenses reject invalid amount, category, date, and missing trip', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+    const valid = {
+      amountPaise: 10000,
+      category: 'diesel',
+      expenseDate: '2026-12-07',
+      note: '',
+    };
+
+    await assert.rejects(createTripExpense(database, tripId, { ...valid, amountPaise: 0 }), /greater than zero/);
+    await assert.rejects(createTripExpense(database, tripId, { ...valid, amountPaise: 1.5 }), /greater than zero/);
+    await assert.rejects(createTripExpense(database, tripId, { ...valid, category: 'fuel_card' }), /valid expense category/);
+    await assert.rejects(createTripExpense(database, tripId, { ...valid, expenseDate: '2026-02-31' }), /valid expense date/);
+    await assert.rejects(createTripExpense(database, 'missing-trip', valid), /Trip not found/);
+  } finally {
+    database.close();
+  }
+});
+
+test('expense database triggers reject fractional paise on insert and update', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 10000,
+      category: 'diesel',
+      expenseDate: '2026-12-07',
+      note: '',
+    });
+    await assert.rejects(
+      database.runAsync('UPDATE trip_expenses SET amount_paise = ? WHERE id = ?', 1.5, expenseId),
+      /positive integer number of paise/,
+    );
+    await assert.rejects(
+      database.runAsync(
+        `INSERT INTO trip_expenses (
+          id, trip_id, amount_paise, category, incurred_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        'fractional-expense', tripId, 1.5, 'diesel',
+        '2026-12-07', '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
+      ),
+      /positive integer number of paise/,
+    );
+  } finally {
+    database.close();
+  }
+});
+
+
+test('version 2 to 5 migrations preserve existing expense records and install integer guards', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    const versionOne = DATABASE_MIGRATIONS.find((migration) => migration.version === 1);
+    const versionTwo = DATABASE_MIGRATIONS.find((migration) => migration.version === 2);
+    assert.ok(versionOne);
+    assert.ok(versionTwo);
+    await database.execAsync(versionOne.sql);
+    await database.execAsync(versionTwo.sql);
+    await database.execAsync('PRAGMA user_version = 2;');
+    await seedTruckAndDriver(database);
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'legacy-trip', 'primary-truck', 'primary-driver', 'Panipat', 'Delhi',
+      '2026-12-07', 100000, 'in_progress',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO trip_expenses (
+        id, trip_id, amount_paise, category, incurred_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      'legacy-expense', 'legacy-trip', 25000, 'diesel',
+      '2026-12-07', '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+    );
+
+    await initializeDatabase(database);
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const [expense] = await listTripExpenses(database, 'legacy-trip');
+    assert.equal(version.user_version, 5);
+    assert.equal(expense.id, 'legacy-expense');
+    assert.equal(expense.amountPaise, 25000);
+    await assert.rejects(
+      database.runAsync('UPDATE trip_expenses SET amount_paise = 1.5 WHERE id = ?', 'legacy-expense'),
+      /positive integer number of paise/,
+    );
+  } finally {
+    database.close();
+  }
+});
+
+
+test('trip financial summary combines recorded collections, expenses, and agreed driver payment', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 1000000,
+      notes: '',
+    });
+
+    await createTripCollection(database, tripId, {
+      amountPaise: 250000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-07',
+      note: 'Advance',
+    });
+    await createTripExpense(database, tripId, {
+      amountPaise: 150000,
+      category: 'diesel',
+      expenseDate: '2026-12-07',
+      note: 'Diesel',
+    });
+    await createTripExpense(database, tripId, {
+      amountPaise: 50000,
+      category: 'driver_allowance',
+      expenseDate: '2026-12-07',
+      note: 'Trip allowance',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 100000,
+      note: 'Agreed driver trip payment',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 20000,
+      paidDate: '2026-12-07',
+      note: 'Part payment',
+    });
+
+    const [trip] = await listTrips(database);
+    const collections = await listTripCollections(database);
+    const expenses = await listTripExpenses(database, tripId);
+    const [settlement] = await listDriverSettlements(database);
+    const summary = calculateTripFinancials({
+      freightAmountPaise: trip.agreedFreightPaise,
+      collections: collections
+        .filter((item) => item.tripId === tripId)
+        .map((item) => ({ amountPaise: item.amountPaise, type: item.collectionType })),
+      expenses: expenses.map((item) => ({
+        amountPaise: item.amountPaise,
+        category: item.category,
+      })),
+      driverPaymentDuePaise: settlement.amountDuePaise,
+    });
+
+    assert.equal(summary.totalCollectedPaise, 250000);
+    assert.equal(summary.remainingFreightPaise, 750000);
+    assert.equal(summary.totalOperatingExpensesPaise, 200000);
+    assert.equal(summary.driverPaymentDuePaise, 100000);
+    assert.equal(summary.tripContributionPaise, 700000);
+  } finally {
+    database.close();
+  }
+});
+
+test('driver settlement tracks agreed due, partial payments, and outstanding balance separately', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-07',
+      agreedFreightPaise: 1000000, notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000, note: 'Agreed driver trip payment',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000, paidDate: '2026-12-07', note: 'Advance paid',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 200000, paidDate: '2026-12-08', note: 'Balance part payment',
+    });
+
+    const [settlement] = await listDriverSettlements(database);
+    const payments = await listDriverSettlementPayments(database, settlementId);
+    assert.equal(settlement.id, settlementId);
+    assert.equal(settlement.amountDuePaise, 800000);
+    assert.equal(settlement.totalPaidPaise, 500000);
+    assert.equal(settlement.outstandingPaise, 300000);
+    assert.equal(payments.length, 2);
+    assert.equal(payments[0].amountPaise, 200000);
+    assert.equal(payments[1].note, 'Advance paid');
+
+    await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 900000, note: 'Agreed amount revised',
+    });
+    const [updated] = await listDriverSettlements(database);
+    assert.equal(updated.id, settlementId);
+    assert.equal(updated.amountDuePaise, 900000);
+    assert.equal(updated.totalPaidPaise, 500000);
+    assert.equal(updated.outstandingPaise, 400000);
+  } finally {
+    database.close();
+  }
+});
+
+test('driver settlement rejects invalid amounts, invalid dates, missing records, and overpayment', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-07',
+      agreedFreightPaise: 1000000, notes: '',
+    });
+    await assert.rejects(saveDriverSettlement(database, tripId, {
+      amountDuePaise: 1.5, note: '',
+    }), /valid driver payment due/);
+    await assert.rejects(saveDriverSettlement(database, 'missing-trip', {
+      amountDuePaise: 100, note: '',
+    }), /Trip not found/);
+
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 500000, note: '',
+    });
+    const valid = { amountPaise: 100000, paidDate: '2026-12-07', note: '' };
+    await assert.rejects(createDriverSettlementPayment(database, settlementId, {
+      ...valid, amountPaise: 0,
+    }), /greater than zero/);
+    await assert.rejects(createDriverSettlementPayment(database, settlementId, {
+      ...valid, paidDate: '2026-02-31',
+    }), /valid driver payment date/);
+    await assert.rejects(createDriverSettlementPayment(database, 'missing-settlement', valid), /settlement not found/i);
+    await createDriverSettlementPayment(database, settlementId, valid);
+    await assert.rejects(createDriverSettlementPayment(database, settlementId, {
+      ...valid, amountPaise: 400001,
+    }), /greater than the outstanding/);
+    await assert.rejects(saveDriverSettlement(database, tripId, {
+      amountDuePaise: 99999, note: '',
+    }), /cannot be below payments already recorded/);
+  } finally {
+    database.close();
+  }
+});
+
+test('settlement and driver archive migrations preserve existing records and guards fractional paise and overpayment', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    const migrations = DATABASE_MIGRATIONS.filter((migration) => migration.version <= 3);
+    for (const migration of migrations) await database.execAsync(migration.sql);
+    await database.execAsync('PRAGMA user_version = 3;');
+    await seedTruckAndDriver(database);
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'legacy-settlement-trip', 'primary-truck', 'primary-driver', 'Panipat', 'Delhi',
+      '2026-12-07', 100000, 'completed',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO driver_settlements (
+        id, trip_id, amount_due_paise, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      'legacy-settlement', 'legacy-settlement-trip', 50000,
+      '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO driver_settlement_payments (
+        id, settlement_id, amount_paise, paid_at, created_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      'legacy-payment', 'legacy-settlement', 20000,
+      '2026-12-07', '2026-12-07T10:00:00.000Z',
+    );
+    await initializeDatabase(database);
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const [settlement] = await listDriverSettlements(database);
+    assert.equal(version.user_version, 5);
+    assert.equal(settlement.totalPaidPaise, 20000);
+    await assert.rejects(
+      database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
+      /positive integer paise/,
+    );
+    await assert.rejects(
+      database.runAsync('INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, created_at) VALUES (?, ?, ?, ?, ?)',
+        'overpay', 'legacy-settlement', 30001, '2026-12-08', '2026-12-08T10:00:00.000Z'),
+      /cannot exceed amount due/,
+    );
+  } finally {
+    database.close();
+  }
+});
+
+test('dashboard summary aggregates recorded figures, clamps freight outstanding per trip, and lists latest activity', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+
+    const firstTripId = await createTrip(database, {
+      origin: 'Panipat', destination: 'Mumbai', tripDate: '2026-12-05',
+      agreedFreightPaise: 1000000, notes: '',
+    });
+    const secondTripId = await createTrip(database, {
+      origin: 'Delhi', destination: 'Jaipur', tripDate: '2026-12-07',
+      agreedFreightPaise: 500000, notes: '',
+    });
+
+    await createTripCollection(database, firstTripId, {
+      amountPaise: 1200000, collectionType: 'advance',
+      collectionDate: '2026-12-06', note: 'Over-collected entry to test zero floor',
+    });
+    await createTripCollection(database, secondTripId, {
+      amountPaise: 200000, collectionType: 'advance',
+      collectionDate: '2026-12-07', note: 'Advance',
+    });
+    await createTripExpense(database, firstTripId, {
+      amountPaise: 300000, category: 'diesel',
+      expenseDate: '2026-12-06', note: 'Fuel',
+    });
+    const settlementId = await saveDriverSettlement(database, secondTripId, {
+      amountDuePaise: 100000, note: '',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 25000, paidDate: '2026-12-07', note: 'Part payment',
+    });
+
+    const summary = await getDashboardSummary(database);
+    assert.equal(summary.profile?.registrationNumber, 'HR 00 AB 1234');
+    assert.equal(summary.profile?.driverName, 'Test Driver');
+    assert.equal(summary.tripCount, 2);
+    assert.equal(summary.freightRecordedPaise, 1500000);
+    assert.equal(summary.expensesRecordedPaise, 300000);
+    assert.equal(summary.outstandingFreightPaise, 300000);
+    assert.equal(summary.currentTrip?.id, secondTripId);
+    assert.equal(summary.currentTrip?.collectedFreightPaise, 200000);
+    assert.equal(summary.currentTrip?.outstandingFreightPaise, 300000);
+    const paymentActivity = summary.recentActivity.find((item) => item.type === 'driver_payment');
+    assert.equal(paymentActivity?.amountPaise, 25000);
+    assert.ok(summary.recentActivity.length <= 8);
+    assert.ok(summary.recentActivity.some((item) => item.type === 'freight_collection'));
+    assert.ok(summary.recentActivity.some((item) => item.type === 'trip_expense'));
+
+    await completeTrip(database, secondTripId);
+    const afterCompletion = await getDashboardSummary(database);
+    assert.equal(afterCompletion.currentTrip?.id, firstTripId);
+    assert.equal(afterCompletion.tripCount, 2);
+  } finally {
+    database.close();
+  }
+});
+
+test('dashboard returns zero totals and empty activity when no trips exist', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    const summary = await getDashboardSummary(database);
+    assert.equal(summary.profile, null);
+    assert.equal(summary.tripCount, 0);
+    assert.equal(summary.freightRecordedPaise, 0);
+    assert.equal(summary.expensesRecordedPaise, 0);
+    assert.equal(summary.outstandingFreightPaise, 0);
+    assert.equal(summary.currentTrip, null);
+    assert.deepEqual(summary.recentActivity, []);
+  } finally {
+    database.close();
+  }
+});

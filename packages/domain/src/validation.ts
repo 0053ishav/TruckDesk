@@ -1,44 +1,99 @@
-import type { TripFinancialInput } from "./types";
+import type { ExpenseCategory, TripFinancialInput } from "./types";
+
+const EXPENSE_CATEGORIES: readonly ExpenseCategory[] = [
+  "diesel",
+  "toll",
+  "driver_allowance",
+  "food",
+  "loading_unloading",
+  "repair_maintenance",
+  "other",
+];
+
+function isNonNegativeSafePaise(value: number): boolean {
+  return Number.isSafeInteger(value) && value >= 0;
+}
+
+function isPositiveSafePaise(value: number): boolean {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
+function sumIsSafe(values: number[]): boolean {
+  let total = 0;
+
+  for (const value of values) {
+    total += value;
+    if (!Number.isSafeInteger(total)) return false;
+  }
+
+  return true;
+}
 
 export function validateTripFinancialInput(
   input: TripFinancialInput
 ): string[] {
   const errors: string[] = [];
 
-  if (
-    !Number.isSafeInteger(input.freightAmountPaise) ||
-    input.freightAmountPaise < 0
-  ) {
+  if (!isNonNegativeSafePaise(input.freightAmountPaise)) {
     errors.push("Freight must be a non-negative integer amount in paise.");
   }
 
-  if (
-    input.driverPaymentDuePaise !== undefined &&
-    (
-      !Number.isSafeInteger(input.driverPaymentDuePaise) ||
-      input.driverPaymentDuePaise < 0
-    )
-  ) {
+  const driverPaymentDuePaise = input.driverPaymentDuePaise ?? 0;
+  if (!isNonNegativeSafePaise(driverPaymentDuePaise)) {
     errors.push("Driver payment must be a non-negative integer amount in paise.");
   }
 
   input.collections.forEach((collection, index) => {
-    if (
-      !Number.isSafeInteger(collection.amountPaise) ||
-      collection.amountPaise <= 0
-    ) {
-      errors.push(`Collection ${index + 1} must be greater than zero.`);
+    if (!isPositiveSafePaise(collection.amountPaise)) {
+      errors.push(`Collection ${index + 1} must be a positive safe integer amount in paise.`);
+    }
+    if (collection.type !== "advance" && collection.type !== "subsequent") {
+      errors.push(`Collection ${index + 1} has an invalid collection type.`);
     }
   });
 
   input.expenses.forEach((expense, index) => {
-    if (
-      !Number.isSafeInteger(expense.amountPaise) ||
-      expense.amountPaise <= 0
-    ) {
-      errors.push(`Expense ${index + 1} must be greater than zero.`);
+    if (!isPositiveSafePaise(expense.amountPaise)) {
+      errors.push(`Expense ${index + 1} must be a positive safe integer amount in paise.`);
+    }
+    if (!EXPENSE_CATEGORIES.includes(expense.category)) {
+      errors.push(`Expense ${index + 1} has an invalid category.`);
     }
   });
+
+  const validCollectionAmounts = input.collections
+    .map((collection) => collection.amountPaise)
+    .filter(isPositiveSafePaise);
+  if (
+    validCollectionAmounts.length === input.collections.length &&
+    !sumIsSafe(validCollectionAmounts)
+  ) {
+    errors.push("Total collections exceed the safe integer range in paise.");
+  }
+
+  const validExpenseAmounts = input.expenses
+    .map((expense) => expense.amountPaise)
+    .filter(isPositiveSafePaise);
+  if (
+    validExpenseAmounts.length === input.expenses.length &&
+    !sumIsSafe(validExpenseAmounts)
+  ) {
+    errors.push("Total expenses exceed the safe integer range in paise.");
+  }
+
+  if (
+    isNonNegativeSafePaise(input.freightAmountPaise) &&
+    isNonNegativeSafePaise(driverPaymentDuePaise) &&
+    validExpenseAmounts.length === input.expenses.length &&
+    sumIsSafe(validExpenseAmounts)
+  ) {
+    const contribution = input.freightAmountPaise -
+      validExpenseAmounts.reduce((total, amount) => total + amount, 0) -
+      driverPaymentDuePaise;
+    if (!Number.isSafeInteger(contribution)) {
+      errors.push("Trip contribution exceeds the safe integer range in paise.");
+    }
+  }
 
   return errors;
 }

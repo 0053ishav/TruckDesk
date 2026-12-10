@@ -20,22 +20,34 @@ export interface TruckDriverProfileInput {
   driverNotes: string;
 }
 
-export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
-  const versionRow = await database.getFirstAsync<{ user_version: number }>(
-    'PRAGMA user_version',
-  );
-  const currentVersion = versionRow?.user_version ?? 0;
+export interface DriverRecord {
+  id: string;
+  name: string;
+  phone: string | null;
+  notes: string | null;
+}
 
-  if (currentVersion > 1) {
-    throw new Error(
-      `Truck Desk database version ${currentVersion} is newer than this app supports.`,
-    );
-  }
+export interface CreateDriverInput {
+  name: string;
+  phone: string;
+  notes: string;
+}
 
-  if (currentVersion < 1) {
-    await database.execAsync(`
-      PRAGMA foreign_keys = ON;
+export interface DatabaseMigration {
+  version: number;
+  name: string;
+  sql: string;
+}
 
+/**
+ * Keep migrations immutable and append-only. Never edit a migration that may
+ * already have run on a user's device; add a new version instead.
+ */
+export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
+  {
+    version: 1,
+    name: 'truck and driver profiles',
+    sql: `
       CREATE TABLE IF NOT EXISTS trucks (
         id TEXT PRIMARY KEY NOT NULL,
         registration_number TEXT NOT NULL,
@@ -64,12 +76,286 @@ export async function initializeDatabase(database: SQLiteDatabase): Promise<void
 
       CREATE INDEX IF NOT EXISTS idx_assignments_active_truck
         ON truck_driver_assignments(truck_id, ended_at);
+    `,
+  },
+  {
+    version: 2,
+    name: 'trip and financial record storage',
+    sql: `
+      CREATE TABLE IF NOT EXISTS trips (
+        id TEXT PRIMARY KEY NOT NULL,
+        truck_id TEXT NOT NULL REFERENCES trucks(id) ON DELETE RESTRICT,
+        driver_id TEXT NOT NULL REFERENCES drivers(id) ON DELETE RESTRICT,
+        origin TEXT NOT NULL CHECK (length(trim(origin)) > 0),
+        destination TEXT NOT NULL CHECK (length(trim(destination)) > 0),
+        trip_date TEXT NOT NULL,
+        agreed_freight_paise INTEGER NOT NULL
+          CHECK (typeof(agreed_freight_paise) = 'integer' AND agreed_freight_paise >= 0),
+        status TEXT NOT NULL DEFAULT 'in_progress'
+          CHECK (status IN ('in_progress', 'completed', 'cancelled')),
+        notes TEXT,
+        completed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
 
-      PRAGMA user_version = 1;
-    `);
+      CREATE INDEX IF NOT EXISTS idx_trips_status_date
+        ON trips(status, trip_date DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_trips_truck_date
+        ON trips(truck_id, trip_date DESC);
+
+      CREATE TABLE IF NOT EXISTS trip_collections (
+        id TEXT PRIMARY KEY NOT NULL,
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        amount_paise INTEGER NOT NULL CHECK (typeof(amount_paise) = 'integer' AND amount_paise > 0),
+        collection_type TEXT NOT NULL
+          CHECK (collection_type IN ('advance', 'subsequent')),
+        collected_at TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_trip_collections_trip_date
+        ON trip_collections(trip_id, collected_at DESC);
+
+      CREATE TABLE IF NOT EXISTS trip_expenses (
+        id TEXT PRIMARY KEY NOT NULL,
+        trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+        amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+        category TEXT NOT NULL CHECK (
+          category IN (
+            'diesel',
+            'toll',
+            'driver_allowance',
+            'food',
+            'loading_unloading',
+            'repair_maintenance',
+            'other'
+          )
+        ),
+        incurred_at TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_trip_expenses_trip_date
+        ON trip_expenses(trip_id, incurred_at DESC);
+
+      CREATE TABLE IF NOT EXISTS driver_settlements (
+        id TEXT PRIMARY KEY NOT NULL,
+        trip_id TEXT NOT NULL UNIQUE REFERENCES trips(id) ON DELETE CASCADE,
+        amount_due_paise INTEGER NOT NULL CHECK (typeof(amount_due_paise) = 'integer' AND amount_due_paise >= 0),
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS driver_settlement_payments (
+        id TEXT PRIMARY KEY NOT NULL,
+        settlement_id TEXT NOT NULL
+          REFERENCES driver_settlements(id) ON DELETE CASCADE,
+        amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+        paid_at TEXT NOT NULL,
+        note TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_settlement_payments_settlement_date
+        ON driver_settlement_payments(settlement_id, paid_at DESC);
+    `,
+  },
+  {
+    version: 3,
+    name: 'enforce integer paise for trip expenses',
+    sql: `
+      CREATE TRIGGER IF NOT EXISTS trg_trip_expenses_integer_amount_insert
+      BEFORE INSERT ON trip_expenses
+      WHEN typeof(NEW.amount_paise) != 'integer' OR NEW.amount_paise <= 0
+      BEGIN
+        SELECT RAISE(ABORT, 'trip expense amount must be a positive integer number of paise');
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_trip_expenses_integer_amount_update
+      BEFORE UPDATE OF amount_paise ON trip_expenses
+      WHEN typeof(NEW.amount_paise) != 'integer' OR NEW.amount_paise <= 0
+      BEGIN
+        SELECT RAISE(ABORT, 'trip expense amount must be a positive integer number of paise');
+      END;
+    `,
+  },
+
+  {
+    version: 4,
+    name: 'enforce integer paise and payment limits for driver settlements',
+    sql: `
+      CREATE TRIGGER IF NOT EXISTS trg_driver_settlements_due_insert
+      BEFORE INSERT ON driver_settlements
+      WHEN typeof(NEW.amount_due_paise) != 'integer'
+        OR NEW.amount_due_paise < 0
+      BEGIN
+        SELECT RAISE(ABORT, 'driver settlement due must be a non-negative integer number of paise');
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_driver_settlements_due_update
+      BEFORE UPDATE OF amount_due_paise ON driver_settlements
+      WHEN typeof(NEW.amount_due_paise) != 'integer'
+        OR NEW.amount_due_paise < 0
+        OR NEW.amount_due_paise < COALESCE((
+          SELECT SUM(amount_paise)
+          FROM driver_settlement_payments
+          WHERE settlement_id = OLD.id
+        ), 0)
+      BEGIN
+        SELECT RAISE(ABORT, 'driver settlement due cannot be below payments already recorded');
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_driver_settlement_payments_amount_insert
+      BEFORE INSERT ON driver_settlement_payments
+      WHEN typeof(NEW.amount_paise) != 'integer'
+        OR NEW.amount_paise <= 0
+        OR COALESCE((
+          SELECT SUM(amount_paise)
+          FROM driver_settlement_payments
+          WHERE settlement_id = NEW.settlement_id
+        ), 0) + NEW.amount_paise > COALESCE((
+          SELECT amount_due_paise
+          FROM driver_settlements
+          WHERE id = NEW.settlement_id
+        ), -1)
+      BEGIN
+        SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed amount due');
+      END;
+
+      CREATE TRIGGER IF NOT EXISTS trg_driver_settlement_payments_amount_update
+      BEFORE UPDATE OF amount_paise, settlement_id ON driver_settlement_payments
+      WHEN typeof(NEW.amount_paise) != 'integer'
+        OR NEW.amount_paise <= 0
+        OR COALESCE((
+          SELECT SUM(amount_paise)
+          FROM driver_settlement_payments
+          WHERE settlement_id = NEW.settlement_id AND id != OLD.id
+        ), 0) + NEW.amount_paise > COALESCE((
+          SELECT amount_due_paise
+          FROM driver_settlements
+          WHERE id = NEW.settlement_id
+        ), -1)
+      BEGIN
+        SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed amount due');
+      END;
+    `,
+  },
+  {
+    version: 5,
+    name: 'archive drivers without removing trip history',
+    sql: `
+      ALTER TABLE drivers ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1
+        CHECK (is_active IN (0, 1));
+      CREATE INDEX IF NOT EXISTS idx_drivers_active_name
+        ON drivers(is_active, name COLLATE NOCASE);
+    `,
+  },
+] as const;
+
+export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
+  await database.execAsync('PRAGMA foreign_keys = ON;');
+
+  const versionRow = await database.getFirstAsync<{ user_version: number }>(
+    'PRAGMA user_version',
+  );
+  const currentVersion = versionRow?.user_version ?? 0;
+  const latestVersion = DATABASE_MIGRATIONS.at(-1)?.version ?? 0;
+
+  if (currentVersion > latestVersion) {
+    throw new Error(
+      `Truck Desk database version ${currentVersion} is newer than this app supports.`,
+    );
+  }
+
+  for (const migration of DATABASE_MIGRATIONS) {
+    if (migration.version <= currentVersion) continue;
+
+    await database.withTransactionAsync(async () => {
+      await database.execAsync(migration.sql);
+      await database.execAsync(`PRAGMA user_version = ${migration.version};`);
+    });
   }
 
   await database.execAsync('PRAGMA foreign_keys = ON;');
+}
+
+export async function listDrivers(database: SQLiteDatabase): Promise<DriverRecord[]> {
+  return database.getAllAsync<DriverRecord>(`
+    SELECT id, name, phone, notes
+    FROM drivers
+    WHERE is_active = 1
+    ORDER BY created_at ASC, name COLLATE NOCASE ASC
+  `);
+}
+
+export async function createDriver(
+  database: SQLiteDatabase,
+  input: CreateDriverInput,
+): Promise<string> {
+  const name = input.name.trim();
+  if (!name) throw new Error('Enter the driver name.');
+
+  const id = createRecordId('driver');
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO drivers (id, name, phone, notes, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    id,
+    name,
+    input.phone.trim() || null,
+    input.notes.trim() || null,
+    now,
+    now,
+  );
+  return id;
+}
+
+export async function updateDriver(
+  database: SQLiteDatabase,
+  driverId: string,
+  input: CreateDriverInput,
+): Promise<void> {
+  const name = input.name.trim();
+  if (!name) throw new Error('Enter the driver name.');
+
+  const result = await database.runAsync(
+    `UPDATE drivers
+     SET name = ?, phone = ?, notes = ?, updated_at = ?, is_active = 1
+     WHERE id = ?`,
+    name,
+    input.phone.trim() || null,
+    input.notes.trim() || null,
+    new Date().toISOString(),
+    driverId,
+  );
+  if (result.changes === 0) throw new Error('Driver not found. Refresh the profile and try again.');
+}
+
+/** Remove a driver from selection without deleting trip or assignment history. */
+export async function archiveDriver(
+  database: SQLiteDatabase,
+  driverId: string,
+): Promise<void> {
+  const activeAssignment = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM truck_driver_assignments WHERE driver_id = ? AND ended_at IS NULL LIMIT 1',
+    driverId,
+  );
+  if (activeAssignment) {
+    throw new Error('This is the truck’s current primary driver. Edit the details instead; remove is disabled until the driver is no longer assigned.');
+  }
+  const result = await database.runAsync(
+    'UPDATE drivers SET is_active = 0, updated_at = ? WHERE id = ? AND is_active = 1',
+    new Date().toISOString(),
+    driverId,
+  );
+  if (result.changes === 0) throw new Error('Driver not found or already removed.');
 }
 
 export async function getTruckDriverProfile(
@@ -102,12 +388,8 @@ export async function saveTruckDriverProfile(
   const registrationNumber = input.registrationNumber.trim().toUpperCase();
   const driverName = input.driverName.trim();
 
-  if (!registrationNumber) {
-    throw new Error('Enter the truck registration number.');
-  }
-  if (!driverName) {
-    throw new Error('Enter the driver name.');
-  }
+  if (!registrationNumber) throw new Error('Enter the truck registration number.');
+  if (!driverName) throw new Error('Enter the driver name.');
 
   await database.withTransactionAsync(async () => {
     await database.runAsync(
@@ -125,14 +407,44 @@ export async function saveTruckDriverProfile(
       now,
     );
 
+    const currentAssignment = await database.getFirstAsync<{
+      id: string;
+      driverId: string;
+    }>(
+      `SELECT id, driver_id AS driverId
+       FROM truck_driver_assignments
+       WHERE truck_id = 'primary-truck' AND ended_at IS NULL
+       ORDER BY assigned_at DESC
+       LIMIT 1`,
+    );
+
+    if (currentAssignment) {
+      await database.runAsync(
+        `UPDATE drivers
+         SET name = ?, phone = ?, notes = ?, updated_at = ?
+         WHERE id = ?`,
+        driverName,
+        input.driverPhone.trim() || null,
+        input.driverNotes.trim() || null,
+        now,
+        currentAssignment.driverId,
+      );
+      return;
+    }
+
+    const existingPrimaryDriver = await database.getFirstAsync<{ id: string }>(
+      "SELECT id FROM drivers WHERE id = 'primary-driver'",
+    );
+    const driverId = existingPrimaryDriver ? createRecordId('driver') : 'primary-driver';
+    const existingPrimaryAssignment = await database.getFirstAsync<{ id: string }>(
+      "SELECT id FROM truck_driver_assignments WHERE id = 'primary-assignment'",
+    );
+    const assignmentId = existingPrimaryAssignment ? createRecordId('assignment') : 'primary-assignment';
+
     await database.runAsync(
       `INSERT INTO drivers (id, name, phone, notes, created_at, updated_at)
-       VALUES ('primary-driver', ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET
-         name = excluded.name,
-         phone = excluded.phone,
-         notes = excluded.notes,
-         updated_at = excluded.updated_at`,
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      driverId,
       driverName,
       input.driverPhone.trim() || null,
       input.driverNotes.trim() || null,
@@ -142,11 +454,706 @@ export async function saveTruckDriverProfile(
 
     await database.runAsync(
       `INSERT INTO truck_driver_assignments (id, truck_id, driver_id, assigned_at, ended_at)
-       VALUES ('primary-assignment', 'primary-truck', 'primary-driver', ?, NULL)
-       ON CONFLICT(id) DO UPDATE SET
-         driver_id = excluded.driver_id,
-         ended_at = NULL`,
+       VALUES (?, 'primary-truck', ?, ?, NULL)`,
+      assignmentId,
+      driverId,
       now,
     );
   });
+}
+
+
+export type TripStatus = 'in_progress' | 'completed';
+
+export interface TripRecord {
+  id: string;
+  driverId: string;
+  driverName: string;
+  origin: string;
+  destination: string;
+  tripDate: string;
+  agreedFreightPaise: number;
+  status: TripStatus;
+  notes: string | null;
+  completedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTripInput {
+  driverId?: string;
+  origin: string;
+  destination: string;
+  tripDate: string;
+  agreedFreightPaise: number;
+  notes: string;
+}
+
+function createRecordId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]> {
+  return database.getAllAsync<TripRecord>(`
+    SELECT
+      t.id,
+      t.driver_id AS driverId,
+      d.name AS driverName,
+      t.origin,
+      t.destination,
+      t.trip_date AS tripDate,
+      t.agreed_freight_paise AS agreedFreightPaise,
+      t.status,
+      t.notes,
+      t.completed_at AS completedAt,
+      t.created_at AS createdAt,
+      t.updated_at AS updatedAt
+    FROM trips t
+    JOIN drivers d ON d.id = t.driver_id
+    ORDER BY
+      CASE t.status WHEN 'in_progress' THEN 0 ELSE 1 END,
+      t.trip_date DESC,
+      t.created_at DESC
+  `);
+}
+
+export async function createTrip(
+  database: SQLiteDatabase,
+  input: CreateTripInput,
+): Promise<string> {
+  const origin = input.origin.trim();
+  const destination = input.destination.trim();
+  const tripDate = input.tripDate.trim();
+
+  if (!origin) throw new Error('Enter the trip origin.');
+  if (!destination) throw new Error('Enter the trip destination.');
+  const parsedTripDate = new Date(`${tripDate}T00:00:00.000Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(tripDate) ||
+    Number.isNaN(parsedTripDate.getTime()) ||
+    parsedTripDate.toISOString().slice(0, 10) !== tripDate
+  ) {
+    throw new Error('Enter a valid trip date.');
+  }
+  if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
+    throw new Error('Enter a valid freight amount in rupees.');
+  }
+
+  const profile = await getTruckDriverProfile(database);
+  if (!profile?.truckId || !profile.driverId) {
+    throw new Error('Save the truck and assigned driver profile before creating a trip.');
+  }
+  const driverId = input.driverId?.trim() || profile.driverId;
+  const selectedDriver = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM drivers WHERE id = ?',
+    driverId,
+  );
+  if (!selectedDriver) throw new Error('Choose a driver saved in the truck profile.');
+
+  const id = createRecordId('trip');
+  const now = new Date().toISOString();
+
+  await database.runAsync(
+    `INSERT INTO trips (
+      id, truck_id, driver_id, origin, destination, trip_date,
+      agreed_freight_paise, status, notes, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+    id,
+    profile.truckId,
+    driverId,
+    origin,
+    destination,
+    tripDate,
+    input.agreedFreightPaise,
+    input.notes.trim() || null,
+    now,
+    now,
+  );
+
+  return id;
+}
+
+export async function completeTrip(
+  database: SQLiteDatabase,
+  tripId: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+  const result = await database.runAsync(
+    `UPDATE trips
+     SET status = 'completed', completed_at = ?, updated_at = ?
+     WHERE id = ? AND status = 'in_progress'`,
+    now,
+    now,
+    tripId,
+  );
+
+  if (result.changes === 0) {
+    throw new Error('This trip is no longer in progress. Refresh the trip list and try again.');
+  }
+}
+
+
+export type TripCollectionType = 'advance' | 'subsequent';
+
+export interface TripCollectionRecord {
+  id: string;
+  tripId: string;
+  amountPaise: number;
+  collectionType: TripCollectionType;
+  collectionDate: string;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTripCollectionInput {
+  amountPaise: number;
+  collectionType: TripCollectionType;
+  collectionDate: string;
+  note: string;
+}
+
+function isValidCalendarDate(value: string): boolean {
+  if (value.length !== 10 || value[4] !== '-' || value[7] !== '-') return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+export async function listTripCollections(
+  database: SQLiteDatabase,
+): Promise<TripCollectionRecord[]> {
+  return database.getAllAsync<TripCollectionRecord>(`
+    SELECT
+      id,
+      trip_id AS tripId,
+      amount_paise AS amountPaise,
+      collection_type AS collectionType,
+      collected_at AS collectionDate,
+      note,
+      created_at AS createdAt,
+      updated_at AS updatedAt
+    FROM trip_collections
+    ORDER BY collected_at DESC, created_at DESC
+  `);
+}
+
+export async function createTripCollection(
+  database: SQLiteDatabase,
+  tripId: string,
+  input: CreateTripCollectionInput,
+): Promise<string> {
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Enter a collection amount greater than zero.');
+  }
+  if (input.collectionType !== 'advance' && input.collectionType !== 'subsequent') {
+    throw new Error('Choose advance or subsequent collection.');
+  }
+  const collectionDate = input.collectionDate.trim();
+  if (!isValidCalendarDate(collectionDate)) {
+    throw new Error('Enter a valid collection date.');
+  }
+
+  const trip = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM trips WHERE id = ?',
+    tripId,
+  );
+  if (!trip) throw new Error('Trip not found. Refresh the trip list and try again.');
+
+  const id = createRecordId('collection');
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO trip_collections (
+      id, trip_id, amount_paise, collection_type, collected_at, note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    tripId,
+    input.amountPaise,
+    input.collectionType,
+    collectionDate,
+    input.note.trim() || null,
+    now,
+    now,
+  );
+  return id;
+}
+
+
+export type TripExpenseCategory =
+  | 'diesel'
+  | 'toll'
+  | 'driver_allowance'
+  | 'food'
+  | 'loading_unloading'
+  | 'repair_maintenance'
+  | 'other';
+
+export interface TripExpenseRecord {
+  id: string;
+  tripId: string;
+  amountPaise: number;
+  category: TripExpenseCategory;
+  expenseDate: string;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface TripExpenseInput {
+  amountPaise: number;
+  category: TripExpenseCategory;
+  expenseDate: string;
+  note: string;
+}
+
+const TRIP_EXPENSE_CATEGORIES: readonly TripExpenseCategory[] = [
+  'diesel',
+  'toll',
+  'driver_allowance',
+  'food',
+  'loading_unloading',
+  'repair_maintenance',
+  'other',
+];
+
+function validateTripExpenseInput(input: TripExpenseInput): void {
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Enter an expense amount greater than zero, with up to two decimal places.');
+  }
+  if (!TRIP_EXPENSE_CATEGORIES.includes(input.category)) {
+    throw new Error('Choose a valid expense category.');
+  }
+  if (!isValidCalendarDate(input.expenseDate.trim())) {
+    throw new Error('Enter a valid expense date.');
+  }
+}
+
+export async function listTripExpenses(
+  database: SQLiteDatabase,
+  tripId?: string,
+): Promise<TripExpenseRecord[]> {
+  const sql = `
+    SELECT
+      id,
+      trip_id AS tripId,
+      amount_paise AS amountPaise,
+      category,
+      incurred_at AS expenseDate,
+      note,
+      created_at AS createdAt,
+      updated_at AS updatedAt
+    FROM trip_expenses
+    ${tripId ? 'WHERE trip_id = ?' : ''}
+    ORDER BY incurred_at DESC, created_at DESC
+  `;
+  return tripId
+    ? database.getAllAsync<TripExpenseRecord>(sql, tripId)
+    : database.getAllAsync<TripExpenseRecord>(sql);
+}
+
+async function assertTripExists(database: SQLiteDatabase, tripId: string): Promise<void> {
+  const trip = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM trips WHERE id = ?',
+    tripId,
+  );
+  if (!trip) throw new Error('Trip not found. Refresh the trip list and try again.');
+}
+
+export async function createTripExpense(
+  database: SQLiteDatabase,
+  tripId: string,
+  input: TripExpenseInput,
+): Promise<string> {
+  validateTripExpenseInput(input);
+  await assertTripExists(database, tripId);
+
+  const id = createRecordId('expense');
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO trip_expenses (
+      id, trip_id, amount_paise, category, incurred_at, note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    id,
+    tripId,
+    input.amountPaise,
+    input.category,
+    input.expenseDate.trim(),
+    input.note.trim() || null,
+    now,
+    now,
+  );
+  return id;
+}
+
+export async function updateTripExpense(
+  database: SQLiteDatabase,
+  expenseId: string,
+  input: TripExpenseInput,
+): Promise<void> {
+  validateTripExpenseInput(input);
+  const now = new Date().toISOString();
+  const result = await database.runAsync(
+    `UPDATE trip_expenses
+     SET amount_paise = ?, category = ?, incurred_at = ?, note = ?, updated_at = ?
+     WHERE id = ?`,
+    input.amountPaise,
+    input.category,
+    input.expenseDate.trim(),
+    input.note.trim() || null,
+    now,
+    expenseId,
+  );
+  if (result.changes === 0) {
+    throw new Error('Expense not found. Refresh the expense list and try again.');
+  }
+}
+
+export async function deleteTripExpense(
+  database: SQLiteDatabase,
+  expenseId: string,
+): Promise<void> {
+  const result = await database.runAsync(
+    'DELETE FROM trip_expenses WHERE id = ?',
+    expenseId,
+  );
+  if (result.changes === 0) {
+    throw new Error('Expense not found. Refresh the expense list and try again.');
+  }
+}
+
+
+export interface DriverSettlementRecord {
+  id: string;
+  tripId: string;
+  amountDuePaise: number;
+  totalPaidPaise: number;
+  outstandingPaise: number;
+  note: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DriverSettlementPaymentRecord {
+  id: string;
+  settlementId: string;
+  amountPaise: number;
+  paidDate: string;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface DriverSettlementInput {
+  amountDuePaise: number;
+  note: string;
+}
+
+export interface DriverSettlementPaymentInput {
+  amountPaise: number;
+  paidDate: string;
+  note: string;
+}
+
+export async function listDriverSettlements(
+  database: SQLiteDatabase,
+): Promise<DriverSettlementRecord[]> {
+  return database.getAllAsync<DriverSettlementRecord>(`
+    SELECT
+      s.id,
+      s.trip_id AS tripId,
+      s.amount_due_paise AS amountDuePaise,
+      COALESCE(SUM(p.amount_paise), 0) AS totalPaidPaise,
+      MAX(0, s.amount_due_paise - COALESCE(SUM(p.amount_paise), 0)) AS outstandingPaise,
+      s.note,
+      s.created_at AS createdAt,
+      s.updated_at AS updatedAt
+    FROM driver_settlements s
+    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id
+    GROUP BY s.id
+    ORDER BY s.created_at DESC
+  `);
+}
+
+export async function listDriverSettlementPayments(
+  database: SQLiteDatabase,
+  settlementId?: string,
+): Promise<DriverSettlementPaymentRecord[]> {
+  const sql = `
+    SELECT
+      id,
+      settlement_id AS settlementId,
+      amount_paise AS amountPaise,
+      paid_at AS paidDate,
+      note,
+      created_at AS createdAt
+    FROM driver_settlement_payments
+    ${settlementId ? 'WHERE settlement_id = ?' : ''}
+    ORDER BY paid_at DESC, created_at DESC
+  `;
+  return settlementId
+    ? database.getAllAsync<DriverSettlementPaymentRecord>(sql, settlementId)
+    : database.getAllAsync<DriverSettlementPaymentRecord>(sql);
+}
+
+export async function saveDriverSettlement(
+  database: SQLiteDatabase,
+  tripId: string,
+  input: DriverSettlementInput,
+): Promise<string> {
+  if (!Number.isSafeInteger(input.amountDuePaise) || input.amountDuePaise < 0) {
+    throw new Error('Enter a valid driver payment due in rupees.');
+  }
+  await assertTripExists(database, tripId);
+  const existing = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM driver_settlements WHERE trip_id = ?',
+    tripId,
+  );
+  const now = new Date().toISOString();
+  if (existing) {
+    await database.runAsync(
+      'UPDATE driver_settlements SET amount_due_paise = ?, note = ?, updated_at = ? WHERE id = ?',
+      input.amountDuePaise,
+      input.note.trim() || null,
+      now,
+      existing.id,
+    );
+    return existing.id;
+  }
+
+  const id = createRecordId('settlement');
+  await database.runAsync(
+    `INSERT INTO driver_settlements (
+      id, trip_id, amount_due_paise, note, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?)`,
+    id,
+    tripId,
+    input.amountDuePaise,
+    input.note.trim() || null,
+    now,
+    now,
+  );
+  return id;
+}
+
+export async function createDriverSettlementPayment(
+  database: SQLiteDatabase,
+  settlementId: string,
+  input: DriverSettlementPaymentInput,
+): Promise<string> {
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Enter a driver payment greater than zero, using up to two decimal places.');
+  }
+  const paidDate = input.paidDate.trim();
+  if (!isValidCalendarDate(paidDate)) {
+    throw new Error('Enter a valid driver payment date.');
+  }
+  const settlement = await database.getFirstAsync<{ id: string; amountDuePaise: number }>(
+    'SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ?',
+    settlementId,
+  );
+  if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
+
+  const paid = await database.getFirstAsync<{ total: number }>(
+    'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ?',
+    settlementId,
+  );
+  const outstanding = settlement.amountDuePaise - (paid?.total ?? 0);
+  if (input.amountPaise > outstanding) {
+    throw new Error('This payment is greater than the outstanding driver payment due.');
+  }
+
+  const id = createRecordId('driver-payment');
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO driver_settlement_payments (
+      id, settlement_id, amount_paise, paid_at, note, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?)`,
+    id,
+    settlementId,
+    input.amountPaise,
+    paidDate,
+    input.note.trim() || null,
+    now,
+  );
+  return id;
+}
+
+
+export type DashboardActivityType =
+  | 'trip_created'
+  | 'trip_completed'
+  | 'freight_collection'
+  | 'trip_expense'
+  | 'driver_payment';
+
+export interface DashboardActivityRecord {
+  id: string;
+  type: DashboardActivityType;
+  title: string;
+  description: string;
+  amountPaise: number | null;
+  activityDate: string;
+  recordedAt: string;
+  tripId: string;
+}
+
+export interface DashboardCurrentTrip extends TripRecord {
+  collectedFreightPaise: number;
+  outstandingFreightPaise: number;
+}
+
+export interface DashboardSummary {
+  profile: TruckDriverProfile | null;
+  tripCount: number;
+  freightRecordedPaise: number;
+  expensesRecordedPaise: number;
+  outstandingFreightPaise: number;
+  currentTrip: DashboardCurrentTrip | null;
+  recentActivity: DashboardActivityRecord[];
+}
+
+/**
+ * Read the owner's operational dashboard from saved SQLite records.
+ * All monetary totals remain integer paise and are labelled as recorded figures,
+ * not audited profit or live vehicle telemetry.
+ */
+export async function getDashboardSummary(
+  database: SQLiteDatabase,
+): Promise<DashboardSummary> {
+  const [profile, totals, currentTrip, recentActivity] = await Promise.all([
+    getTruckDriverProfile(database),
+    database.getFirstAsync<{
+      tripCount: number;
+      freightRecordedPaise: number;
+      expensesRecordedPaise: number;
+      outstandingFreightPaise: number;
+    }>(`
+      SELECT
+        COUNT(*) AS tripCount,
+        COALESCE(SUM(t.agreed_freight_paise), 0) AS freightRecordedPaise,
+        (SELECT COALESCE(SUM(amount_paise), 0) FROM trip_expenses) AS expensesRecordedPaise,
+        COALESCE(SUM(MAX(
+          0,
+          t.agreed_freight_paise - COALESCE(c.total_collected_paise, 0)
+        )), 0) AS outstandingFreightPaise
+      FROM trips t
+      LEFT JOIN (
+        SELECT trip_id, SUM(amount_paise) AS total_collected_paise
+        FROM trip_collections
+        GROUP BY trip_id
+      ) c ON c.trip_id = t.id
+    `),
+    database.getFirstAsync<DashboardCurrentTrip>(`
+      SELECT
+        t.id,
+        t.driver_id AS driverId,
+        d.name AS driverName,
+        t.origin,
+        t.destination,
+        t.trip_date AS tripDate,
+        t.agreed_freight_paise AS agreedFreightPaise,
+        t.status,
+        t.notes,
+        t.completed_at AS completedAt,
+        t.created_at AS createdAt,
+        t.updated_at AS updatedAt,
+        COALESCE(c.total_collected_paise, 0) AS collectedFreightPaise,
+        MAX(0, t.agreed_freight_paise - COALESCE(c.total_collected_paise, 0))
+          AS outstandingFreightPaise
+      FROM trips t
+      JOIN drivers d ON d.id = t.driver_id
+      LEFT JOIN (
+        SELECT trip_id, SUM(amount_paise) AS total_collected_paise
+        FROM trip_collections
+        GROUP BY trip_id
+      ) c ON c.trip_id = t.id
+      WHERE t.status = 'in_progress'
+      ORDER BY t.trip_date DESC, t.created_at DESC
+      LIMIT 1
+    `),
+    database.getAllAsync<DashboardActivityRecord>(`
+      SELECT * FROM (
+        SELECT
+          'trip_created' AS type,
+          t.id || '-created' AS id,
+          'Trip recorded' AS title,
+          t.origin || ' → ' || t.destination AS description,
+          t.agreed_freight_paise AS amountPaise,
+          t.trip_date AS activityDate,
+          t.created_at AS recordedAt,
+          t.id AS tripId
+        FROM trips t
+
+        UNION ALL
+
+        SELECT
+          'trip_completed' AS type,
+          t.id || '-completed' AS id,
+          'Trip completed' AS title,
+          t.origin || ' → ' || t.destination AS description,
+          NULL AS amountPaise,
+          substr(t.completed_at, 1, 10) AS activityDate,
+          t.completed_at AS recordedAt,
+          t.id AS tripId
+        FROM trips t
+        WHERE t.completed_at IS NOT NULL
+
+        UNION ALL
+
+        SELECT
+          'freight_collection' AS type,
+          c.id AS id,
+          CASE c.collection_type
+            WHEN 'advance' THEN 'Freight advance received'
+            ELSE 'Freight collection received'
+          END AS title,
+          t.origin || ' → ' || t.destination AS description,
+          c.amount_paise AS amountPaise,
+          c.collected_at AS activityDate,
+          c.created_at AS recordedAt,
+          t.id AS tripId
+        FROM trip_collections c
+        JOIN trips t ON t.id = c.trip_id
+
+        UNION ALL
+
+        SELECT
+          'trip_expense' AS type,
+          e.id AS id,
+          'Trip expense · ' || replace(e.category, '_', ' ') AS title,
+          t.origin || ' → ' || t.destination AS description,
+          e.amount_paise AS amountPaise,
+          e.incurred_at AS activityDate,
+          e.created_at AS recordedAt,
+          t.id AS tripId
+        FROM trip_expenses e
+        JOIN trips t ON t.id = e.trip_id
+
+        UNION ALL
+
+        SELECT
+          'driver_payment' AS type,
+          p.id AS id,
+          'Driver payment recorded' AS title,
+          t.origin || ' → ' || t.destination AS description,
+          p.amount_paise AS amountPaise,
+          p.paid_at AS activityDate,
+          p.created_at AS recordedAt,
+          t.id AS tripId
+        FROM driver_settlement_payments p
+        JOIN driver_settlements s ON s.id = p.settlement_id
+        JOIN trips t ON t.id = s.trip_id
+      )
+      ORDER BY recordedAt DESC, id DESC
+      LIMIT 8
+    `),
+  ]);
+
+  return {
+    profile: profile ?? null,
+    tripCount: totals?.tripCount ?? 0,
+    freightRecordedPaise: totals?.freightRecordedPaise ?? 0,
+    expensesRecordedPaise: totals?.expensesRecordedPaise ?? 0,
+    outstandingFreightPaise: totals?.outstandingFreightPaise ?? 0,
+    currentTrip: currentTrip ?? null,
+    recentActivity,
+  };
 }

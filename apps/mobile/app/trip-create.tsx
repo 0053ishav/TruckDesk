@@ -1,0 +1,248 @@
+import { useCallback, useState } from 'react';
+import { useFocusEffect, router } from 'expo-router';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { SymbolView } from 'expo-symbols';
+
+import { DateField } from '@/components/DateField';
+import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { createTrip, listDrivers, type CreateTripInput, type DriverRecord } from '@/lib/database';
+import { formatRupeeInput } from '@/lib/money-input';
+
+function localDateString(): string {
+  const date = new Date();
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function rupeesToPaise(value: string): number | null {
+  const normalized = value.trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
+  const [rupees, paise = ''] = normalized.split('.');
+  const amount = Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
+  return Number.isSafeInteger(amount) ? amount : null;
+}
+
+const emptyForm = (): CreateTripInput => ({
+  driverId: '',
+  origin: '',
+  destination: '',
+  tripDate: localDateString(),
+  agreedFreightPaise: 0,
+  notes: '',
+});
+
+function FormField({
+  label,
+  value,
+  onChangeText,
+  placeholder,
+  keyboardType = 'default',
+  multiline = false,
+}: {
+  label: string;
+  value: string;
+  onChangeText: (value: string) => void;
+  placeholder: string;
+  keyboardType?: 'default' | 'decimal-pad';
+  multiline?: boolean;
+}) {
+  return (
+    <View style={styles.field}>
+      <Text style={styles.fieldLabel}>{label}</Text>
+      <TextInput
+        accessibilityLabel={label}
+        returnKeyType="done"
+        value={value}
+        onChangeText={keyboardType === 'decimal-pad' ? (text) => onChangeText(formatRupeeInput(text)) : onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor="#A0AAB7"
+        keyboardType={keyboardType}
+        autoCapitalize="sentences"
+        multiline={multiline}
+        textAlignVertical={multiline ? 'top' : 'center'}
+        maxLength={multiline ? 300 : 100}
+        style={[styles.input, multiline && styles.multiline]}
+      />
+    </View>
+  );
+}
+
+export default function TripCreateScreen() {
+  const database = useSQLiteContext();
+  const { showAlert } = useAppAlert();
+  const [drivers, setDrivers] = useState<DriverRecord[]>([]);
+  const [form, setForm] = useState<CreateTripInput>(emptyForm);
+  const [freightText, setFreightText] = useState('');
+  const [showDriverOptions, setShowDriverOptions] = useState(false);
+  const [loadingDrivers, setLoadingDrivers] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setLoadingDrivers(true);
+      listDrivers(database)
+        .then((records) => {
+          if (!active) return;
+          setDrivers(records);
+          setForm((current) => ({
+            ...current,
+            driverId: current.driverId && records.some((driver) => driver.id === current.driverId)
+              ? current.driverId
+              : records[0]?.id ?? '',
+          }));
+          setLoadError('');
+        })
+        .catch(() => {
+          if (active) setLoadError('Could not load saved drivers. Please go back and try again.');
+        })
+        .finally(() => {
+          if (active) setLoadingDrivers(false);
+        });
+      return () => { active = false; };
+    }, [database]),
+  );
+
+  function updateForm<K extends keyof CreateTripInput>(key: K, value: CreateTripInput[K]) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  async function handleCreateTrip() {
+    const amount = rupeesToPaise(freightText);
+    if (amount === null) {
+      showAlert({ title: 'Check freight amount', message: 'Enter an amount in rupees, using up to two decimal places.' });
+      return;
+    }
+    if (!form.driverId) {
+      showAlert({ title: 'Choose a driver', message: 'Add a driver in Truck profile before creating a trip.' });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await createTrip(database, { ...form, agreedFreightPaise: amount });
+      showAlert({
+        title: 'Trip created',
+        message: 'The trip is now saved as in progress.',
+        actions: [{ label: 'Done', onPress: () => router.back() }],
+      });
+    } catch (error) {
+      showAlert({
+        title: 'Could not create trip',
+        message: error instanceof Error ? error.message : 'Please try again.',
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
+          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="#315F91" size={18} />
+          <Text style={styles.backText}>Back to trips</Text>
+        </Pressable>
+        <Text style={styles.eyebrow}>OPERATIONS</Text>
+        <Text style={styles.title}>New trip</Text>
+        <Text style={styles.subtitle}>Enter the journey, agreed freight and the driver assigned to this trip.</Text>
+
+        <View style={styles.formCard}>
+          <Text style={styles.formTitle}>Trip details</Text>
+          <FormField label="FROM" value={form.origin} onChangeText={(value) => updateForm('origin', value)} placeholder="e.g. Panipat" />
+          <FormField label="TO" value={form.destination} onChangeText={(value) => updateForm('destination', value)} placeholder="e.g. Mumbai" />
+          <DateField label="TRIP DATE" value={form.tripDate} onChange={(value) => updateForm('tripDate', value)} />
+          <FormField label="AGREED FREIGHT (₹)" value={freightText} onChangeText={setFreightText} placeholder="e.g. 45000" keyboardType="decimal-pad" />
+          <FormField label="NOTES · OPTIONAL" value={form.notes} onChangeText={(value) => updateForm('notes', value)} placeholder="Customer, load or other useful details" multiline />
+
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>DRIVER</Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Choose driver for this trip"
+              accessibilityState={{ expanded: showDriverOptions }}
+              onPress={() => setShowDriverOptions((visible) => !visible)}
+              style={styles.driverDropdown}
+            >
+              <Text style={form.driverId ? styles.driverDropdownValue : styles.driverDropdownPlaceholder}>
+                {drivers.find((driver) => driver.id === form.driverId)?.name ?? 'Choose a driver'}
+              </Text>
+              <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
+            </Pressable>
+            {showDriverOptions ? (
+              <View style={styles.driverOptions}>
+                {drivers.length ? drivers.map((driver) => (
+                  <Pressable
+                    key={driver.id}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: form.driverId === driver.id }}
+                    onPress={() => {
+                      updateForm('driverId', driver.id);
+                      setShowDriverOptions(false);
+                    }}
+                    style={[styles.driverOption, form.driverId === driver.id && styles.driverOptionSelected]}
+                  >
+                    <Text style={[styles.driverOptionName, form.driverId === driver.id && styles.driverOptionNameSelected]}>{driver.name}</Text>
+                    {driver.phone ? <Text style={styles.driverOptionPhone}>{driver.phone}</Text> : null}
+                  </Pressable>
+                )) : (
+                  <Text style={styles.formHint}>No drivers saved yet. Add a driver in Truck profile first.</Text>
+                )}
+              </View>
+            ) : null}
+          </View>
+          <Text style={styles.formHint}>The selected driver is saved on this trip and will remain in its history.</Text>
+          {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
+          {loadingDrivers ? <ActivityIndicator color="#315F91" /> : null}
+          <Pressable accessibilityRole="button" disabled={saving || loadingDrivers} onPress={() => void handleCreateTrip()} style={[styles.saveButton, (saving || loadingDrivers) && styles.disabledButton]}>
+            <Text style={styles.saveButtonText}>{saving ? 'Saving trip…' : 'Save trip'}</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: '#F4F6F9' },
+  content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 12 },
+  backButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
+  backText: { color: '#315F91', fontSize: 12, fontWeight: '800' },
+  eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  subtitle: { color: '#718096', fontSize: 13, lineHeight: 20, marginBottom: 5 },
+  formCard: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 13 },
+  formTitle: { color: '#24364D', fontSize: 16, fontWeight: '900' },
+  field: { gap: 6 },
+  fieldLabel: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
+  multiline: { minHeight: 76, paddingTop: 12 },
+  formHint: { color: '#8995A5', fontSize: 10, lineHeight: 15 },
+  driverDropdown: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, backgroundColor: '#FBFCFD', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  driverDropdownValue: { color: '#1D3048', fontSize: 13, fontWeight: '700' },
+  driverDropdownPlaceholder: { color: '#A0AAB7', fontSize: 13 },
+  driverOptions: { borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, backgroundColor: '#FFFFFF', overflow: 'hidden' },
+  driverOption: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: '#EEF1F5', gap: 2 },
+  driverOptionSelected: { backgroundColor: '#EEF4FA' },
+  driverOptionName: { color: '#34475E', fontSize: 12, fontWeight: '800' },
+  driverOptionNameSelected: { color: '#244C75' },
+  driverOptionPhone: { color: '#8290A3', fontSize: 10 },
+  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#1D6A4B', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
+  saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  disabledButton: { opacity: 0.6 },
+  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
+});

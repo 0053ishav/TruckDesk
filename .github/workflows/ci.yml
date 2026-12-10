@@ -127,6 +127,9 @@ jobs:
       - name: Run domain tests
         run: pnpm --filter @truck-desk/domain test
 
+      - name: Run SQLite persistence and migration tests
+        run: pnpm --filter mobile test:database
+
   web_build:
     name: Web production build
     runs-on: ubuntu-latest
@@ -241,16 +244,22 @@ jobs:
             exit 0
           fi
 
-          # Workflow changes invalidate the decision to skip native validation.
-          if ! git diff --quiet "$BASE_SHA" HEAD -- .github/workflows/ci.yml; then
-            echo "CI workflow changed; native Android build is required."
-            echo "android=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
           base_dir="$RUNNER_TEMP/android-fingerprint-base"
           mkdir -p "$base_dir"
           git archive "$BASE_SHA" | tar -x -C "$base_dir"
+
+          # CI workflow changes invalidate the decision to skip native validation.
+          # This mirrors ClashOneApp: changing the build rules must run a real Android build.
+          workflow_changed=false
+          if ! git diff --quiet "$BASE_SHA" HEAD -- .github/workflows/ci.yml; then
+            workflow_changed=true
+          fi
+
+          # Use the same runtime-source exclusions for both sides of the comparison.
+          # The base commit may not contain this policy file yet.
+          if [[ -f "$GITHUB_WORKSPACE/apps/mobile/.fingerprintignore" ]]; then
+            cp "$GITHUB_WORKSPACE/apps/mobile/.fingerprintignore" "$base_dir/apps/mobile/.fingerprintignore"
+          fi
 
           # A base install/fingerprint failure must never cause a skipped build.
           if ! (
@@ -280,11 +289,11 @@ jobs:
           echo "Base Android fingerprint: $base_hash"
           echo "Current Android fingerprint: $current_hash"
 
-          if [[ "$current_hash" == "$base_hash" ]]; then
-            echo "Android fingerprint unchanged; skipping native build for this pull request."
+          if [[ "$workflow_changed" == "false" && "$current_hash" == "$base_hash" ]]; then
+            echo "Android fingerprint unchanged and CI workflow unchanged; skipping native build for this pull request."
             echo "android=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Android fingerprint changed; native build is required."
+            echo "Android fingerprint changed or CI workflow changed; native build is required."
             echo "android=true" >> "$GITHUB_OUTPUT"
           fi
 
