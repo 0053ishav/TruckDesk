@@ -32,7 +32,7 @@ The RPC is executable only by `service_role`; it is not callable by anon or auth
 1. Review and apply `supabase/migrations/20261211100000_bootstrap_first_owner.sql` to the Truck Desk Supabase project through the normal migration workflow.
 2. Deploy `supabase/functions/bootstrap-owner/index.ts` as the `bootstrap-owner` Edge Function with JWT verification enabled.
 3. Configure the Edge Function secret `TRUCK_DESK_OWNER_EMAIL` to the exact email address intended for the first owner. Do not commit this email or any key to source control.
-4. Confirm the function runtime has `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. These are server-side Edge Function environment variables; the key must never be copied into either app.
+4. The `@supabase/server` runtime reads the project's `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, `SUPABASE_SECRET_KEYS`, and `SUPABASE_JWKS` automatically. Set only the custom `TRUCK_DESK_OWNER_EMAIL` Edge Function secret; do not manually copy a secret key into code or either app.
 5. In Supabase Auth URL Configuration, add the exact web callback URL (for local development, `http://localhost:3000/auth/callback`) and the mobile callback for the build variant you use: `truckdesk-dev://auth/callback` (development), `truckdesk-preview://auth/callback` (preview), or `truckdesk://auth/callback` (production). For Expo Go, the redirect URI differs; use a development build with the configured scheme for stable email links.
 6. Keep email confirmation enabled. Configure a production SMTP provider before relying on signup/password reset email delivery; the default Supabase email sender is rate-limited and best-effort.
 7. Set the Project URL and publishable key in `apps/web/.env.local` and `apps/mobile/.env`, then restart both development servers.
@@ -41,7 +41,7 @@ The RPC is executable only by `service_role`; it is not callable by anon or auth
 
 - The first successful owner bootstrap wins. Do not share the configured owner email or expose the bootstrap function before the allowlist is set.
 - If the owner email is wrong or the function is not deployed, signup may create an Auth user but onboarding fails closed. Correct the Edge Function secret before trying again.
-- Do not disable email confirmation to make the flow appear easier. Mobile email links need the correct redirect allowlist and a development/production build with the `mobile` scheme.
+- Do not disable email confirmation to make the flow appear easier. Mobile email links need the correct redirect allowlist and a development/production build with the variant-specific scheme.
 - Password recovery exchanges the PKCE code before allowing a password update.
 - The web dashboard is a protected placeholder until the fleet data screens are connected to Supabase.
 - Mobile operational screens remain SQLite-first; authentication does not imply cloud sync.
