@@ -158,8 +158,7 @@ export default function TruckProfileScreen() {
       setSaved(true);
       showAlert({
         title: 'Profile saved',
-        message: 'Truck and driver details are saved on this device.',
-        actions: [{ label: 'Done', onPress: () => router.back() }],
+        message: 'Truck and driver details are saved on this device. You can now add other drivers below.',
       });
     } catch (error) {
       showAlert({
