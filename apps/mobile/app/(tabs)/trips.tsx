@@ -287,6 +287,7 @@ function TripCard({
             <Text style={styles.routeEndpointLabel}>TO</Text>
           </View>
         </View>
+        <Text style={styles.tripDriverLine}>Driver: {trip.driverName}</Text>
         <View style={styles.tripSummaryBottom}>
           <View style={[styles.tripMetricTile, styles.tripDateTile]}>
             <View style={styles.metricIconRow}>
@@ -317,7 +318,6 @@ function TripCard({
       </Pressable>
       {expanded ? (
       <View style={styles.tripDetails}>
-      <Text style={styles.tripDriverLine}>Driver: {trip.driverName}</Text>
       <View style={styles.collectionSummary}>
         <View style={styles.financialSummaryMetric}>
           <View style={styles.metricIconRow}>
@@ -730,6 +730,7 @@ export default function TripsScreen() {
               <Text style={styles.fieldLabel}>DRIVER</Text>
               <Pressable
                 accessibilityRole="button"
+                accessibilityLabel="Choose driver for this trip"
                 accessibilityState={{ expanded: showDriverOptions }}
                 onPress={() => setShowDriverOptions((visible) => !visible)}
                 style={styles.driverDropdown}
