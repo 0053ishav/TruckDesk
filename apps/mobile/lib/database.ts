@@ -18,8 +18,19 @@ export interface TruckDriverProfileInput {
   driverName: string;
   driverPhone: string;
   driverNotes: string;
-  /** Start a new driver identity instead of editing the currently assigned driver. */
-  replaceDriver?: boolean;
+}
+
+export interface DriverRecord {
+  id: string;
+  name: string;
+  phone: string | null;
+  notes: string | null;
+}
+
+export interface CreateDriverInput {
+  name: string;
+  phone: string;
+  notes: string;
 }
 
 export interface DatabaseMigration {
@@ -265,6 +276,36 @@ export async function initializeDatabase(database: SQLiteDatabase): Promise<void
   await database.execAsync('PRAGMA foreign_keys = ON;');
 }
 
+export async function listDrivers(database: SQLiteDatabase): Promise<DriverRecord[]> {
+  return database.getAllAsync<DriverRecord>(`
+    SELECT id, name, phone, notes
+    FROM drivers
+    ORDER BY created_at ASC, name COLLATE NOCASE ASC
+  `);
+}
+
+export async function createDriver(
+  database: SQLiteDatabase,
+  input: CreateDriverInput,
+): Promise<string> {
+  const name = input.name.trim();
+  if (!name) throw new Error('Enter the driver name.');
+
+  const id = createRecordId('driver');
+  const now = new Date().toISOString();
+  await database.runAsync(
+    `INSERT INTO drivers (id, name, phone, notes, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    id,
+    name,
+    input.phone.trim() || null,
+    input.notes.trim() || null,
+    now,
+    now,
+  );
+  return id;
+}
+
 export async function getTruckDriverProfile(
   database: SQLiteDatabase,
 ): Promise<TruckDriverProfile | null> {
@@ -325,7 +366,7 @@ export async function saveTruckDriverProfile(
        LIMIT 1`,
     );
 
-    if (currentAssignment && !input.replaceDriver) {
+    if (currentAssignment) {
       await database.runAsync(
         `UPDATE drivers
          SET name = ?, phone = ?, notes = ?, updated_at = ?
@@ -339,23 +380,11 @@ export async function saveTruckDriverProfile(
       return;
     }
 
-    if (currentAssignment) {
-      await database.runAsync(
-        'UPDATE truck_driver_assignments SET ended_at = ? WHERE id = ? AND ended_at IS NULL',
-        now,
-        currentAssignment.id,
-      );
-    }
-
     const existingPrimaryDriver = await database.getFirstAsync<{ id: string }>(
       "SELECT id FROM drivers WHERE id = 'primary-driver'",
     );
-    const driverId = !currentAssignment && !existingPrimaryDriver
-      ? 'primary-driver'
-      : createRecordId('driver');
-    const assignmentId = !currentAssignment
-      ? 'primary-assignment'
-      : createRecordId('assignment');
+    const driverId = existingPrimaryDriver ? createRecordId('driver') : 'primary-driver';
+    const assignmentId = 'primary-assignment';
 
     await database.runAsync(
       `INSERT INTO drivers (id, name, phone, notes, created_at, updated_at)
@@ -383,6 +412,8 @@ export type TripStatus = 'in_progress' | 'completed';
 
 export interface TripRecord {
   id: string;
+  driverId: string;
+  driverName: string;
   origin: string;
   destination: string;
   tripDate: string;
@@ -395,6 +426,7 @@ export interface TripRecord {
 }
 
 export interface CreateTripInput {
+  driverId?: string;
   origin: string;
   destination: string;
   tripDate: string;
@@ -409,9 +441,11 @@ function createRecordId(prefix: string): string {
 export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]> {
   return database.getAllAsync<TripRecord>(`
     SELECT
-      id,
-      origin,
-      destination,
+      t.id,
+      t.driver_id AS driverId,
+      d.name AS driverName,
+      t.origin,
+      t.destination,
       trip_date AS tripDate,
       agreed_freight_paise AS agreedFreightPaise,
       status,
@@ -419,9 +453,10 @@ export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]>
       completed_at AS completedAt,
       created_at AS createdAt,
       updated_at AS updatedAt
-    FROM trips
+    FROM trips t
+    JOIN drivers d ON d.id = t.driver_id
     ORDER BY
-      CASE status WHEN 'in_progress' THEN 0 ELSE 1 END,
+      CASE t.status WHEN 'in_progress' THEN 0 ELSE 1 END,
       trip_date DESC,
       created_at DESC
   `);
@@ -453,6 +488,12 @@ export async function createTrip(
   if (!profile?.truckId || !profile.driverId) {
     throw new Error('Save the truck and assigned driver profile before creating a trip.');
   }
+  const driverId = input.driverId?.trim() || profile.driverId;
+  const selectedDriver = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM drivers WHERE id = ?',
+    driverId,
+  );
+  if (!selectedDriver) throw new Error('Choose a driver saved in the truck profile.');
 
   const id = createRecordId('trip');
   const now = new Date().toISOString();
@@ -464,7 +505,7 @@ export async function createTrip(
     ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
     id,
     profile.truckId,
-    profile.driverId,
+    driverId,
     origin,
     destination,
     tripDate,
