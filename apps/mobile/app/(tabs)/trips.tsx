@@ -15,6 +15,7 @@ import { SymbolView } from 'expo-symbols';
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
+import { formatRupeeInput } from '@/lib/money-input';
 import {
   listDriverSettlements,
   listTripCollections,
@@ -82,7 +83,7 @@ function FormField({
         accessibilityLabel={label}
         returnKeyType="done"
         value={value}
-        onChangeText={onChangeText}
+        onChangeText={keyboardType === 'decimal-pad' ? (text) => onChangeText(formatRupeeInput(text)) : onChangeText}
         placeholder={placeholder}
         placeholderTextColor="#A0AAB7"
         keyboardType={keyboardType}
@@ -450,7 +451,7 @@ export function TripCard({
         <Pressable
           accessibilityRole="button"
           onPress={() => {
-            setDueAmount(settlement ? (settlement.amountDuePaise / 100).toFixed(2) : '');
+            setDueAmount(settlement ? formatRupeeInput((settlement.amountDuePaise / 100).toFixed(2)) : '');
             setSettlementNote(settlement?.note ?? '');
             setShowSettlementForm((visible) => !visible);
           }}
