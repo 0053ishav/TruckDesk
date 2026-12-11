@@ -2718,6 +2718,22 @@ test('cloud vehicle archive and restore state is mirrored locally and included i
       "SELECT payload_json FROM sync_outbox WHERE entity_type = 'truck' ORDER BY sequence DESC LIMIT 1",
     );
     assert.equal(JSON.parse(event.payload_json).is_active, 0);
+
+    await database.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
+    const deleted = { ...restored, updated_at: '2026-12-11T12:00:00.000Z' };
+    await applyCloudChange(database, workspaceId, {
+      workspace_id: workspaceId,
+      revision: '3',
+      table_name: 'vehicles',
+      record_id: base.id,
+      operation: 'DELETE',
+      payload_json: JSON.stringify(deleted),
+    });
+    truck = await database.getFirstAsync(
+      "SELECT is_active, updated_at FROM trucks WHERE id = 'primary-truck'",
+    );
+    assert.equal(truck.is_active, 0);
+    assert.equal(truck.updated_at, deleted.updated_at);
   } finally {
     database.close();
   }
