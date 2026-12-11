@@ -24,11 +24,24 @@ export function calculateTripFinancials(
   );
 
   const driverPaymentDuePaise = input.driverPaymentDuePaise ?? 0;
+  const totalDriverPaidPaise = (input.driverPayments ?? []).reduce(
+    (total, payment) => total + payment.amountPaise,
+    0
+  );
 
   const remainingFreightPaise = Math.max(
     0,
     input.freightAmountPaise - totalCollectedPaise
   );
+  const remainingDriverPaymentPaise = Math.max(
+    0,
+    driverPaymentDuePaise - totalDriverPaidPaise
+  );
+
+  const recordedCashPositionPaise =
+    totalCollectedPaise -
+    totalOperatingExpensesPaise -
+    totalDriverPaidPaise;
 
   const tripContributionPaise =
     input.freightAmountPaise -
@@ -40,6 +53,9 @@ export function calculateTripFinancials(
     remainingFreightPaise,
     totalOperatingExpensesPaise,
     driverPaymentDuePaise,
+    totalDriverPaidPaise,
+    remainingDriverPaymentPaise,
+    recordedCashPositionPaise,
     tripContributionPaise,
   };
 }
