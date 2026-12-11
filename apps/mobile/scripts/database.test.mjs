@@ -8,6 +8,7 @@ import test from 'node:test';
 import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts';
 import { formatRupeeInput } from '../lib/money-input.ts';
 import { backupTruckProfileToCloud } from '../lib/cloud-backup.ts';
+import { applyCloudChange, normalizeRegistration } from '../lib/automatic-sync.ts';
 import { backupTripsToCloud } from '../lib/trip-cloud-backup.ts';
 import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts';
 import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
@@ -2633,5 +2634,74 @@ test('restore refuses a non-empty target and pre-existing cloud checkpoint state
   } finally {
     source.close();
     target.close();
+  }
+});
+
+
+test('registration normalization removes all whitespace and hyphens consistently', () => {
+  assert.equal(normalizeRegistration('hr 55-ab 1234'), 'HR55AB1234');
+  assert.equal(normalizeRegistration(' HR-55  AB-1234 '), 'HR55AB1234');
+});
+
+test('cloud vehicle archive and restore state is mirrored locally and included in the sync outbox', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = 'workspace-archive-test';
+  const base = {
+    workspace_id: workspaceId,
+    id: 'remote-vehicle-1',
+    registration_number_normalized: 'HR55AB1234',
+    registration_number_display: 'HR 55 AB 1234',
+    nickname: 'Main truck',
+    notes: null,
+    created_at: '2026-12-11T08:00:00.000Z',
+    updated_at: '2026-12-11T08:00:00.000Z',
+    archived_at: '2026-12-11T09:00:00.000Z',
+  };
+
+  try {
+    await initializeDatabase(database);
+    await database.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
+    await applyCloudChange(database, workspaceId, {
+      workspace_id: workspaceId,
+      revision: '1',
+      table_name: 'vehicles',
+      record_id: base.id,
+      operation: 'INSERT',
+      payload_json: JSON.stringify(base),
+    });
+    let truck = await database.getFirstAsync(
+      "SELECT id, registration_number, is_active FROM trucks WHERE id = 'primary-truck'",
+    );
+    assert.deepEqual(truck, {
+      id: 'primary-truck',
+      registration_number: 'HR 55 AB 1234',
+      is_active: 0,
+    });
+
+    const restored = { ...base, archived_at: null, updated_at: '2026-12-11T10:00:00.000Z' };
+    await applyCloudChange(database, workspaceId, {
+      workspace_id: workspaceId,
+      revision: '2',
+      table_name: 'vehicles',
+      record_id: base.id,
+      operation: 'UPDATE',
+      payload_json: JSON.stringify(restored),
+    });
+    truck = await database.getFirstAsync(
+      "SELECT id, registration_number, is_active FROM trucks WHERE id = 'primary-truck'",
+    );
+    assert.equal(truck.is_active, 1);
+
+    await database.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
+    await database.runAsync(
+      "UPDATE trucks SET is_active = 0, updated_at = ? WHERE id = 'primary-truck'",
+      '2026-12-11T11:00:00.000Z',
+    );
+    const event = await database.getFirstAsync(
+      "SELECT payload_json FROM sync_outbox WHERE entity_type = 'truck' ORDER BY sequence DESC LIMIT 1",
+    );
+    assert.equal(JSON.parse(event.payload_json).is_active, 0);
+  } finally {
+    database.close();
   }
 });
