@@ -342,7 +342,7 @@ async function syncLocalRow(
       ...cloudPayload,
       id: mapping.remote_id,
       workspace_id: workspaceId,
-      source_record_id: `${deviceId}:${entity}:${localId}`,
+      ...(entity === 'assignment' ? {} : { source_record_id: `${deviceId}:${entity}:${localId}` }),
     };
     const { error } = await client.from(table).insert(insertPayload);
     if (error) {
@@ -362,10 +362,10 @@ async function syncLocalRow(
       return; // Cloud wins; the second pull applies the newer server version.
     }
     if (localUpdatedAt !== mapping.last_local_updated_at) {
-      const { data: updated, error } = await client.from(table).update({
-        ...cloudPayload, updated_at: new Date().toISOString(),
-      }).eq('id', mapping.remote_id).eq('workspace_id', workspaceId)
-        .eq('updated_at', remote.updated_at).select('id, updated_at, created_at').maybeSingle();
+      const updatePayload = entity === 'assignment' ? cloudPayload : { ...cloudPayload, updated_at: new Date().toISOString() };
+      let updateQuery = client.from(table).update(updatePayload).eq('id', mapping.remote_id).eq('workspace_id', workspaceId);
+      if (remote.updated_at) updateQuery = updateQuery.eq('updated_at', remote.updated_at);
+      const { data: updated, error } = await updateQuery.select('id, updated_at, created_at').maybeSingle();
       if (error) throw error;
       if (!updated) return; // Another device won the race; the next pull applies it.
       await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(updated.updated_at ?? updated.created_at ?? localUpdatedAt));
