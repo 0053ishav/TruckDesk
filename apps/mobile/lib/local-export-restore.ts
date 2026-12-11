@@ -225,7 +225,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
 }
 
 /**
- * Restores a validated local export into an empty schema-v12 database.
+ * Restores a validated local export into an empty schema-v13 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
@@ -247,6 +247,7 @@ export async function restoreLocalBusinessData(
     }
 
     await assertEmptyTarget(transaction);
+    await transaction.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
 
     for (const { exportKey, table, columns } of TABLES) {
       const rows = payload.data[exportKey] as unknown as ExportRow[];
@@ -312,6 +313,7 @@ export async function restoreLocalBusinessData(
         (safety.restore_source_device_id ?? null) !== (payload.sourceDeviceId ?? null)) {
       throw new Error('Could not activate the cloud-backup safety lock; the transaction will be rolled back.');
     }
+    await transaction.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
   });
 
   return { ...summary, totalsPaise: verifiedTotalsPaise, cloudReconciliationAvailable: Boolean(payload.sourceDeviceId), restoredAt: new Date().toISOString() };

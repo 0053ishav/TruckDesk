@@ -2182,6 +2182,8 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     assert.equal(preview.totalsPaise.collections, 2500000);
 
     const result = await restoreLocalBusinessData(target, payload);
+    const queuedRestoreEvents = await target.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    assert.equal(queuedRestoreEvents.count, 0);
     const targetAfterRestore = await getLocalRestoreTargetStatus(target);
     assert.equal(targetAfterRestore.canRestore, false);
     assert.match(targetAfterRestore.reason, /only when all local business tables are empty/);
