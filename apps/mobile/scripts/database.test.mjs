@@ -14,7 +14,7 @@ import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
 import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
 import { validateTruckDeskLocalExport } from '../lib/local-export-validation.ts';
 import { assertCloudBackupAllowed, CLOUD_RECONCILIATION_TOKEN } from '../lib/cloud-backup-safety.ts';
-import { getLocalRestoreTargetStatus, inspectLocalBusinessExport, restoreLocalBusinessData } from '../lib/local-export-restore.ts';
+import { getCloudReconciliationStatus, getLocalRestoreTargetStatus, inspectLocalBusinessExport, restoreLocalBusinessData } from '../lib/local-export-restore.ts';
 
 import {
   DATABASE_MIGRATIONS,
@@ -2086,6 +2086,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     );
     assert.equal(safety.restore_requires_cloud_reconciliation, 1);
     assert.equal(safety.restore_source_device_id, 'source-device-restore');
+    assert.deepEqual(await getCloudReconciliationStatus(target), { required: true, available: true });
 
     await assert.rejects(
       restoreLocalBusinessData(target, payload),
@@ -2114,6 +2115,7 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
     );
     assert.equal(safety.restore_requires_cloud_reconciliation, 1);
     assert.equal(safety.restore_source_device_id, null);
+    assert.deepEqual(await getCloudReconciliationStatus(target), { required: true, available: false });
     await assert.rejects(assertCloudBackupAllowed(target), /Cloud backup is paused/);
   } finally {
     source.close();
