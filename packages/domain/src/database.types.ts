@@ -223,6 +223,7 @@ export type Database = {
           name?: string
           notes?: string | null
           phone?: string | null
+          source_record_id?: string | null
           updated_at?: string
           workspace_id?: string
         }
@@ -791,6 +792,7 @@ export type Database = {
           registration_number_display?: string
           registration_number_normalized?: string
           registration_state?: string | null
+          source_record_id?: string | null
           updated_at?: string
           vehicle_category?: string
           workspace_id?: string
