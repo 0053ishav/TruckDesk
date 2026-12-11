@@ -73,6 +73,9 @@ describe("calculateTripFinancials", () => {
     expect(result.remainingFreightPaise).toBe(0);
     expect(result.totalOperatingExpensesPaise).toBe(0);
     expect(result.driverPaymentDuePaise).toBe(0);
+    expect(result.totalDriverPaidPaise).toBe(0);
+    expect(result.remainingDriverPaymentPaise).toBe(0);
+    expect(result.recordedCashPositionPaise).toBe(0);
     expect(result.tripContributionPaise).toBe(0);
   });
   it("reconciles the full cash position without changing estimated trip contribution", () => {
