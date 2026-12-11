@@ -246,6 +246,139 @@ test('restore cloud lock can only be bypassed by the reconciliation capability a
   }
 });
 
+test('cloud backup blocks likely web-created duplicates across trips and financial ledgers', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-10',
+      agreedFreightPaise: 1000000,
+      notes: 'Duplicate guard',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-10',
+      note: 'Advance',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000,
+      category: 'diesel',
+      expenseDate: '2026-12-10',
+      note: 'Diesel',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 200000,
+      note: 'Driver due',
+    });
+
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    await backupTruckProfileToCloud(database, supabase, 'owner-1');
+    const vehicleId = supabase.tables.vehicles[0].id;
+    const driverId = supabase.tables.drivers[0].id;
+
+    supabase.tables.trips.push({
+      id: 'web-trip-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      vehicle_id: vehicleId,
+      driver_id: driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      start_date: '2026-12-10',
+      agreed_freight_paise: 1000000,
+    });
+    await assert.rejects(
+      backupTripsToCloud(database, supabase, 'owner-1'),
+      /same vehicle, driver, route, date and freight/,
+    );
+    assert.equal(supabase.tables.trips.length, 1);
+    supabase.tables.trips.pop();
+
+    await backupTripsToCloud(database, supabase, 'owner-1');
+    const remoteTripId = supabase.tables.trips[0].id;
+
+    supabase.tables.trip_collections.push({
+      id: 'web-collection-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      trip_id: remoteTripId,
+      collection_type: 'advance',
+      amount_paise: 250000,
+      collection_date: '2026-12-10',
+    });
+    await assert.rejects(
+      backupTripCollectionsToCloud(database, supabase, 'owner-1'),
+      /already matches this trip, amount, type and date/,
+    );
+    assert.equal(supabase.tables.trip_collections.length, 1);
+    supabase.tables.trip_collections.pop();
+
+    supabase.tables.expenses.push({
+      id: 'web-expense-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      trip_id: remoteTripId,
+      category: 'diesel',
+      amount_paise: 50000,
+      expense_date: '2026-12-10',
+    });
+    await assert.rejects(
+      backupTripExpensesToCloud(database, supabase, 'owner-1'),
+      /already matches this trip, category, amount and date/,
+    );
+    assert.equal(supabase.tables.expenses.length, 1);
+    supabase.tables.expenses.pop();
+
+    supabase.tables.driver_settlements.push({
+      id: 'web-settlement-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      trip_id: remoteTripId,
+      driver_id: driverId,
+      amount_due_paise: 200000,
+    });
+    await assert.rejects(
+      backupDriverSettlementsToCloud(database, supabase, 'owner-1'),
+      /already exists for this trip in the cloud/,
+    );
+    assert.equal(supabase.tables.driver_settlements.length, 1);
+    supabase.tables.driver_settlements.pop();
+
+    await backupDriverSettlementsToCloud(database, supabase, 'owner-1');
+    const remoteSettlementId = supabase.tables.driver_settlements[0].id;
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 25000,
+      paidDate: '2026-12-11',
+      note: 'Part payment',
+    });
+    supabase.tables.driver_settlement_payments.push({
+      id: 'web-payment-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      settlement_id: remoteSettlementId,
+      amount_paise: 25000,
+      payment_date: '2026-12-11',
+      voided_at: null,
+    });
+    await assert.rejects(
+      backupDriverSettlementsToCloud(database, supabase, 'owner-1'),
+      /already matches this settlement, amount and date/,
+    );
+    assert.equal(supabase.tables.driver_settlement_payments.length, 1);
+    assert.ok(collectionId);
+    assert.ok(expenseId);
+  } finally {
+    database.close();
+  }
+});
+
 test('local business export is versioned and includes every operational ledger', async () => {
   const database = new NodeSqliteAdapter();
 
