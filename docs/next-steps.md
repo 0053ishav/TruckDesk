@@ -1,6 +1,6 @@
 # What to do next — Founder checklist
 
-## 1. Pull the branch
+## 1. Pull the active branch
 
 ```bash
 git fetch origin
@@ -28,26 +28,37 @@ In Supabase Dashboard → Truck Desk project → Connect, copy Project URL and P
 ## 4. Configure and deploy owner authentication
 
 Follow [Authentication and first-owner setup](./authentication.md). In short:
-- Review and apply the owner-bootstrap migration.
-- Apply `20261211143000_add_mobile_profile_backup_keys.sql` before using the Android truck/driver backup action.
-- Apply `20261211160000_add_trip_mobile_backup_keys.sql` before using the Android trip backup action.
-- Apply `20261211170000_add_trip_collection_mobile_backup_keys.sql` before using the Android freight collection backup action.
-- Apply `20261211180000_add_trip_expense_mobile_backup_keys.sql` before using the Android trip expense backup action.
-- Apply `20261211190000_add_driver_settlement_mobile_backup_keys.sql` before using the Android driver settlement and payment backup action.
+- Review the owner-bootstrap migration.
+- Apply the mobile source-key migrations listed below before using the matching Android backup action.
 - Deploy the `bootstrap-owner` Edge Function with JWT verification enabled.
 - Set the server-only Edge Function secret `TRUCK_DESK_OWNER_EMAIL` to the intended first owner's email.
 - Add the web and mobile callback URLs to Supabase Auth URL Configuration.
 - Keep email confirmation enabled and configure SMTP before production use.
 
-Do not put a service-role/secret key or owner allowlist into either app's public environment variables. The mobile profile-backup action will fail until its source-key migration is applied to the live project.
+Repository-only source-key migrations that must be applied to the existing Supabase project before using each matching backup action:
+
+1. `20261211143000_add_mobile_profile_backup_keys.sql` — truck and driver register.
+2. `20261211160000_add_trip_mobile_backup_keys.sql` — trip headers.
+3. `20261211170000_add_trip_collection_mobile_backup_keys.sql` — freight collections.
+4. `20261211180000_add_trip_expense_mobile_backup_keys.sql` — trip expenses.
+5. `20261211190000_add_driver_settlement_mobile_backup_keys.sql` — driver settlement due and individual payments.
+
+Do not put a service-role/secret key or owner allowlist into either app's public environment variables. Do not reapply the squashed baseline to the existing cloud project or rewrite remote migration history.
 
 ## 5. Current implementation status
 
 The authenticated web companion includes a workspace-scoped vehicle and driver register at `/vehicles`.
 
-The Android app now has an explicit, one-way cloud backup action in Truck profile. It backs up the local primary truck and saved driver register to the signed-in owner's workspace. It uses stable device-scoped source keys, account binding, per-record backup checkpoints and conflict checks. A device cannot silently copy its local records into a different owner's workspace. Repeated backups are idempotent, and remote edits pause backup instead of being overwritten.
+The Android app remains SQLite-first and has separate, explicit one-way backup actions. In dependency order, these back up:
+- The local primary truck and saved driver register.
+- Trip headers and their original vehicle/driver links.
+- Each freight collection as an independent receipt.
+- Each trip expense as an independent ledger row.
+- Driver payment obligation first, then each actual/partial payment as a separate row.
 
-Scope is intentionally limited: this is not full two-way sync. A separate manual trip backup copies trip headers and their original vehicle/driver links after the truck/driver register has been backed up. A further manual freight collection backup copies append-only customer cash receipts after trip backup, preserving each advance/subsequent collection as a separate row. A separate manual trip expense backup copies diesel, toll, driver allowance, food, loading/unloading, repair/maintenance and other trip expenses into the cloud expense ledger. Cloud-side voids are preserved and never reversed by mobile backup. Driver settlements and actual driver payments now have their own ordered backup action: the amount due is backed up first, then each payment is copied as a separate entry. Assignment history is not included, and web edits are not downloaded to Android. Local collection, expense, settlement or payment edits/deletions after backup pause the operation rather than silently overwriting or erasing financial history. Do not treat this as a complete backup of the transport business.
+Backup uses stable device-scoped source keys, account binding, per-record checkpoints and conflict checks. Repeated attempts are designed to be idempotent. Cloud-side voids are preserved; mobile backup does not unvoid or overwrite them. Local edits/deletions after backup pause the operation rather than silently rewriting financial history.
+
+This is deliberately one-way and partial. Assignment history is not included, web edits are not downloaded to Android, and this is not a complete cloud backup, restore or business-record export. Do not delete local SQLite data or rely on the cloud copy as the only business record.
 
 ## 6. Run the apps
 
@@ -56,7 +67,7 @@ pnpm --filter web dev
 pnpm --filter mobile start
 ```
 
-Use an Expo development build for stable mobile email callbacks; Expo Go generates a different redirect URL. Mobile trip and financial records remain SQLite-first. Manual cloud backup covers the truck/driver register, trip headers, freight collections, trip expenses, driver payment obligations and actual driver payments in separate ordered steps. The amount owed and individual amounts paid remain separate cloud records.
+Use an Expo development build for stable mobile email callbacks; Expo Go generates a different redirect URL.
 
 ## 7. Run checks
 
@@ -69,8 +80,8 @@ pnpm --filter web build
 pnpm --filter mobile test:database
 ```
 
-Send me the first error exactly; do not randomly change dependencies.
+For Android native verification, use the CI debug-APK job and then install/test on a physical device. A successful JS export is not proof that the native Android build or device flow works.
 
 ## Safety
 
-Never share a service-role/secret key. Do not run `supabase db reset` against the cloud project. Do not use real personal data until onboarding, RLS tests, backups and recovery are complete. Keep SQLite intact. The profile backup is one-way and partial; do not delete app data or treat cloud backup as a full business-record backup.
+Never share a service-role/secret key. Do not run `supabase db reset` against the cloud project. Do not use real personal data until onboarding, RLS tests, backups and recovery are complete. Keep SQLite intact. The backup is one-way and partial; do not treat it as a complete business-record backup.
