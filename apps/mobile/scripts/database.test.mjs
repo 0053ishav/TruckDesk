@@ -12,6 +12,7 @@ import { backupTripsToCloud } from '../lib/trip-cloud-backup.ts';
 import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts';
 import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
 import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
+import { validateTruckDeskLocalExport } from '../lib/local-export-validation.ts';
 
 import {
   DATABASE_MIGRATIONS,
@@ -265,7 +266,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 1);
-    assert.equal(exported.databaseSchemaVersion, 10);
+    assert.equal(exported.databaseSchemaVersion, 11);
     assert.equal(exported.moneyUnit, 'INR paise');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.ok(Number.isNaN(Date.parse(exported.exportedAt)) === false);
@@ -278,6 +279,111 @@ test('local business export is versioned and includes every operational ledger',
     assert.equal(exported.data.driverSettlements[0].amount_due_paise, 1500000);
     assert.equal(exported.data.driverSettlementPayments[0].amount_paise, 300000);
     assert.equal('cloud_backup_state' in exported.data, false);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('local export validator rejects unsupported versions, unknown fields, duplicate IDs and broken references', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-11',
+      agreedFreightPaise: 100000,
+    });
+    const valid = await exportLocalBusinessData(database);
+    assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
+
+    const unsupported = structuredClone(valid);
+    unsupported.databaseSchemaVersion = 12;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 10/);
+
+    const unknownField = structuredClone(valid);
+    unknownField.data.trucks[0].unrecognized = true;
+    assert.throws(() => validateTruckDeskLocalExport(unknownField), /unsupported field/);
+
+    const duplicateId = structuredClone(valid);
+    duplicateId.data.trucks.push({ ...duplicateId.data.trucks[0] });
+    assert.throws(() => validateTruckDeskLocalExport(duplicateId), /duplicate id/);
+
+    const brokenReference = structuredClone(valid);
+    brokenReference.data.trips[0].truck_id = 'missing-truck';
+    assert.throws(() => validateTruckDeskLocalExport(brokenReference), /missing truck or driver/);
+    assert.ok(tripId);
+  } finally {
+    database.close();
+  }
+});
+
+test('local export validator rejects unsafe money and driver payments above settlement due', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-11',
+      agreedFreightPaise: 100000,
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 1000, note: '' });
+    const valid = await exportLocalBusinessData(database);
+    const invalidMoney = structuredClone(valid);
+    invalidMoney.data.trips[0].agreed_freight_paise = 1.5;
+    assert.throws(() => validateTruckDeskLocalExport(invalidMoney), /safe integer/);
+
+    const overpaid = structuredClone(valid);
+    overpaid.data.driverSettlementPayments.push({
+      id: 'overpayment',
+      settlement_id: settlementId,
+      amount_paise: 1001,
+      paid_at: '2026-12-11T10:00:00.000Z',
+      note: null,
+      created_at: '2026-12-11T10:00:00.000Z',
+    });
+    assert.throws(() => validateTruckDeskLocalExport(overpaid), /payments exceed the due amount/);
+  } finally {
+    database.close();
+  }
+});
+
+test('restored-data marker fails closed across every cloud backup entry point', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    const initial = await database.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(initial.restore_requires_cloud_reconciliation, 0);
+    await database.runAsync(
+      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1 WHERE id = 1',
+    );
+
+    const fakeSupabase = {};
+    const backupActions = [
+      backupTruckProfileToCloud,
+      backupTripsToCloud,
+      backupTripCollectionsToCloud,
+      backupTripExpensesToCloud,
+      backupDriverSettlementsToCloud,
+    ];
+    for (const backup of backupActions) {
+      await assert.rejects(
+        backup(database, fakeSupabase, 'test-user'),
+        /Cloud backup is paused because this device contains restored data/,
+      );
+    }
   } finally {
     database.close();
   }
@@ -301,7 +407,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 10);
+    assert.equal(version.user_version, 11);
 
     await seedTruckAndDriver(database);
 
