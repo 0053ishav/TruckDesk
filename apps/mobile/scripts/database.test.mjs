@@ -402,7 +402,7 @@ test('restored-data marker fails closed across every cloud backup entry point', 
   try {
     await initializeDatabase(database);
     const initial = await database.getFirstAsync(
-      'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
     );
     assert.equal(initial.restore_requires_cloud_reconciliation, 0);
     await database.runAsync(
@@ -1999,6 +1999,10 @@ async function createCompleteRestoreFixture() {
   const source = new NodeSqliteAdapter();
   await initializeDatabase(source);
   await seedTruckAndDriver(source);
+  await source.runAsync(
+    'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
+    'owner-1', 'workspace-1', 'source-device-restore',
+  );
   const profile = await getTruckDriverProfile(source);
   const tripId = await createTrip(source, {
     driverId: profile.driverId,
@@ -2067,6 +2071,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
       driverPayments: 300000,
     });
     assert.equal(result.cloudBackupPaused, true);
+    assert.equal(result.cloudReconciliationAvailable, true);
 
     const restoredTrip = await target.getFirstAsync(
       'SELECT id, origin, destination, agreed_freight_paise FROM trips WHERE id = ?',
@@ -2080,6 +2085,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
       'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
     );
     assert.equal(safety.restore_requires_cloud_reconciliation, 1);
+    assert.equal(safety.restore_source_device_id, 'source-device-restore');
 
     await assert.rejects(
       restoreLocalBusinessData(target, payload),
