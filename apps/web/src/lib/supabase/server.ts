@@ -4,6 +4,7 @@ import type { Database } from "@truck-desk/domain";
 import { env } from "@/lib/env";
 /** Server client using Clerk's session token and resolving the internal Truck Desk profile. */
 export async function createClient() {
+  if (!env.supabaseUrl || !env.supabasePublishableKey) throw new Error("Configure Supabase URL and publishable key in apps/web/.env.");
   const { userId, getToken } = await auth();
   const supabase = createSupabaseClient<Database>(env.supabaseUrl, env.supabasePublishableKey, {
     accessToken: async () => getToken(),
