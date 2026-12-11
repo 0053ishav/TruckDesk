@@ -119,6 +119,17 @@ async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any
     );
     if (matches.length > 1) throw new Error('More than one local driver matches a cloud driver. Sync paused to avoid merging the wrong person.');
     if (matches.length === 1) return matches[0].id;
+  } else if (entity === 'assignment') {
+    const truckId = await localIdForParent(db, workspaceId, 'vehicle', p.vehicle_id);
+    const driverId = await localIdForParent(db, workspaceId, 'driver', p.driver_id);
+    if (truckId && driverId) {
+      const matches = await db.getAllAsync(
+        "SELECT id FROM truck_driver_assignments WHERE truck_id = ? AND driver_id = ? AND substr(assigned_at, 1, 10) = ? AND COALESCE(substr(ended_at, 1, 10), '') = COALESCE(?, '')",
+        truckId, driverId, p.assigned_from, p.assigned_to ?? null,
+      );
+      if (matches.length > 1) throw new Error('More than one local driver assignment matches a cloud assignment. Sync paused to avoid duplicating assignment history.');
+      if (matches.length === 1) return matches[0].id;
+    }
   } else if (entity === 'trip') {
     const truckId = await localIdForParent(db, workspaceId, 'vehicle', p.vehicle_id);
     const driverId = await localIdForParent(db, workspaceId, 'driver', p.driver_id);
