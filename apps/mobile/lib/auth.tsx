@@ -77,7 +77,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [session]);
 
   useEffect(() => {
-    if (session) void refreshWorkspace();
+    if (!session) return;
+    // Defer the refresh outside the synchronous effect body; the async
+    // request updates React state only after the membership query resolves.
+    void Promise.resolve().then(() => refreshWorkspace());
   }, [session, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
