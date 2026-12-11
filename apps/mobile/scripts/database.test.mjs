@@ -745,7 +745,7 @@ test('trip expense cloud backup pauses if a previously backed-up expense is dele
 
   try {
     await initializeDatabase(database);
-    await seedTruckAndDriver();
+    await seedTruckAndDriver(database);
     const tripId = await createTrip(database, {
       origin: 'Panipat',
       destination: 'Delhi',
