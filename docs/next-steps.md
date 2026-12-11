@@ -88,9 +88,10 @@ For Android native verification, use the CI debug-APK job and then install/test 
 
 1. Verify the local export and current financial reconciliation on a physical Android device.
 2. Complete native Android CI/APK verification.
-3. Design and implement a guarded import/restore flow only after defining conflict handling, account binding and duplicate prevention.
-4. Add a real file-based export/backup attachment flow; the current share-sheet JSON text is a limited handoff.
-5. Complete recovery and data deletion procedures before production use.
+3. Guarded restore safety rules are documented in [restore-safety-design.md](./restore-safety-design.md). Next implementation: pure payload validation, then a durable restore marker that blocks every cloud backup action until reconciliation.
+4. Implement atomic restore only into an empty local database; do not merge or overwrite. Add a file picker after validation and transaction tests pass.
+5. Add a real file-based export/backup attachment flow; the current share-sheet JSON text is a limited handoff.
+6. Complete cloud reconciliation, recovery and data deletion procedures before production use.
 
 ## Safety
 
