@@ -14,6 +14,7 @@ import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
 import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
 import { validateTruckDeskLocalExport } from '../lib/local-export-validation.ts';
 import { assertCloudBackupAllowed, CLOUD_RECONCILIATION_TOKEN } from '../lib/cloud-backup-safety.ts';
+import { listPendingCloudChanges, markCloudChangesApplied, pullWorkspaceChangesToInbox, recordCloudChangeApplyFailure } from '../lib/sync-inbox.ts';
 import { getCloudReconciliationStatus, getLocalRestoreTargetStatus, inspectLocalBusinessExport, restoreLocalBusinessData } from '../lib/local-export-restore.ts';
 
 import {
@@ -388,7 +389,7 @@ test('local sync outbox durably captures inserts, updates and deletes', async ()
   const database = new NodeSqliteAdapter();
   try {
     await initializeDatabase(database);
-    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 13);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 14);
     await seedTruckAndDriver(database);
     const profile = await getTruckDriverProfile(database);
     assert.ok(profile);
@@ -446,6 +447,161 @@ test('local sync outbox durably captures inserts, updates and deletes', async ()
   }
 });
 
+
+test('cloud change pages are validated and durably inboxed before the cursor advances', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const vehicleId = '22222222-2222-4222-8222-222222222222';
+  const tripId = '33333333-3333-4333-8333-333333333333';
+  const payload = (id, extra = {}) => ({
+    id,
+    workspace_id: workspaceId,
+    created_at: '2026-12-11T09:00:00.000Z',
+    updated_at: '2026-12-11T09:00:00.000Z',
+    ...extra,
+  });
+  const pages = [
+    {
+      data: {
+        workspace_id: workspaceId,
+        next_cursor: '2',
+        changes: [
+          {
+            revision: '1',
+            table_name: 'vehicles',
+            record_id: vehicleId,
+            operation: 'INSERT',
+            payload: payload(vehicleId, { registration_number_display: 'HR00AB1234' }),
+            created_at: '2026-12-11T09:00:00.000Z',
+          },
+          {
+            revision: '2',
+            table_name: 'trips',
+            record_id: tripId,
+            operation: 'INSERT',
+            payload: payload(tripId, { origin: 'Panipat', destination: 'Delhi' }),
+            created_at: '2026-12-11T09:01:00.000Z',
+          },
+        ],
+      },
+      error: null,
+    },
+    {
+      data: { workspace_id: workspaceId, next_cursor: '2', changes: [] },
+      error: null,
+    },
+  ];
+  const calls = [];
+  const supabase = {
+    rpc: async (name, args) => {
+      calls.push({ name, args });
+      return pages.shift();
+    },
+  };
+
+  try {
+    await initializeDatabase(database);
+    const first = await pullWorkspaceChangesToInbox(database, supabase, workspaceId, 2);
+    assert.deepEqual(first, { received: 2, cursor: '2', workspaceId });
+    assert.equal(calls[0].name, 'pull_workspace_changes');
+    assert.equal(calls[0].args.p_workspace_id, workspaceId);
+    assert.equal(calls[0].args.p_after_revision, '0');
+    assert.equal(calls[0].args.p_limit, 2);
+
+    const pending = await listPendingCloudChanges(database, workspaceId);
+    assert.equal(pending.length, 2);
+    assert.equal(pending[0].revision, '1');
+    assert.equal(pending[0].table_name, 'vehicles');
+    assert.equal(JSON.parse(pending[1].payload_json).origin, 'Panipat');
+
+    const second = await pullWorkspaceChangesToInbox(database, supabase, workspaceId, 2);
+    assert.equal(second.received, 0);
+    assert.equal(calls[1].args.p_after_revision, '2');
+    const runtime = await database.getFirstAsync(
+      'SELECT sync_workspace_id, last_pull_cursor FROM sync_runtime_state WHERE id = 1',
+    );
+    assert.equal(runtime.sync_workspace_id, workspaceId);
+    assert.equal(runtime.last_pull_cursor, '2');
+
+    await recordCloudChangeApplyFailure(database, workspaceId, '1', 'parent not applied yet');
+    const failed = await listPendingCloudChanges(database, workspaceId);
+    assert.equal(failed[0].last_error, 'parent not applied yet');
+    await markCloudChangesApplied(database, workspaceId, ['1', '2']);
+    assert.equal((await listPendingCloudChanges(database, workspaceId)).length, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test('cloud pull rejects foreign-workspace payloads without advancing the cursor', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const otherWorkspaceId = '99999999-9999-4999-8999-999999999999';
+  const recordId = '22222222-2222-4222-8222-222222222222';
+  const supabase = {
+    rpc: async () => ({
+      data: {
+        workspace_id: workspaceId,
+        next_cursor: '1',
+        changes: [{
+          revision: '1',
+          table_name: 'vehicles',
+          record_id: recordId,
+          operation: 'INSERT',
+          payload: {
+            id: recordId,
+            workspace_id: otherWorkspaceId,
+            created_at: '2026-12-11T09:00:00.000Z',
+          },
+          created_at: '2026-12-11T09:00:00.000Z',
+        }],
+      },
+      error: null,
+    }),
+  };
+  try {
+    await initializeDatabase(database);
+    await assert.rejects(
+      pullWorkspaceChangesToInbox(database, supabase, workspaceId),
+      /outside the expected workspace/,
+    );
+    const runtime = await database.getFirstAsync(
+      'SELECT last_pull_cursor FROM sync_runtime_state WHERE id = 1',
+    );
+    assert.equal(runtime.last_pull_cursor, '0');
+    assert.equal((await listPendingCloudChanges(database, workspaceId)).length, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test('device cannot switch cloud workspaces while local business data exists', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceA = '11111111-1111-4111-8111-111111111111';
+  const workspaceB = '99999999-9999-4999-8999-999999999999';
+  const supabase = {
+    rpc: async (_name, args) => ({
+      data: { workspace_id: args.p_after_revision ? workspaceA : workspaceA, next_cursor: '0', changes: [] },
+      error: null,
+    }),
+  };
+  try {
+    await initializeDatabase(database);
+    await pullWorkspaceChangesToInbox(database, supabase, workspaceA);
+    await seedTruckAndDriver(database);
+    await assert.rejects(
+      pullWorkspaceChangesToInbox(database, supabase, workspaceB),
+      /business records from another workspace/,
+    );
+    const runtime = await database.getFirstAsync(
+      'SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1',
+    );
+    assert.equal(runtime.sync_workspace_id, workspaceA);
+  } finally {
+    database.close();
+  }
+});
+
 test('local business export is versioned and includes every operational ledger', async () => {
   const database = new NodeSqliteAdapter();
 
@@ -492,7 +648,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 2);
-    assert.equal(exported.databaseSchemaVersion, 13);
+    assert.equal(exported.databaseSchemaVersion, 14);
     assert.equal(exported.moneyUnit, 'INR paise');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
@@ -531,7 +687,7 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 14;
+    unsupported.databaseSchemaVersion = 15;
     assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 12 or newer/);
 
     const legacy = structuredClone(valid);
@@ -646,7 +802,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 13);
+    assert.equal(version.user_version, 14);
 
     await seedTruckAndDriver(database);
 
@@ -760,7 +916,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 13);
+    assert.equal(version.user_version, 14);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -945,7 +1101,7 @@ test('version 5 to 10 migrations add account-bound backup metadata without chang
     );
     const profileAfter = await getTruckDriverProfile(database);
 
-    assert.equal(version.user_version, 13);
+    assert.equal(version.user_version, 14);
     assert.equal(stateTable.name, 'cloud_backup_state');
     assert.equal(recordsTable.name, 'cloud_backup_records');
     assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
@@ -993,7 +1149,7 @@ test('version 6 to 10 migrations add trip and collection backup checkpoints with
       'SELECT user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 13);
+    assert.equal(version.user_version, 14);
     assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
     assert.equal(trip.origin, 'Panipat');
     assert.equal(trip.destination, 'Delhi');
@@ -1054,7 +1210,7 @@ test('version 7 to 10 migration adds collection backup checkpoints without chang
       'SELECT last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 13);
+    assert.equal(version.user_version, 14);
     assert.equal(checkpointTable.name, 'cloud_trip_collection_backup_records');
     assert.equal(collection.trip_id, 'trip-collection-backup');
     assert.equal(collection.amount_paise, 25000);
@@ -1338,7 +1494,7 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
     );
 
-    assert.equal(version.user_version, 13);
+    assert.equal(version.user_version, 14);
     assert.equal(state.last_expense_backup_at, null);
     assert.equal(state.last_driver_settlement_backup_at, null);
     assert.equal(settlement.amount_due_paise, 800000);
@@ -1907,7 +2063,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 13);
+    assert.equal(version.user_version, 14);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -2102,7 +2258,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 13);
+    assert.equal(version.user_version, 14);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
@@ -2244,7 +2400,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 13);
+    assert.equal(preview.databaseSchemaVersion, 14);
     assert.equal(preview.counts.trips, 1);
     assert.equal(preview.totalsPaise.collections, 2500000);
 

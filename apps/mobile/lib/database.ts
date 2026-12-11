@@ -408,6 +408,35 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         ON sync_outbox(entity_type, record_id, sequence);
     `,
   },
+
+  {
+    version: 14,
+    name: 'workspace change inbox and workspace binding',
+    sql: `
+      ALTER TABLE sync_runtime_state ADD COLUMN sync_workspace_id TEXT;
+
+      CREATE TABLE sync_inbox (
+        workspace_id TEXT NOT NULL,
+        revision TEXT NOT NULL,
+        table_name TEXT NOT NULL CHECK (table_name IN (
+          'vehicles', 'drivers', 'vehicle_driver_assignments', 'trips',
+          'trip_collections', 'expenses', 'driver_settlements',
+          'driver_settlement_payments'
+        )),
+        record_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('INSERT', 'UPDATE', 'DELETE')),
+        payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+        change_created_at TEXT NOT NULL,
+        received_at TEXT NOT NULL,
+        applied_at TEXT,
+        last_error TEXT,
+        PRIMARY KEY (workspace_id, revision)
+      );
+
+      CREATE INDEX idx_sync_inbox_pending
+        ON sync_inbox(workspace_id, revision) WHERE applied_at IS NULL;
+    `,
+  },
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [

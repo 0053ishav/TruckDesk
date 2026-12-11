@@ -94,6 +94,17 @@ The mobile SQLite schema is now version 13 and includes the first local-sync fou
 
 The sync protocol must not use device clocks as a conflict authority. Ordinary profile/trip edits can use server-controlled revisions; collections, expenses and driver payments must preserve their ledger semantics, with financial corrections represented as void/reversal records rather than destructive overwrite. A stale offline operation must remain recoverable and must never silently erase a financial event.
 
+
+## Workspace change feed and durable pull inbox
+
+The next sync stage adds a private, workspace-scoped PostgreSQL change feed. Database triggers capture inserts, updates and deletes for the eight mirrored operational tables, including full row snapshots. A per-workspace revision row is locked during each write so revisions follow transaction commit order rather than relying on device clocks or an ordinary sequence.
+
+The feed is not directly exposed to clients. Authenticated clients call `pull_workspace_changes`, which verifies the requested workspace against the signed-in user's membership, validates the cursor and returns a bounded page. The initial migration also seeds a dependency-ordered snapshot of existing cloud records so a newly installed device does not start from an empty history.
+
+Mobile now stores downloaded changes in a durable SQLite inbox and advances the pull cursor in the same transaction. It validates workspace identity, table names, record IDs, payload ownership and revision ordering before accepting a page. Workspace changes are blocked when local business data exists, preventing two businesses from being mixed on one device.
+
+**The inbox is not yet applied to operational tables, and local outbox events are not yet uploaded.** This stage deliberately separates reliable delivery from entity mapping and conflict policy. Automatic sync is still not enabled.
+
 ## Environment
 
 Create ignored files `apps/web/.env.local` and `apps/mobile/.env`. Copy Project URL and Publishable key from Supabase Dashboard → Connect:

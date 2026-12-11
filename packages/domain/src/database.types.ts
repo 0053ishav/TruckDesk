@@ -885,7 +885,14 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      pull_workspace_changes: {
+        Args: {
+          p_workspace_id: string
+          p_after_revision?: string
+          p_limit?: number
+        }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
