@@ -153,7 +153,7 @@ async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any
   } else if (entity === 'settlement') {
     const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
     if (tripId) {
-      const match = await db.getFirstAsync('SELECT id FROM driver_settlements WHERE trip_id = ?', tripId);
+      const match = await db.getFirstAsync('SELECT id FROM driver_settlements WHERE trip_id = ? AND amount_due_paise = ? AND created_at = ?', tripId, p.amount_due_paise, p.created_at);
       if (match) return match.id;
     }
   } else if (entity === 'payment') {
