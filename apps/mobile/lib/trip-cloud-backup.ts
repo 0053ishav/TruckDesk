@@ -20,7 +20,7 @@ type LocalTrip = {
   destination: string;
   trip_date: string;
   agreed_freight_paise: number;
-  status: 'in_progress' | 'completed';
+  status: 'in_progress' | 'completed' | 'cancelled';
   notes: string | null;
   completed_at: string | null;
   created_at: string;
