@@ -25,8 +25,8 @@ export default {fetch:withSupabase({auth:"user"},async(request,context)=>{
   const workspaceName=typeof body.workspaceName==="string"?body.workspaceName.trim():"";
   if(displayName.length<2||displayName.length>120||workspaceName.length<2||workspaceName.length>120) return json({error:"Name and workspace name must each contain 2 to 120 characters."},400);
   const {data:userId,error:linkError}=await context.supabaseAdmin.rpc("ensure_clerk_profile",{p_clerk_user_id:clerkUserId,p_email:primary.email_address,p_display_name:displayName});
-  if(linkError||!userId){console.error("Owner Clerk profile linking failed:",linkError?.message);return json({error:"Could not link your Clerk account to Truck Desk."},500);}
-  const {data:workspaceId,error:bootstrapError}=await context.supabaseAdmin.rpc("bootstrap_owner_workspace",{p_user_id:userId,p_display_name:displayName,p_workspace_name:workspaceName});
+  if(linkError||userId!==clerkUserId){console.error("Owner Clerk profile provisioning failed:",linkError?.message??"Returned user ID did not match Clerk subject.");return json({error:"Could not provision your Truck Desk profile."},500);}
+  const {data:workspaceId,error:bootstrapError}=await context.supabaseAdmin.rpc("bootstrap_owner_workspace",{p_user_id:clerkUserId,p_display_name:displayName,p_workspace_name:workspaceName});
   if(bootstrapError){
    console.error("Owner workspace bootstrap failed:",bootstrapError.message);
    if(bootstrapError.message.includes("already initialized")) return json({error:"The private pilot workspace has already been initialized. Contact the administrator if you need access."},409);
