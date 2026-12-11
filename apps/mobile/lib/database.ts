@@ -282,6 +282,21 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       );
     `,
   },
+  {
+    version: 7,
+    name: 'trip cloud backup checkpoints',
+    sql: `
+      ALTER TABLE cloud_backup_state ADD COLUMN last_trip_backup_at TEXT;
+
+      CREATE TABLE cloud_trip_backup_records (
+        trip_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_updated_at TEXT NOT NULL
+      );
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
