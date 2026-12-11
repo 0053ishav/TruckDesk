@@ -327,6 +327,29 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       );
     `,
   },
+  {
+    version: 10,
+    name: 'driver settlement and payment cloud backup checkpoints',
+    sql: `
+      ALTER TABLE cloud_backup_state ADD COLUMN last_driver_settlement_backup_at TEXT;
+
+      CREATE TABLE cloud_driver_settlement_backup_records (
+        settlement_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE cloud_driver_settlement_payment_backup_records (
+        payment_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_created_at TEXT NOT NULL,
+        last_remote_created_at TEXT NOT NULL
+      );
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
