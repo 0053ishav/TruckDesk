@@ -79,6 +79,27 @@ async function localIdForParent(db: any, workspaceId: string, entity: Entity, re
   return localIdForRemote(db, workspaceId, entity, remoteId);
 }
 
+async function legacyLocalIdForRemote(db: any, entity: Entity, remoteId: string): Promise<string | null> {
+  const lookup: Partial<Record<Entity, { table: string; localColumn: string }>> = {
+    vehicle: { table: 'cloud_backup_records', localColumn: 'local_id' },
+    driver: { table: 'cloud_backup_records', localColumn: 'local_id' },
+    trip: { table: 'cloud_trip_backup_records', localColumn: 'trip_id' },
+    collection: { table: 'cloud_trip_collection_backup_records', localColumn: 'collection_id' },
+    expense: { table: 'cloud_trip_expense_backup_records', localColumn: 'expense_id' },
+    settlement: { table: 'cloud_driver_settlement_backup_records', localColumn: 'settlement_id' },
+    payment: { table: 'cloud_driver_settlement_payment_backup_records', localColumn: 'payment_id' },
+  };
+  const item = lookup[entity];
+  if (!item) return null;
+  const where = entity === 'vehicle' || entity === 'driver' ? 'remote_id = ? AND entity_type = ?' : 'remote_id = ?';
+  const args = entity === 'vehicle' || entity === 'driver' ? [remoteId, entity] : [remoteId];
+  const row = await db.getFirstAsync(
+    `SELECT ${item.localColumn} AS local_id FROM ${item.table} WHERE ${where} LIMIT 1`,
+    ...args,
+  );
+  return row?.local_id ?? null;
+}
+
 async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any>, workspaceId: string): Promise<string> {
   if (entity === 'vehicle') {
     const normalized = String(p.registration_number_normalized ?? normalizeRegistration(p.registration_number_display ?? ''));
@@ -156,7 +177,8 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
   }
 
   const existingMapping = await getMapping(db, workspaceId, entity, p.id);
-  const localId = existingMapping?.local_id ?? await matchOrUseRemoteId(db, entity, p, workspaceId);
+  const legacyLocalId = existingMapping ? null : await legacyLocalIdForRemote(db, entity, p.id);
+  const localId = existingMapping?.local_id ?? legacyLocalId ?? await matchOrUseRemoteId(db, entity, p, workspaceId);
   const remoteUpdatedAt = String(p.updated_at ?? p.created_at ?? p.assigned_from ?? change.revision);
   let localUpdatedAt = remoteUpdatedAt;
 
