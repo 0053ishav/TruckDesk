@@ -90,4 +90,46 @@ describe("validateTripFinancialInput", () => {
     });
     expect(errors).toContain("Trip contribution exceeds the safe integer range in paise.");
   });
+  it("accepts driver payments up to the agreed amount due", () => {
+    expect(validateTripFinancialInput({
+      freightAmountPaise: 100000,
+      collections: [],
+      expenses: [],
+      driverPaymentDuePaise: 10000,
+      driverPayments: [{ amountPaise: 4000 }, { amountPaise: 6000 }],
+    })).toEqual([]);
+  });
+
+  it("rejects invalid, excessive and overflowing driver payments", () => {
+    const invalid = validateTripFinancialInput({
+      freightAmountPaise: 100000,
+      collections: [],
+      expenses: [],
+      driverPaymentDuePaise: 10000,
+      driverPayments: [{ amountPaise: 0 }],
+    });
+    expect(invalid).toContain("Driver payment 1 must be a positive safe integer amount in paise.");
+
+    const excessive = validateTripFinancialInput({
+      freightAmountPaise: 100000,
+      collections: [],
+      expenses: [],
+      driverPaymentDuePaise: 10000,
+      driverPayments: [{ amountPaise: 10001 }],
+    });
+    expect(excessive).toContain("Actual driver payments cannot exceed the agreed driver payment due.");
+
+    const overflow = validateTripFinancialInput({
+      freightAmountPaise: 100000,
+      collections: [],
+      expenses: [],
+      driverPaymentDuePaise: Number.MAX_SAFE_INTEGER,
+      driverPayments: [
+        { amountPaise: Number.MAX_SAFE_INTEGER },
+        { amountPaise: 1 },
+      ],
+    });
+    expect(overflow).toContain("Total driver payments exceed the safe integer range in paise.");
+  });
+
 });
