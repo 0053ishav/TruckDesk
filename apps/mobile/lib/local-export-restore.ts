@@ -1,6 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { TruckDeskLocalExport } from './database';
-import { validateTruckDeskLocalExport } from './local-export-validation';
+import { validateTruckDeskLocalExport } from './local-export-validation.ts';
 
 type OperationalTable =
   | 'trucks'
