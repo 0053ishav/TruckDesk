@@ -305,7 +305,7 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
 
     const unsupported = structuredClone(valid);
     unsupported.databaseSchemaVersion = 12;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 10/);
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 11/);
 
     const unknownField = structuredClone(valid);
     unknownField.data.trucks[0].unrecognized = true;
