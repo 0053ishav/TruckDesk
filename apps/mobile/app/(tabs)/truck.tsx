@@ -185,7 +185,7 @@ export default function TruckScreen() {
             style={({ pressed }) => [styles.exportButton, (pressed || exportLoading) && styles.pressed]}
           >
             {exportLoading ? <ActivityIndicator color="#FFFFFF" size="small" /> : <SymbolView name={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'share' }} tintColor="#FFFFFF" size={16} />}
-            <Text style={styles.exportButtonText}>{exportLoading ? 'Preparing export…' : 'Share JSON export'}</Text>
+            <Text style={styles.exportButtonText}>{exportLoading ? 'Preparing export…' : 'Create JSON export'}</Text>
           </Pressable>
           {exportError ? <Text style={styles.errorText}>{exportError}</Text> : null}
           {exportSuccess ? <Text style={styles.exportSuccess}>{exportSuccess}</Text> : null}
