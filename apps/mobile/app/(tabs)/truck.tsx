@@ -41,7 +41,7 @@ function SettingsRow({
 
 export default function TruckScreen() {
   const database = useSQLiteContext();
-  const { session, signOut } = useAuth();
+  const { session, signOut, isWorkspaceOwner } = useAuth();
   const [signOutError, setSignOutError] = useState('');
   const [exportLoading, setExportLoading] = useState(false);
   const [exportError, setExportError] = useState('');
@@ -175,6 +175,24 @@ export default function TruckScreen() {
           </Pressable>
           {exportError ? <Text style={styles.errorText}>{exportError}</Text> : null}
           <Text style={styles.exportFootnote}>Opens Android&apos;s share sheet with the JSON text. Choose a trusted destination. This does not create an importable restore point or verify that the receiving app saved the complete text.</Text>
+        </View>
+        <View style={styles.exportCard}>
+          <Text style={styles.exportTitle}>Restore business records</Text>
+          <Text style={styles.exportText}>Recover a Truck Desk JSON export onto an empty device. Restore is restricted to the verified workspace owner and pauses cloud backup until reconciliation.</Text>
+          {isWorkspaceOwner === true ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/local-restore')}
+              style={({ pressed }) => [styles.exportButton, pressed && styles.pressed]}
+            >
+              <SymbolView name={{ ios: 'arrow.down.doc', android: 'file_download', web: 'file_download' }} tintColor="#FFFFFF" size={16} />
+              <Text style={styles.exportButtonText}>Open restore workflow</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.exportFootnote}>
+              {isWorkspaceOwner === false ? 'Restore is available to the workspace owner only.' : 'Checking workspace owner access…'}
+            </Text>
+          )}
         </View>
         <View style={styles.warningCard}>
           <Text style={styles.warningTitle}>Cloud backup is manual and partial</Text>
