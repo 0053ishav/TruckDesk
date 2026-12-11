@@ -554,7 +554,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       ), 0) + NEW.amount_paise > COALESCE((
         SELECT amount_due_paise FROM driver_settlements
         WHERE id = NEW.settlement_id AND voided_at IS NULL
-      ), -1)
+      ), -1))
     BEGIN
       SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed active amount due');
     END;
