@@ -60,9 +60,14 @@ export async function reconcileRestoredCloudBackup(
 
   await verifyCurrentOwnerWorkspace(workspaceId);
   const supabase: SupabaseClient<Database> = getSupabaseClient();
-  const { data: { user }, error: userError } = await supabase.auth.getUser();
-  if (userError || !user || user.id !== userId) {
-    throw new Error('The signed-in account changed. Sign in as the owner of this workspace and retry reconciliation.');
+  const { data: membership, error: membershipError } = await supabase
+    .from('workspace_members')
+    .select('user_id')
+    .eq('workspace_id', workspaceId)
+    .eq('role', 'owner')
+    .maybeSingle();
+  if (membershipError || !membership || membership.user_id !== userId) {
+    throw new Error('The signed-in Clerk account changed. Sign in as the owner of this workspace and retry reconciliation.');
   }
 
   const existing = await database.getFirstAsync<CloudBackupState>(
