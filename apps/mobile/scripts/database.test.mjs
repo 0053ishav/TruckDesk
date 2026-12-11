@@ -7,6 +7,7 @@ import test from 'node:test';
 
 import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts';
 import { formatRupeeInput } from '../lib/money-input.ts';
+import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts';
 
 import {
   DATABASE_MIGRATIONS,
@@ -67,6 +68,58 @@ class NodeSqliteAdapter {
 
   close() {
     this.database.close();
+  }
+}
+
+class FakeSupabaseQuery {
+  constructor(client, table) {
+    this.client = client;
+    this.table = table;
+    this.filters = [];
+    this.pendingInsert = null;
+  }
+
+  select() { return this; }
+
+  eq(column, value) {
+    this.filters.push([column, value]);
+    return this;
+  }
+
+  insert(values) {
+    this.pendingInsert = values;
+    return this;
+  }
+
+  async maybeSingle() {
+    const rows = this.client.tables[this.table].filter((row) =>
+      this.filters.every(([column, value]) => row[column] === value),
+    );
+    return { data: rows[0] ?? null, error: null };
+  }
+
+  async single() {
+    const row = {
+      ...this.pendingInsert,
+      id: `remote-collection-${this.client.tables[this.table].length + 1}`,
+      voided_at: null,
+      void_reason: null,
+    };
+    this.client.tables[this.table].push(row);
+    return { data: row, error: null };
+  }
+}
+
+class FakeSupabase {
+  constructor(userId, workspaceId) {
+    this.tables = {
+      workspace_members: [{ user_id: userId, workspace_id: workspaceId, role: 'owner' }],
+      trip_collections: [],
+    };
+  }
+
+  from(table) {
+    return new FakeSupabaseQuery(this, table);
   }
 }
 
@@ -516,6 +569,81 @@ test('version 7 to 8 migration adds collection backup checkpoints without changi
     assert.equal(collection.note, 'Customer advance');
     assert.equal(backupState.last_trip_backup_at, '2026-12-07T10:30:00.000Z');
     assert.equal(backupState.last_collection_backup_at, null);
+  } finally {
+    database.close();
+  }
+});
+
+test('freight collection cloud backup is idempotent and preserves cloud voids', async () => {
+  const database = new NodeSqliteAdapter();
+  const userId = 'owner-user';
+  const workspaceId = 'owner-workspace';
+  const supabase = new FakeSupabase(userId, workspaceId);
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 25000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-07',
+      note: 'Customer advance',
+    });
+    const trip = await database.getFirstAsync(
+      'SELECT updated_at FROM trips WHERE id = ?', tripId,
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at
+      ) VALUES (1, ?, ?, ?, ?, ?)`,
+      userId, workspaceId, 'device-1',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_backup_records (
+        trip_id, source_record_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      tripId, 'device-1:trip:local-trip', 'remote-trip-1',
+      trip.updated_at, '2026-12-07T10:00:00.000Z',
+    );
+
+    const first = await backupTripCollectionsToCloud(database, supabase, userId);
+    assert.equal(first.collectionsBackedUp, 1);
+    assert.equal(supabase.tables.trip_collections.length, 1);
+    assert.equal(supabase.tables.trip_collections[0].trip_id, 'remote-trip-1');
+    assert.equal(supabase.tables.trip_collections[0].amount_paise, 25000);
+    assert.equal(supabase.tables.trip_collections[0].collection_type, 'advance');
+    assert.equal(supabase.tables.trip_collections[0].collection_date, '2026-12-07');
+    assert.equal(supabase.tables.trip_collections[0].notes, 'Customer advance');
+
+    const second = await backupTripCollectionsToCloud(database, supabase, userId);
+    assert.equal(second.collectionsBackedUp, 1);
+    assert.equal(supabase.tables.trip_collections.length, 1);
+
+    supabase.tables.trip_collections[0].voided_at = '2026-12-08T10:00:00.000Z';
+    supabase.tables.trip_collections[0].void_reason = 'Duplicate receipt entered';
+    const third = await backupTripCollectionsToCloud(database, supabase, userId);
+    assert.equal(third.collectionsBackedUp, 1);
+    assert.equal(supabase.tables.trip_collections.length, 1);
+    assert.equal(supabase.tables.trip_collections[0].voided_at, '2026-12-08T10:00:00.000Z');
+    assert.equal(supabase.tables.trip_collections[0].void_reason, 'Duplicate receipt entered');
+
+    await database.runAsync(
+      'UPDATE trip_collections SET amount_paise = ?, updated_at = ? WHERE id = ?',
+      30000, '2026-12-09T10:00:00.000Z', collectionId,
+    );
+    await assert.rejects(
+      backupTripCollectionsToCloud(database, supabase, userId),
+      /different details/,
+    );
+    assert.equal(supabase.tables.trip_collections.length, 1);
   } finally {
     database.close();
   }
