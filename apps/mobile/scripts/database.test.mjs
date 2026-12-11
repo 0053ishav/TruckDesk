@@ -99,7 +99,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 5);
+    assert.equal(version.user_version, 6);
 
     await seedTruckAndDriver(database);
 
@@ -213,7 +213,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 5);
+    assert.equal(version.user_version, 6);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -370,6 +370,40 @@ test('driver creation requires a name and trip creation rejects unknown driver I
       }),
       /Choose a driver saved in the truck profile/,
     );
+  } finally {
+    database.close();
+  }
+});
+
+test('version 5 to 6 migration adds account-bound backup metadata without changing operational records', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    for (const migration of DATABASE_MIGRATIONS.filter((item) => item.version <= 5)) {
+      await database.execAsync(migration.sql);
+    }
+    await database.execAsync('PRAGMA user_version = 5;');
+    await seedTruckAndDriver(database);
+    const profileBefore = await getTruckDriverProfile(database);
+    assert.ok(profileBefore);
+
+    await initializeDatabase(database);
+
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const stateTable = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_backup_state'",
+    );
+    const recordsTable = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_backup_records'",
+    );
+    const profileAfter = await getTruckDriverProfile(database);
+
+    assert.equal(version.user_version, 6);
+    assert.equal(stateTable.name, 'cloud_backup_state');
+    assert.equal(recordsTable.name, 'cloud_backup_records');
+    assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
+    assert.equal(profileAfter.driverName, profileBefore.driverName);
+    assert.equal(await database.getFirstAsync('SELECT COUNT(*) AS count FROM cloud_backup_state').then((row) => row.count), 0);
   } finally {
     database.close();
   }
@@ -758,7 +792,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 5);
+    assert.equal(version.user_version, 6);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -953,7 +987,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 5);
+    assert.equal(version.user_version, 6);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
