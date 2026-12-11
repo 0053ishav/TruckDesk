@@ -71,7 +71,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
       .maybeSingle();
     if (error) {
       setWorkspaceError(error.message);
-      setWorkspaceCheck({ userId: session.user.id, hasWorkspace: false });
       return;
     }
     setWorkspaceCheck({ userId: session.user.id, hasWorkspace: Boolean(data) });
