@@ -365,7 +365,8 @@ async function syncLocalRow(
       const updatePayload = entity === 'assignment' ? cloudPayload : { ...cloudPayload, updated_at: new Date().toISOString() };
       let updateQuery = client.from(table).update(updatePayload).eq('id', mapping.remote_id).eq('workspace_id', workspaceId);
       if (remote.updated_at) updateQuery = updateQuery.eq('updated_at', remote.updated_at);
-      const { data: updated, error } = await updateQuery.select('id, updated_at, created_at').maybeSingle();
+      const selectedColumns = entity === 'assignment' ? 'id, created_at' : 'id, updated_at, created_at';
+      const { data: updated, error } = await updateQuery.select(selectedColumns).maybeSingle();
       if (error) throw error;
       if (!updated) return; // Another device won the race; the next pull applies it.
       await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(updated.updated_at ?? updated.created_at ?? localUpdatedAt));
@@ -399,7 +400,7 @@ async function uploadLocalRecords(
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
     if (!vehicle || !driver) continue;
-    await syncLocalRow(database, supabase, workspaceId, deviceId, 'assignment', r.id, r.ended_at ?? r.assigned_at, {
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'assignment', r.id, dateOnly(r.ended_at ?? r.assigned_at) ?? r.assigned_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id,
       assigned_from: dateOnly(r.assigned_at), assigned_to: dateOnly(r.ended_at), created_at: r.assigned_at,
     });
