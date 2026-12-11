@@ -316,7 +316,6 @@ export type Database = {
       }
       profiles: {
         Row: {
-          clerk_user_id: string | null
           created_at: string
           display_name: string | null
           email: string | null
@@ -326,16 +325,14 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          clerk_user_id?: string | null
           created_at?: string
           display_name?: string | null
           email?: string | null
-          id?: string
+          id: string
           preferred_language?: string
           updated_at?: string
         }
         Update: {
-          clerk_user_id?: string | null
           created_at?: string
           display_name?: string | null
           email?: string | null
