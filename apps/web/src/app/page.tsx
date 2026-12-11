@@ -6,7 +6,7 @@ import { SignOutButton } from "@/components/sign-out-button";
 
 export default async function Home() {
   const supabase = await createClient();
-  const { data: { claims }, error: claimsError } = await supabase.auth.getClaims();
+  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
   if (claimsError || !claims?.sub) redirect("/login");
 
   const { data: membership, error: membershipError } = await supabase
