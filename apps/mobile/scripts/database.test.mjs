@@ -2221,6 +2221,40 @@ test('driver settlement tracks agreed due, partial payments, and outstanding bal
   }
 });
 
+test('voided settlement history remains stored and a replacement settlement can be created', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-07',
+      agreedFreightPaise: 1000000, notes: '',
+    });
+    const oldId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 500000, note: 'Original obligation',
+    });
+    await database.runAsync(
+      'UPDATE driver_settlements SET voided_at = ?, void_reason = ? WHERE id = ?',
+      '2026-12-08T10:00:00.000Z', 'Corrected obligation', oldId,
+    );
+    const replacementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 600000, note: 'Corrected obligation',
+    });
+    assert.notEqual(replacementId, oldId);
+    const rows = await database.getAllAsync(
+      'SELECT id, voided_at FROM driver_settlements WHERE trip_id = ? ORDER BY created_at, id',
+      tripId,
+    );
+    assert.equal(rows.length, 2);
+    assert.ok(rows.find((row) => row.id === oldId).voided_at);
+    const active = await listDriverSettlements(database);
+    assert.equal(active.length, 1);
+    assert.equal(active[0].id, replacementId);
+  } finally {
+    database.close();
+  }
+});
+
 test('driver settlement rejects invalid amounts, invalid dates, missing records, and overpayment', async () => {
   const database = new NodeSqliteAdapter();
   try {
