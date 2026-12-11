@@ -221,7 +221,7 @@ export default function LocalRestoreScreen() {
       <View style={styles.warningCard}>
         <Text style={styles.warningTitle}>Read before continuing</Text>
         <Text style={styles.warningText}>
-          Restore does not merge or overwrite. All local business tables must be empty. The export does not prove which workspace created it; only restore a file that belongs to this business. A successful restore pauses cloud backup to prevent duplicate vehicles, trips and financial entries. Your restored records remain local-only until cloud reconciliation is implemented.
+          Restore does not merge or overwrite. All local business tables must be empty. The export does not prove which workspace created it; only restore a file that belongs to this business. A successful restore pauses cloud backup. Version 2 exports retain the original device-scoped identity and can reconcile automatically only when every cloud record matches; older exports without that identity remain local-only.
         </Text>
       </View>
 
