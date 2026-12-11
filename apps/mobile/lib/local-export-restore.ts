@@ -90,7 +90,8 @@ export interface LocalRestoreResult {
     driverDue: number;
     driverPayments: number;
   };
-  cloudBackupPaused: true;
+  cloudBackupPaused: boolean;
+  cloudReconciliationAvailable: boolean;
 }
 
 function sumPaise(rows: ExportRow[], key: string): number {
@@ -112,8 +113,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 11) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 11.' };
+  if (version?.user_version !== 12) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 12.' };
   }
 
   for (const { table } of TABLES) {
@@ -177,6 +178,7 @@ function buildResult(payload: TruckDeskLocalExport): Omit<LocalRestoreResult, 'r
       driverPayments: sumPaise(data.driverSettlementPayments as ExportRow[], 'amount_paise'),
     },
     cloudBackupPaused: true,
+    cloudReconciliationAvailable: false,
   };
 }
 
@@ -274,17 +276,20 @@ export async function restoreLocalBusinessData(
     }
 
     await transaction.runAsync(
-      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1 WHERE id = 1',
+      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1, restore_source_device_id = ? WHERE id = 1',
+      payload.sourceDeviceId ?? null,
     );
     const safety = await transaction.getFirstAsync<{
       restore_requires_cloud_reconciliation: number;
+      restore_source_device_id: string | null;
     }>(
-      'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
     );
-    if (safety?.restore_requires_cloud_reconciliation !== 1) {
+    if (safety?.restore_requires_cloud_reconciliation !== 1 ||
+        (safety.restore_source_device_id ?? null) !== (payload.sourceDeviceId ?? null)) {
       throw new Error('Could not activate the cloud-backup safety lock; the transaction will be rolled back.');
     }
   });
 
-  return { ...summary, totalsPaise: verifiedTotalsPaise, restoredAt: new Date().toISOString() };
+  return { ...summary, totalsPaise: verifiedTotalsPaise, cloudReconciliationAvailable: Boolean(payload.sourceDeviceId), restoredAt: new Date().toISOString() };
 }
