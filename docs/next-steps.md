@@ -29,7 +29,8 @@ In Supabase Dashboard → Truck Desk project → Connect, copy Project URL and P
 
 Follow [Authentication and first-owner setup](./authentication.md). In short:
 - Review and apply the owner-bootstrap migration.
-- Apply `20261211143000_add_mobile_profile_backup_keys.sql` before using the Android cloud-backup action.
+- Apply `20261211143000_add_mobile_profile_backup_keys.sql` before using the Android truck/driver backup action.
+- Apply `20261211160000_add_trip_mobile_backup_keys.sql` before using the Android trip backup action.
 - Deploy the `bootstrap-owner` Edge Function with JWT verification enabled.
 - Set the server-only Edge Function secret `TRUCK_DESK_OWNER_EMAIL` to the intended first owner's email.
 - Add the web and mobile callback URLs to Supabase Auth URL Configuration.
@@ -43,7 +44,7 @@ The authenticated web companion includes a workspace-scoped vehicle and driver r
 
 The Android app now has an explicit, one-way cloud backup action in Truck profile. It backs up the local primary truck and saved driver register to the signed-in owner's workspace. It uses stable device-scoped source keys, account binding, per-record backup checkpoints and conflict checks. A device cannot silently copy its local records into a different owner's workspace. Repeated backups are idempotent, and remote edits pause backup instead of being overwritten.
 
-Scope is intentionally limited: this is not full two-way sync. It does not upload trips, collections, expenses, driver settlements or assignment history, and it does not download web edits to Android. Trip and financial records remain local-only. Do not treat this as a complete backup of the transport business.
+Scope is intentionally limited: this is not full two-way sync. A separate manual trip backup now copies trip headers and their original vehicle/driver links after the truck/driver register has been backed up. It does not upload freight collections, expenses, driver settlements, settlement payments or assignment history, and it does not download web edits to Android. Financial child records remain local-only. Remote edits pause backup rather than being overwritten. Do not treat this as a complete backup of the transport business.
 
 ## 6. Run the apps
 
@@ -52,7 +53,7 @@ pnpm --filter web dev
 pnpm --filter mobile start
 ```
 
-Use an Expo development build for stable mobile email callbacks; Expo Go generates a different redirect URL. Mobile trip and financial records still use SQLite only. The manual cloud backup currently covers the truck and driver register only.
+Use an Expo development build for stable mobile email callbacks; Expo Go generates a different redirect URL. Mobile trip and financial records remain SQLite-first. Manual cloud backup covers the truck/driver register and, separately, trip headers. Collections, expenses and driver settlement records remain local-only.
 
 ## 7. Run checks
 
