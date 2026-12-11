@@ -425,7 +425,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 2);
-    assert.equal(exported.databaseSchemaVersion, 12);
+    assert.equal(exported.databaseSchemaVersion, 13);
     assert.equal(exported.moneyUnit, 'INR paise');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
@@ -464,8 +464,8 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 13;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 12/);
+    unsupported.databaseSchemaVersion = 14;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 12 or newer/);
 
     const legacy = structuredClone(valid);
     legacy.formatVersion = 1;
@@ -2177,7 +2177,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 12);
+    assert.equal(preview.databaseSchemaVersion, 13);
     assert.equal(preview.counts.trips, 1);
     assert.equal(preview.totalsPaise.collections, 2500000);
 

@@ -79,6 +79,21 @@ The actions depend on the preceding records being backed up first. They use stab
 
 Not included: assignment-history backup, downloading web changes to Android, two-way sync, receipt/document upload UI, full database backup/restore, or production data export/deletion workflow. Local SQLite remains the operational source on Android; do not delete it or treat the cloud copy as the only record.
 
+
+## Automatic sync implementation status
+
+The mobile SQLite schema is now version 13 and includes the first local-sync foundation:
+
+- A durable, ordered outbox records inserts, updates and deletes for all eight operational tables.
+- SQLite triggers write each event in the same transaction as the business-data mutation, so an offline edit is not lost if the app closes.
+- Each event has a stable event ID, entity and record identity, operation, immutable row snapshot, retry count and delivery marker.
+- A runtime suppression switch is available for applying cloud snapshots without re-enqueuing those writes.
+- A persistent pull cursor and last-successful-sync timestamp are reserved for the cloud sync coordinator.
+
+**This is groundwork, not a completed two-way sync release.** No automatic cloud upload/download is enabled yet, and the existing explicit backup actions remain unchanged. The next stages are the workspace-scoped cloud change protocol, deterministic remote-to-local mapping, pull/apply, queued push, and auth/app-resume/network-recovery orchestration. Do not mark outbox events delivered until the matching cloud operation is confirmed.
+
+The sync protocol must not use device clocks as a conflict authority. Ordinary profile/trip edits can use server-controlled revisions; collections, expenses and driver payments must preserve their ledger semantics, with financial corrections represented as void/reversal records rather than destructive overwrite. A stale offline operation must remain recoverable and must never silently erase a financial event.
+
 ## Environment
 
 Create ignored files `apps/web/.env.local` and `apps/mobile/.env`. Copy Project URL and Publishable key from Supabase Dashboard → Connect:

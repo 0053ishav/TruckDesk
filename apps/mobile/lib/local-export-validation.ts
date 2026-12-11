@@ -95,7 +95,7 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     if (value.databaseSchemaVersion !== 11) fail('format version 1 requires database schema version 11.');
   } else if (value.formatVersion === 2) {
     exactKeys(value, ['format', 'formatVersion', 'sourceDeviceId', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
-    if (value.databaseSchemaVersion !== 12) fail('format version 2 requires database schema version 12.');
+    if (![12, 13].includes(value.databaseSchemaVersion as number)) fail('format version 2 requires database schema version 12 or newer.');
     if (value.sourceDeviceId !== null &&
         (typeof value.sourceDeviceId !== 'string' ||
          !/^[A-Za-z0-9._:-]{1,180}$/.test(value.sourceDeviceId))) {

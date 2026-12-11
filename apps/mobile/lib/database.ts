@@ -371,6 +371,155 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       ALTER TABLE app_safety_state ADD COLUMN restore_source_device_id TEXT;
     `,
   },
+  {
+    version: 13,
+    name: 'durable local sync outbox and pull cursor',
+    sql: `
+      CREATE TABLE sync_runtime_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        suppress_outbox INTEGER NOT NULL DEFAULT 0 CHECK (suppress_outbox IN (0, 1)),
+        last_pull_cursor TEXT,
+        last_successful_sync_at TEXT
+      );
+
+      INSERT OR IGNORE INTO sync_runtime_state (id, suppress_outbox)
+      VALUES (1, 0);
+
+      CREATE TABLE sync_outbox (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id TEXT NOT NULL UNIQUE,
+        entity_type TEXT NOT NULL CHECK (entity_type IN (
+          'truck', 'driver', 'truck_driver_assignment', 'trip',
+          'trip_collection', 'trip_expense', 'driver_settlement',
+          'driver_settlement_payment'
+        )),
+        record_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('insert', 'update', 'delete')),
+        payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+        created_at TEXT NOT NULL,
+        delivered_at TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        last_error TEXT
+      );
+
+      CREATE INDEX idx_sync_outbox_pending
+        ON sync_outbox(sequence) WHERE delivered_at IS NULL;
+      CREATE INDEX idx_sync_outbox_record
+        ON sync_outbox(entity_type, record_id, sequence);
+    `,
+  },
+] as const;
+
+const SYNC_OUTBOX_TABLES = [
+  { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at'] },
+  { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
+  { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
+  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
+  { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at'] },
+  { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at'] },
+  { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at'] },
+  { table: 'driver_settlement_payments', entity: 'driver_settlement_payment', columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at'] },
+] as const;
+
+async function installSyncOutboxTriggers(database: SQLiteDatabase): Promise<void> {
+  for (const item of SYNC_OUTBOX_TABLES) {
+    const columns = item.columns;
+    const newPayload = columns.map((column) => `'${column}', NEW.${column}`).join(', ');
+    const oldPayload = columns.map((column) => `'${column}', OLD.${column}`).join(', ');
+    for (const operation of ['insert', 'update', 'delete'] as const) {
+      const row = operation === 'delete' ? 'OLD' : 'NEW';
+      const payload = operation === 'delete' ? oldPayload : newPayload;
+      const trigger = `trg_sync_outbox_${item.table}_${operation}`;
+      await database.execAsync(`
+        CREATE TRIGGER IF NOT EXISTS ${trigger}
+        AFTER ${operation.toUpperCase()} ON ${item.table}
+        WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+        BEGIN
+          INSERT INTO sync_outbox (
+            event_id, entity_type, record_id, operation, payload_json, created_at
+          ) VALUES (
+            lower(hex(randomblob(16))),
+            '${item.entity}',
+            ${row}.id,
+            '${operation}',
+            json_object(${payload}),
+            strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          );
+        END;
+      `);
+    }
+  }
+}
+
+export interface PendingSyncChange {
+  sequence: number;
+  event_id: string;
+  entity_type: string;
+  record_id: string;
+  operation: 'insert' | 'update' | 'delete';
+  payload_json: string;
+  created_at: string;
+  attempts: number;
+  last_error: string | null;
+}
+
+export async function listPendingSyncChanges(
+  database: SQLiteDatabase,
+  limit = 100,
+): Promise<PendingSyncChange[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new Error('Sync queue page size must be between 1 and 500.');
+  }
+  return database.getAllAsync<PendingSyncChange>(
+    `SELECT sequence, event_id, entity_type, record_id, operation,
+            payload_json, created_at, attempts, last_error
+     FROM sync_outbox
+     WHERE delivered_at IS NULL
+     ORDER BY sequence ASC
+     LIMIT ?`,
+    limit,
+  );
+}
+
+export async function markSyncChangesDelivered(
+  database: SQLiteDatabase,
+  eventIds: string[],
+  deliveredAt = new Date().toISOString(),
+): Promise<void> {
+  if (eventIds.length === 0) return;
+  const placeholders = eventIds.map(() => '?').join(', ');
+  await database.runAsync(
+    `UPDATE sync_outbox SET delivered_at = ?, last_error = NULL
+     WHERE event_id IN (${placeholders}) AND delivered_at IS NULL`,
+    deliveredAt,
+    ...eventIds,
+  );
+}
+
+export async function recordSyncChangeFailure(
+  database: SQLiteDatabase,
+  eventId: string,
+  message: string,
+): Promise<void> {
+  await database.runAsync(
+    `UPDATE sync_outbox
+     SET attempts = attempts + 1, last_error = ?
+     WHERE event_id = ? AND delivered_at IS NULL`,
+    message.slice(0, 1000),
+    eventId,
+  );
+}
+
+export async function setSyncOutboxSuppressed(
+  database: SQLiteDatabase,
+  suppressed: boolean,
+): Promise<void> {
+  await database.runAsync(
+    'UPDATE sync_runtime_state SET suppress_outbox = ? WHERE id = 1',
+    suppressed ? 1 : 0,
+  );
+}
+
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
@@ -397,6 +546,7 @@ export async function initializeDatabase(database: SQLiteDatabase): Promise<void
     });
   }
 
+  await installSyncOutboxTriggers(database);
   await database.execAsync('PRAGMA foreign_keys = ON;');
 }
 

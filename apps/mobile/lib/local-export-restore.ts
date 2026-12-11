@@ -134,8 +134,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 12) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 12.' };
+  if (version?.user_version !== 13) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 13.' };
   }
 
   for (const { table } of TABLES) {
