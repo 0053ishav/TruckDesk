@@ -1,10 +1,10 @@
 import { useCallback, useState, type ComponentProps } from 'react';
 import { useFocusEffect, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
 
-import { getTruckDriverProfile } from '@/lib/database';
+import { exportLocalBusinessData, getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
 
 type ProfileSummary = {
@@ -43,9 +43,28 @@ export default function TruckScreen() {
   const database = useSQLiteContext();
   const { session, signOut } = useAuth();
   const [signOutError, setSignOutError] = useState('');
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+
+  async function handleExportData() {
+    setExportLoading(true);
+    setExportError('');
+    try {
+      const exportData = await exportLocalBusinessData(database);
+      const json = JSON.stringify(exportData, null, 2);
+      await Share.share({
+        title: 'Truck Desk local data export',
+        message: json,
+      });
+    } catch (error) {
+      setExportError(error instanceof Error ? error.message : 'Could not prepare the local data export.');
+    } finally {
+      setExportLoading(false);
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -141,10 +160,25 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>DATA & PRIVACY</Text>
-        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Operational records stay on this device; truck and driver profile can be backed up manually" value="LOCAL + BACKUP" />
+        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Local SQLite is primary; staged one-way cloud backup is available" value="LOCAL + CLOUD" />
+        <View style={styles.exportCard}>
+          <Text style={styles.exportTitle}>Export your business records</Text>
+          <Text style={styles.exportText}>Prepare a versioned JSON export of the truck, driver register, assignment history, trips, collections, expenses and driver payments stored on this device.</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={exportLoading}
+            onPress={() => { void handleExportData(); }}
+            style={({ pressed }) => [styles.exportButton, (pressed || exportLoading) && styles.pressed]}
+          >
+            {exportLoading ? <ActivityIndicator color="#FFFFFF" size="small" /> : <SymbolView name={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'share' }} tintColor="#FFFFFF" size={16} />}
+            <Text style={styles.exportButtonText}>{exportLoading ? 'Preparing export…' : 'Share JSON export'}</Text>
+          </Pressable>
+          {exportError ? <Text style={styles.errorText}>{exportError}</Text> : null}
+          <Text style={styles.exportFootnote}>Opens Android's share sheet with the JSON text. Choose a trusted destination. This does not create an importable restore point or verify that the receiving app saved the complete text.</Text>
+        </View>
         <View style={styles.warningCard}>
-          <Text style={styles.warningTitle}>Trip records are not backed up</Text>
-          <Text style={styles.warningText}>You can manually back up the truck and driver register from Truck profile. Trips, collections, expenses and driver payments remain only on this device. Keep another copy of important business records.</Text>
+          <Text style={styles.warningTitle}>Cloud backup is manual and partial</Text>
+          <Text style={styles.warningText}>Separate actions back up the truck and driver register, trips, freight collections, trip expenses, driver settlement obligations and actual payments. Run them in order from Truck profile. Cloud backup is one-way: assignment history, restore to a new device and web-to-mobile sync are not supported yet. Keep this device's data and a separate export safe.</Text>
         </View>
         <View style={styles.privacyCard}>
           <Text style={styles.privacyTitle}>Keep sensitive documents out</Text>
@@ -220,6 +254,12 @@ const styles = StyleSheet.create({
   rowContent: { flex: 1, gap: 3 },
   rowTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
   rowValue: { color: '#718096', fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
+  exportCard: { backgroundColor: '#F7F9FC', borderColor: '#DCE5EF', borderWidth: 1, borderRadius: 12, padding: 12, gap: 8, marginTop: 9 },
+  exportTitle: { color: '#24364D', fontSize: 12, fontWeight: '900' },
+  exportText: { color: '#718096', fontSize: 10, lineHeight: 16 },
+  exportButton: { minHeight: 42, backgroundColor: '#244C75', borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  exportButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
+  exportFootnote: { color: '#8793A2', fontSize: 9, lineHeight: 14 },
   warningCard: { backgroundColor: '#FFF6E8', borderColor: '#F2D7A8', borderWidth: 1, borderRadius: 12, padding: 12, gap: 5, marginTop: 9 },
   warningTitle: { color: '#80551B', fontSize: 11, fontWeight: '900' },
   warningText: { color: '#805F32', fontSize: 10, lineHeight: 16 },
