@@ -385,11 +385,11 @@ test('cloud backup blocks likely web-created duplicates across trips and financi
 });
 
 
-test('local sync outbox durably captures inserts, updates and deletes', async () => {
+test('local sync outbox durably captures inserts, updates and financial voids', async () => {
   const database = new NodeSqliteAdapter();
   try {
     await initializeDatabase(database);
-    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 14);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 15);
     await seedTruckAndDriver(database);
     const profile = await getTruckDriverProfile(database);
     assert.ok(profile);
@@ -423,10 +423,12 @@ test('local sync outbox durably captures inserts, updates and deletes', async ()
     }
 
     const expenseEvents = pending.filter((change) => change.entity_type === 'trip_expense');
-    assert.deepEqual(expenseEvents.map((change) => change.operation), ['insert', 'update', 'delete']);
+    assert.deepEqual(expenseEvents.map((change) => change.operation), ['insert', 'update', 'update']);
     assert.equal(JSON.parse(expenseEvents[0].payload_json).amount_paise, 25000);
     assert.equal(JSON.parse(expenseEvents[1].payload_json).amount_paise, 30000);
     assert.equal(JSON.parse(expenseEvents[2].payload_json).id, expenseId);
+    assert.ok(JSON.parse(expenseEvents[2].payload_json).voided_at);
+    assert.equal((await listTripExpenses(database, tripId)).length, 0);
 
     const firstEventId = pending[0].event_id;
     await recordSyncChangeFailure(database, firstEventId, 'temporary network error');
@@ -681,7 +683,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 2);
-    assert.equal(exported.databaseSchemaVersion, 14);
+    assert.equal(exported.databaseSchemaVersion, 15);
     assert.equal(exported.moneyUnit, 'INR paise');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
@@ -720,7 +722,7 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 15;
+    unsupported.databaseSchemaVersion = 16;
     assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 12 or newer/);
 
     const legacy = structuredClone(valid);
@@ -835,7 +837,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 14);
+    assert.equal(version.user_version, 15);
 
     await seedTruckAndDriver(database);
 
@@ -949,7 +951,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 14);
+    assert.equal(version.user_version, 15);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -1134,7 +1136,7 @@ test('version 5 to 10 migrations add account-bound backup metadata without chang
     );
     const profileAfter = await getTruckDriverProfile(database);
 
-    assert.equal(version.user_version, 14);
+    assert.equal(version.user_version, 15);
     assert.equal(stateTable.name, 'cloud_backup_state');
     assert.equal(recordsTable.name, 'cloud_backup_records');
     assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
@@ -1182,7 +1184,7 @@ test('version 6 to 10 migrations add trip and collection backup checkpoints with
       'SELECT user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 14);
+    assert.equal(version.user_version, 15);
     assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
     assert.equal(trip.origin, 'Panipat');
     assert.equal(trip.destination, 'Delhi');
@@ -1243,7 +1245,7 @@ test('version 7 to 10 migration adds collection backup checkpoints without chang
       'SELECT last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 14);
+    assert.equal(version.user_version, 15);
     assert.equal(checkpointTable.name, 'cloud_trip_collection_backup_records');
     assert.equal(collection.trip_id, 'trip-collection-backup');
     assert.equal(collection.amount_paise, 25000);
@@ -1527,7 +1529,7 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
     );
 
-    assert.equal(version.user_version, 14);
+    assert.equal(version.user_version, 15);
     assert.equal(state.last_expense_backup_at, null);
     assert.equal(state.last_driver_settlement_backup_at, null);
     assert.equal(settlement.amount_due_paise, 800000);
@@ -2096,7 +2098,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 14);
+    assert.equal(version.user_version, 15);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -2291,7 +2293,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 14);
+    assert.equal(version.user_version, 15);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
@@ -2433,7 +2435,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 14);
+    assert.equal(preview.databaseSchemaVersion, 15);
     assert.equal(preview.counts.trips, 1);
     assert.equal(preview.totalsPaise.collections, 2500000);
 
