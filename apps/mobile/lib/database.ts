@@ -952,6 +952,7 @@ export async function listTripCollections(
       created_at AS createdAt,
       updated_at AS updatedAt
     FROM trip_collections
+    WHERE voided_at IS NULL
     ORDER BY collected_at DESC, created_at DESC
   `);
 }
@@ -1061,7 +1062,7 @@ export async function listTripExpenses(
       created_at AS createdAt,
       updated_at AS updatedAt
     FROM trip_expenses
-    ${tripId ? 'WHERE trip_id = ?' : ''}
+    WHERE voided_at IS NULL ${tripId ? 'AND trip_id = ?' : ''}
     ORDER BY incurred_at DESC, created_at DESC
   `;
   return tripId
@@ -1131,7 +1132,10 @@ export async function deleteTripExpense(
   expenseId: string,
 ): Promise<void> {
   const result = await database.runAsync(
-    'DELETE FROM trip_expenses WHERE id = ?',
+    'UPDATE trip_expenses SET voided_at = ?, void_reason = ?, updated_at = ? WHERE id = ? AND voided_at IS NULL',
+    new Date().toISOString(),
+    'Removed on this device; retained for financial history.',
+    new Date().toISOString(),
     expenseId,
   );
   if (result.changes === 0) {
@@ -1185,7 +1189,8 @@ export async function listDriverSettlements(
       s.created_at AS createdAt,
       s.updated_at AS updatedAt
     FROM driver_settlements s
-    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id
+    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id AND p.voided_at IS NULL
+    WHERE s.voided_at IS NULL
     GROUP BY s.id
     ORDER BY s.created_at DESC
   `);
@@ -1204,7 +1209,7 @@ export async function listDriverSettlementPayments(
       note,
       created_at AS createdAt
     FROM driver_settlement_payments
-    ${settlementId ? 'WHERE settlement_id = ?' : ''}
+    WHERE voided_at IS NULL ${settlementId ? 'AND settlement_id = ?' : ''}
     ORDER BY paid_at DESC, created_at DESC
   `;
   return settlementId
@@ -1271,7 +1276,7 @@ export async function createDriverSettlementPayment(
   if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
 
   const paid = await database.getFirstAsync<{ total: number }>(
-    'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ?',
+    'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? AND voided_at IS NULL',
     settlementId,
   );
   const outstanding = settlement.amountDuePaise - (paid?.total ?? 0);
@@ -1348,7 +1353,7 @@ export async function getDashboardSummary(
       SELECT
         COUNT(*) AS tripCount,
         COALESCE(SUM(t.agreed_freight_paise), 0) AS freightRecordedPaise,
-        (SELECT COALESCE(SUM(amount_paise), 0) FROM trip_expenses) AS expensesRecordedPaise,
+        (SELECT COALESCE(SUM(amount_paise), 0) FROM trip_expenses WHERE voided_at IS NULL) AS expensesRecordedPaise,
         COALESCE(SUM(MAX(
           0,
           t.agreed_freight_paise - COALESCE(c.total_collected_paise, 0)
@@ -1357,6 +1362,7 @@ export async function getDashboardSummary(
       LEFT JOIN (
         SELECT trip_id, SUM(amount_paise) AS total_collected_paise
         FROM trip_collections
+        WHERE voided_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
     `),
@@ -1382,6 +1388,7 @@ export async function getDashboardSummary(
       LEFT JOIN (
         SELECT trip_id, SUM(amount_paise) AS total_collected_paise
         FROM trip_collections
+        WHERE voided_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
       WHERE t.status = 'in_progress'
@@ -1431,6 +1438,7 @@ export async function getDashboardSummary(
           t.id AS tripId
         FROM trip_collections c
         JOIN trips t ON t.id = c.trip_id
+        WHERE c.voided_at IS NULL
 
         UNION ALL
 
@@ -1445,6 +1453,7 @@ export async function getDashboardSummary(
           t.id AS tripId
         FROM trip_expenses e
         JOIN trips t ON t.id = e.trip_id
+        WHERE e.voided_at IS NULL
 
         UNION ALL
 
@@ -1460,6 +1469,7 @@ export async function getDashboardSummary(
         FROM driver_settlement_payments p
         JOIN driver_settlements s ON s.id = p.settlement_id
         JOIN trips t ON t.id = s.trip_id
+        WHERE p.voided_at IS NULL AND s.voided_at IS NULL
       )
       ORDER BY recordedAt DESC, id DESC
       LIMIT 8
