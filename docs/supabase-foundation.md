@@ -52,12 +52,12 @@ Do not reapply the baseline to the existing cloud project or rewrite remote hist
 
 The following new timestamped migrations are committed in the repository. After confirming that the existing baseline and two historical policy/index migrations are already recorded remotely, apply these migrations in timestamp order to the intended development project:
 
-1. `20261211143000_add_mobile_profile_backup_keys.sql` — stable source keys for vehicles and drivers.
-2. `20261211160000_add_trip_mobile_backup_keys.sql` — stable trip source keys and freight non-negative constraint.
-3. `20261211170000_add_trip_collection_mobile_backup_keys.sql` — stable collection source keys.
-4. `20261211180000_add_trip_expense_mobile_backup_keys.sql` — stable expense source keys.
-5. `20261211190000_add_driver_settlement_mobile_backup_keys.sql` — stable settlement and payment source keys.
-6. `20261211100000_bootstrap_first_owner.sql` — trusted first-owner workspace bootstrap.
+1. `20261211100000_bootstrap_first_owner.sql` — trusted first-owner workspace bootstrap.
+2. `20261211143000_add_mobile_profile_backup_keys.sql` — stable source keys for vehicles and drivers.
+3. `20261211160000_add_trip_mobile_backup_keys.sql` — stable trip source keys and freight non-negative constraint.
+4. `20261211170000_add_trip_collection_mobile_backup_keys.sql` — stable collection source keys.
+5. `20261211180000_add_trip_expense_mobile_backup_keys.sql` — stable expense source keys.
+6. `20261211190000_add_driver_settlement_mobile_backup_keys.sql` — stable settlement and payment source keys.
 7. `20261211200000_add_workspace_change_feed.sql` — private change feed, ordered workspace revisions and pull RPC.
 8. `20261211210000_add_financial_sync_versions.sql` — server-side financial revision safeguards.
 9. `20261211220000_add_assignment_sync_versions.sql` — server-side assignment revision safeguards.
