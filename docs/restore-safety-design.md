@@ -29,7 +29,7 @@ Reject the file if any of the following is true:
 
 - Invalid JSON, wrong format identifier, unsupported format version, or missing required envelope/data fields.
 - Export schema version is newer than the app's schema.
-- A supported older export version has no explicit migration adapter.
+- The export schema version is not exactly the currently supported version (11). Older versions require an explicit migration adapter before support is added.
 - A required table is absent or not an array.
 - A row has missing/invalid required columns, invalid enum values, invalid timestamps, or malformed nullable values.
 - IDs are duplicated within a table.
@@ -96,7 +96,7 @@ A simple “sign in with the same email” check is not sufficient because the e
 ## Implementation sequence
 
 1. Add a pure parser/preflight validator with unit tests; it must not access SQLite or Supabase.
-2. Add a restore marker migration and tests for all cloud backup entry points failing closed when the marker is set.
+2. Added migration 11 with a durable restore marker and tests requiring every cloud backup entry point to fail closed when the marker is set.
 3. Add atomic restore into an empty database, with row-count and financial reconciliation verification.
 4. Add a file picker and a confirmation/review screen only after the parser and transaction tests pass.
 5. Implement cloud reconciliation as a separate milestone. Do not weaken the restore gate to make the backup buttons appear functional.
