@@ -1,8 +1,9 @@
 import { useCallback, useState, type ComponentProps } from 'react';
 import { useFocusEffect, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
+import { Directory } from 'expo-file-system';
 
 import { exportLocalBusinessData, getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
@@ -45,6 +46,7 @@ export default function TruckScreen() {
   const [signOutError, setSignOutError] = useState('');
   const [exportLoading, setExportLoading] = useState(false);
   const [exportError, setExportError] = useState('');
+  const [exportSuccess, setExportSuccess] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -52,14 +54,26 @@ export default function TruckScreen() {
   async function handleExportData() {
     setExportLoading(true);
     setExportError('');
+    setExportSuccess('');
     try {
       const exportData = await exportLocalBusinessData(database);
       const json = JSON.stringify(exportData, null, 2);
-      await Share.share({
-        title: 'Truck Desk local data export',
-        message: json,
-      });
+      if (Platform.OS === 'android') {
+        const directory = await Directory.pickDirectoryAsync();
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const fileName = `truck-desk-export-${timestamp}.json`;
+        const file = directory.createFile(fileName, 'application/json');
+        await file.write(json);
+        setExportSuccess(`Saved ${fileName} to your selected folder. You can select this file in Restore business records.`);
+      } else {
+        await Share.share({
+          title: 'Truck Desk local data export',
+          message: json,
+        });
+        setExportSuccess('The JSON export was shared as text. Save it as a .json file before using Restore business records.');
+      }
     } catch (error) {
+      if (error instanceof Error && /cancelled|canceled|picker_cancelled/i.test(error.message)) return;
       setExportError(error instanceof Error ? error.message : 'Could not prepare the local data export.');
     } finally {
       setExportLoading(false);
@@ -174,7 +188,10 @@ export default function TruckScreen() {
             <Text style={styles.exportButtonText}>{exportLoading ? 'Preparing export…' : 'Share JSON export'}</Text>
           </Pressable>
           {exportError ? <Text style={styles.errorText}>{exportError}</Text> : null}
-          <Text style={styles.exportFootnote}>Opens Android&apos;s share sheet with the JSON text. Choose a trusted destination. This does not create an importable restore point or verify that the receiving app saved the complete text.</Text>
+          {exportSuccess ? <Text style={styles.exportSuccess}>{exportSuccess}</Text> : null}
+          <Text style={styles.exportFootnote}>{Platform.OS === 'android'
+            ? 'On Android, choose a trusted folder to save a .json file. Keep the file private; it contains driver contact details and financial records.'
+            : 'On this platform, the export is shared as JSON text. Save the complete text as a .json file before restoring it.'}</Text>
         </View>
         <View style={styles.exportCard}>
           <Text style={styles.exportTitle}>Restore business records</Text>
@@ -278,6 +295,7 @@ const styles = StyleSheet.create({
   exportButton: { minHeight: 42, backgroundColor: '#244C75', borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   exportButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
   exportFootnote: { color: '#8793A2', fontSize: 9, lineHeight: 14 },
+  exportSuccess: { color: '#23734F', fontSize: 10, lineHeight: 16, fontWeight: '700' },
   warningCard: { backgroundColor: '#FFF6E8', borderColor: '#F2D7A8', borderWidth: 1, borderRadius: 12, padding: 12, gap: 5, marginTop: 9 },
   warningTitle: { color: '#80551B', fontSize: 11, fontWeight: '900' },
   warningText: { color: '#805F32', fontSize: 10, lineHeight: 16 },
