@@ -781,6 +781,8 @@ test('local export validator rejects unsafe money and driver payments above sett
       paid_at: '2026-12-11',
       note: null,
       created_at: '2026-12-11T10:00:00.000Z',
+      voided_at: null,
+      void_reason: null,
     });
     assert.throws(() => validateTruckDeskLocalExport(overpaid), /payments exceed the due amount/);
   } finally {
@@ -2531,6 +2533,12 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
   legacy.formatVersion = 1;
   legacy.databaseSchemaVersion = 11;
   delete legacy.sourceDeviceId;
+  for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
+    for (const row of legacy.data[key]) {
+      delete row.voided_at;
+      delete row.void_reason;
+    }
+  }
   const target = new NodeSqliteAdapter();
   try {
     await initializeDatabase(target);
