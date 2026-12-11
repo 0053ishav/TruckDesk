@@ -60,6 +60,10 @@ class NodeSqliteAdapter {
     return this.database.prepare(sql).run(...params);
   }
 
+  async withExclusiveTransactionAsync(callback) {
+    return this.withTransactionAsync(() => callback(this));
+  }
+
   async withTransactionAsync(callback) {
     this.database.exec('BEGIN');
     try {
