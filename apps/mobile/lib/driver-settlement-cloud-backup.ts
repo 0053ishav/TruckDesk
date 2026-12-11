@@ -292,6 +292,17 @@ export async function backupDriverSettlementsToCloud(
       continue;
     }
 
+    const { data: possibleDuplicate, error: duplicateError } = await supabase
+      .from('driver_settlements')
+      .select('id, source_record_id')
+      .eq('workspace_id', state.workspace_id)
+      .eq('trip_id', remoteTripId)
+      .maybeSingle();
+    if (duplicateError) throw settlementBackupError(duplicateError.message);
+    if (possibleDuplicate) {
+      throw new Error('A driver settlement already exists for this trip in the cloud. Review that obligation before retrying; no duplicate settlement was created.');
+    }
+
     const { data, error } = await supabase.from('driver_settlements').insert({
       workspace_id: state.workspace_id,
       trip_id: remoteTripId,
@@ -379,6 +390,19 @@ export async function backupDriverSettlementsToCloud(
     const amountDuePaise = parent.amount_due_paise ?? 0;
     if (cloudPaidPaise + payment.amount_paise > amountDuePaise) {
       throw new Error('This payment would exceed the remaining driver payment due in the cloud. Backup paused; review the settlement before retrying.');
+    }
+
+    const { data: possibleDuplicatePayment, error: duplicatePaymentError } = await supabase
+      .from('driver_settlement_payments')
+      .select('id, source_record_id')
+      .eq('workspace_id', state.workspace_id)
+      .eq('settlement_id', parent.id)
+      .eq('amount_paise', payment.amount_paise)
+      .eq('payment_date', payment.paid_at.slice(0, 10))
+      .maybeSingle();
+    if (duplicatePaymentError) throw settlementBackupError(duplicatePaymentError.message);
+    if (possibleDuplicatePayment) {
+      throw new Error('A cloud driver payment already matches this settlement, amount and date. Review the payment ledger before retrying; no duplicate payment was created.');
     }
 
     const { data, error } = await supabase.from('driver_settlement_payments').insert({
