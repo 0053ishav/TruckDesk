@@ -230,7 +230,7 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
          collection_type=excluded.collection_type, collected_at=excluded.collected_at, note=excluded.note,
          updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
       localId, tripId, p.amount_paise, p.collection_type, p.collection_date, p.notes ?? null,
-      p.created_at, p.created_at, p.voided_at ?? null, p.void_reason ?? null,
+      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null,
     );
   } else if (entity === 'expense') {
     if (!p.trip_id) throw new Error('This cloud expense is not linked to a trip, which this mobile database cannot represent yet. The record remains safely in the sync inbox.');
@@ -244,7 +244,7 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
          category=excluded.category, incurred_at=excluded.incurred_at, note=excluded.note,
          updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
       localId, tripId, p.amount_paise, p.category, p.expense_date, p.notes ?? null,
-      p.created_at, p.created_at, p.voided_at ?? null, p.void_reason ?? null,
+      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null,
     );
   } else if (entity === 'settlement') {
     const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
@@ -271,7 +271,7 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
     );
   }
 
-  localUpdatedAt = entity === 'assignment' ? String(p.assigned_from) : String(p.updated_at ?? p.created_at);
+  localUpdatedAt = entity === 'assignment' ? String(p.assigned_from) : entity === 'payment' ? String(p.created_at) : String(p.updated_at ?? p.created_at);
   await saveMapping(db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt);
   await db.runAsync(
     'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
@@ -425,7 +425,7 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'collection', r.id, r.updated_at, {
       trip_id: trip.remote_id, collection_type: r.collection_type, amount_paise: r.amount_paise,
       collection_date: dateOnly(r.collected_at), notes: r.note, created_at: r.created_at,
-      ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+      updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
   }
 
@@ -448,7 +448,7 @@ async function uploadLocalRecords(
     if (!trip || !driver) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'settlement', r.id, r.updated_at, {
       trip_id: trip.remote_id, driver_id: driver.remote_id, amount_due_paise: r.amount_due_paise,
-      notes: r.note, created_at: r.created_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+      notes: r.note, created_at: r.created_at, updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
   }
 
