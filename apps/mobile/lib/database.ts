@@ -1279,12 +1279,14 @@ export interface TruckDeskLocalExport {
 export async function exportLocalBusinessData(
   database: SQLiteDatabase,
 ): Promise<TruckDeskLocalExport> {
-  let databaseSchemaVersion = 0;
-  let data: TruckDeskLocalExport['data'] | null = null;
+  const snapshot: {
+    databaseSchemaVersion: number;
+    data?: TruckDeskLocalExport['data'];
+  } = { databaseSchemaVersion: 0 };
 
   await database.withTransactionAsync(async () => {
     const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-    databaseSchemaVersion = version?.user_version ?? 0;
+    snapshot.databaseSchemaVersion = version?.user_version ?? 0;
 
     const [
       trucks,
@@ -1306,7 +1308,7 @@ export async function exportLocalBusinessData(
       database.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlement_payments ORDER BY paid_at, created_at, id'),
     ]);
 
-    data = {
+    snapshot.data = {
       trucks,
       drivers,
       truckDriverAssignments,
@@ -1318,15 +1320,15 @@ export async function exportLocalBusinessData(
     };
   });
 
-  if (!data) throw new Error('Could not create a consistent local data export.');
+  if (!snapshot.data) throw new Error('Could not create a consistent local data export.');
 
   return {
     format: 'truck-desk-local-export',
     formatVersion: 1,
     exportedAt: new Date().toISOString(),
-    databaseSchemaVersion,
+    databaseSchemaVersion: snapshot.databaseSchemaVersion,
     moneyUnit: 'INR paise',
     source: 'local-device-sqlite',
-    data,
+    data: snapshot.data,
   };
 }
