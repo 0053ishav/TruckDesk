@@ -9,6 +9,7 @@ import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts
 import { formatRupeeInput } from '../lib/money-input.ts';
 import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts';
 import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
+import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
 
 import {
   DATABASE_MIGRATIONS,
@@ -87,22 +88,41 @@ class FakeSupabaseQuery {
     return this;
   }
 
+  is(column, value) {
+    this.filters.push([column, value]);
+    return this;
+  }
+
   insert(values) {
     this.pendingInsert = values;
     return this;
   }
 
-  async maybeSingle() {
-    const rows = this.client.tables[this.table].filter((row) =>
+  matchingRows() {
+    return this.client.tables[this.table].filter((row) =>
       this.filters.every(([column, value]) => row[column] === value),
     );
-    return { data: rows[0] ?? null, error: null };
+  }
+
+  async maybeSingle() {
+    return { data: this.matchingRows()[0] ?? null, error: null };
+  }
+
+  then(resolve, reject) {
+    return Promise.resolve({ data: this.matchingRows(), error: null }).then(resolve, reject);
   }
 
   async single() {
+    const prefix = {
+      trip_collections: 'collection',
+      expenses: 'expense',
+      driver_settlements: 'settlement',
+      driver_settlement_payments: 'payment',
+    }[this.table] ?? 'record';
     const row = {
       ...this.pendingInsert,
-      id: `remote-${this.table === 'trip_collections' ? 'collection' : 'expense'}-${this.client.tables[this.table].length + 1}`,
+      id: `remote-${prefix}-${this.client.tables[this.table].length + 1}`,
+      created_at: this.pendingInsert.created_at ?? '2026-12-07T12:00:00.000Z',
       voided_at: null,
       void_reason: null,
     };
@@ -117,6 +137,8 @@ class FakeSupabase {
       workspace_members: [{ user_id: userId, workspace_id: workspaceId, role: 'owner' }],
       trip_collections: [],
       expenses: [],
+      driver_settlements: [],
+      driver_settlement_payments: [],
     };
   }
 
@@ -154,7 +176,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 9);
+    assert.equal(version.user_version, 10);
 
     await seedTruckAndDriver(database);
 
@@ -430,7 +452,7 @@ test('driver creation requires a name and trip creation rejects unknown driver I
   }
 });
 
-test('version 5 to 9 migrations add account-bound backup metadata without changing operational records', async () => {
+test('version 5 to 10 migrations add account-bound backup metadata without changing operational records', async () => {
   const database = new NodeSqliteAdapter();
 
   try {
@@ -464,7 +486,7 @@ test('version 5 to 9 migrations add account-bound backup metadata without changi
   }
 });
 
-test('version 6 to 9 migrations add trip and collection backup checkpoints without changing saved records', async () => {
+test('version 6 to 10 migrations add trip and collection backup checkpoints without changing saved records', async () => {
   const database = new NodeSqliteAdapter();
 
   try {
@@ -517,7 +539,7 @@ test('version 6 to 9 migrations add trip and collection backup checkpoints witho
   }
 });
 
-test('version 7 to 9 migration adds collection backup checkpoints without changing saved collections', async () => {
+test('version 7 to 10 migration adds collection backup checkpoints without changing saved collections', async () => {
   const database = new NodeSqliteAdapter();
 
   try {
@@ -790,6 +812,243 @@ test('trip expense cloud backup pauses if a previously backed-up expense is dele
       /deleted on this device/,
     );
     assert.equal(supabase.tables.expenses.length, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test('version 8 to 10 migrations preserve driver settlements and payments and add backup checkpoints', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    for (const migration of DATABASE_MIGRATIONS.filter((item) => item.version <= 8)) {
+      await database.execAsync(migration.sql);
+    }
+    await database.execAsync('PRAGMA user_version = 8;');
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000,
+      note: 'Agreed driver payment',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000,
+      paidDate: '2026-12-07',
+      note: 'First partial payment',
+    });
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at
+      ) VALUES (1, 'user-1', 'workspace-1', 'device-1', '2026-12-07T10:00:00.000Z')`,
+    );
+
+    await initializeDatabase(database);
+
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const state = await database.getFirstAsync(
+      'SELECT last_expense_backup_at, last_driver_settlement_backup_at FROM cloud_backup_state WHERE id = 1',
+    );
+    const settlement = await database.getFirstAsync(
+      'SELECT amount_due_paise, note FROM driver_settlements WHERE id = ?', settlementId,
+    );
+    const payment = await database.getFirstAsync(
+      'SELECT amount_paise, paid_at, note FROM driver_settlement_payments WHERE settlement_id = ?',
+      settlementId,
+    );
+    const settlementCheckpoints = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_backup_records'",
+    );
+    const paymentCheckpoints = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
+    );
+
+    assert.equal(version.user_version, 10);
+    assert.equal(state.last_expense_backup_at, null);
+    assert.equal(state.last_driver_settlement_backup_at, null);
+    assert.equal(settlement.amount_due_paise, 800000);
+    assert.equal(settlement.note, 'Agreed driver payment');
+    assert.equal(payment.amount_paise, 300000);
+    assert.equal(payment.paid_at, '2026-12-07');
+    assert.equal(payment.note, 'First partial payment');
+    assert.equal(settlementCheckpoints.name, 'cloud_driver_settlement_backup_records');
+    assert.equal(paymentCheckpoints.name, 'cloud_driver_settlement_payment_backup_records');
+  } finally {
+    database.close();
+  }
+});
+
+test('driver settlement cloud backup keeps due and partial payments separate, is idempotent, and preserves cloud voids', async () => {
+  const database = new NodeSqliteAdapter();
+  const userId = 'owner-user';
+  const workspaceId = 'owner-workspace';
+  const supabase = new FakeSupabase(userId, workspaceId);
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000,
+      note: 'Agreed driver trip payment',
+    });
+    const firstPaymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000,
+      paidDate: '2026-12-07',
+      note: 'Advance paid',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 200000,
+      paidDate: '2026-12-08',
+      note: 'Second part payment',
+    });
+    const trip = await database.getFirstAsync(
+      'SELECT updated_at FROM trips WHERE id = ?', tripId,
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at
+      ) VALUES (1, ?, ?, ?, ?, ?)`,
+      userId, workspaceId, 'device-1',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_records (
+        entity_type, local_id, source_record_id, remote_id,
+        last_local_updated_at, last_remote_updated_at
+      ) VALUES
+        ('vehicle', 'primary-truck', 'device-1:vehicle:primary-truck', 'remote-vehicle-1', ?, ?),
+        ('driver', 'primary-driver', 'device-1:driver:primary-driver', 'remote-driver-1', ?, ?)`,
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_backup_records (
+        trip_id, source_record_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      tripId, 'device-1:trip:local-trip', 'remote-trip-1',
+      trip.updated_at, '2026-12-07T10:00:00.000Z',
+    );
+
+    const first = await backupDriverSettlementsToCloud(database, supabase, userId);
+    assert.equal(first.settlementsBackedUp, 1);
+    assert.equal(first.paymentsBackedUp, 2);
+    assert.equal(supabase.tables.driver_settlements.length, 1);
+    assert.equal(supabase.tables.driver_settlement_payments.length, 2);
+    const remoteSettlement = supabase.tables.driver_settlements[0];
+    assert.equal(remoteSettlement.trip_id, 'remote-trip-1');
+    assert.equal(remoteSettlement.driver_id, 'remote-driver-1');
+    assert.equal(remoteSettlement.amount_due_paise, 800000);
+    assert.equal(remoteSettlement.notes, 'Agreed driver trip payment');
+    assert.deepEqual(
+      supabase.tables.driver_settlement_payments.map((payment) => payment.amount_paise).sort((a, b) => a - b),
+      [200000, 300000],
+    );
+    assert.equal(
+      supabase.tables.driver_settlement_payments.find((payment) => payment.notes === 'Advance paid').settlement_id,
+      remoteSettlement.id,
+    );
+
+    const second = await backupDriverSettlementsToCloud(database, supabase, userId);
+    assert.equal(second.settlementsBackedUp, 1);
+    assert.equal(second.paymentsBackedUp, 2);
+    assert.equal(supabase.tables.driver_settlements.length, 1);
+    assert.equal(supabase.tables.driver_settlement_payments.length, 2);
+
+    const remoteFirstPayment = supabase.tables.driver_settlement_payments.find(
+      (payment) => payment.source_record_id.endsWith(firstPaymentId),
+    );
+    remoteFirstPayment.voided_at = '2026-12-09T10:00:00.000Z';
+    remoteFirstPayment.void_reason = 'Duplicate payment entry';
+    const third = await backupDriverSettlementsToCloud(database, supabase, userId);
+    assert.equal(third.paymentsBackedUp, 2);
+    assert.equal(remoteFirstPayment.voided_at, '2026-12-09T10:00:00.000Z');
+    assert.equal(remoteFirstPayment.void_reason, 'Duplicate payment entry');
+  } finally {
+    database.close();
+  }
+});
+
+test('driver settlement cloud backup pauses after local settlement edits or payment deletions', async () => {
+  const database = new NodeSqliteAdapter();
+  const userId = 'owner-user';
+  const workspaceId = 'owner-workspace';
+  const supabase = new FakeSupabase(userId, workspaceId);
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000,
+      note: 'Agreed driver trip payment',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000,
+      paidDate: '2026-12-07',
+      note: 'Advance paid',
+    });
+    const trip = await database.getFirstAsync(
+      'SELECT updated_at FROM trips WHERE id = ?', tripId,
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at
+      ) VALUES (1, ?, ?, ?, ?, ?)`,
+      userId, workspaceId, 'device-1',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_records (
+        entity_type, local_id, source_record_id, remote_id,
+        last_local_updated_at, last_remote_updated_at
+      ) VALUES
+        ('vehicle', 'primary-truck', 'device-1:vehicle:primary-truck', 'remote-vehicle-1', ?, ?),
+        ('driver', 'primary-driver', 'device-1:driver:primary-driver', 'remote-driver-1', ?, ?)`,
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_backup_records (
+        trip_id, source_record_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      tripId, 'device-1:trip:local-trip', 'remote-trip-1',
+      trip.updated_at, '2026-12-07T10:00:00.000Z',
+    );
+
+    await backupDriverSettlementsToCloud(database, supabase, userId);
+    await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000,
+      note: 'Corrected agreement note',
+    });
+    await assert.rejects(
+      backupDriverSettlementsToCloud(database, supabase, userId),
+      /different details/,
+    );
+
+    await database.runAsync('DELETE FROM driver_settlement_payments WHERE id = ?', paymentId);
+    await assert.rejects(
+      backupDriverSettlementsToCloud(database, supabase, userId),
+      /deleted on this device/,
+    );
+    assert.equal(supabase.tables.driver_settlement_payments.length, 1);
   } finally {
     database.close();
   }
