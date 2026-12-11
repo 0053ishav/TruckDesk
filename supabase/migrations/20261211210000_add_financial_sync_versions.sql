@@ -30,3 +30,10 @@ for each row execute function private.touch_financial_updated_at();
 create trigger driver_settlement_payments_touch_updated_at
 before update on public.driver_settlement_payments
 for each row execute function private.touch_financial_updated_at();
+
+-- Emit a versioned feed update for rows that predate updated_at so clients
+-- replace the earlier snapshot payload with a server-versioned record.
+update public.trip_collections set updated_at = now();
+update public.expenses set updated_at = now();
+update public.driver_settlements set updated_at = now();
+update public.driver_settlement_payments set updated_at = now();
