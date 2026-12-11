@@ -389,6 +389,7 @@ async function syncLocalRow(
     }
     if (localUpdatedAt !== mapping.last_local_updated_at) {
       const updatePayload = { ...cloudPayload, updated_at: new Date().toISOString() };
+      if (entity === 'assignment') delete updatePayload.created_at;
       let updateQuery = client.from(table).update(updatePayload).eq('id', mapping.remote_id).eq('workspace_id', workspaceId);
       if (remote.updated_at) updateQuery = updateQuery.eq('updated_at', remote.updated_at);
       else if (remote.created_at) updateQuery = updateQuery.eq('created_at', remote.created_at);
