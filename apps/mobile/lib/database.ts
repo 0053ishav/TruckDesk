@@ -786,7 +786,11 @@ export async function archiveDriver(
 export async function getTruckDriverProfile(
   database: SQLiteDatabase,
 ): Promise<TruckDriverProfile | null> {
-  return database.getFirstAsync<TruckDriverProfile>(`
+  const truckColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(trucks)');
+  const activeFilter = truckColumns.some((column) => column.name === 'is_active')
+    ? 'AND t.is_active = 1'
+    : '';
+  return (await database.getFirstAsync<TruckDriverProfile>(`
     SELECT
       t.id AS truckId,
       t.registration_number AS registrationNumber,
@@ -800,9 +804,9 @@ export async function getTruckDriverProfile(
     LEFT JOIN truck_driver_assignments a
       ON a.truck_id = t.id AND a.ended_at IS NULL
     LEFT JOIN drivers d ON d.id = a.driver_id
-    WHERE t.id = 'primary-truck' AND t.is_active = 1
+    WHERE t.id = 'primary-truck' ${activeFilter}
     LIMIT 1
-  `);
+  `)) ?? null;
 }
 
 export async function saveTruckDriverProfile(
@@ -824,14 +828,18 @@ export async function saveTruckDriverProfile(
          registration_number = excluded.registration_number,
          nickname = excluded.nickname,
          notes = excluded.notes,
-         updated_at = excluded.updated_at,
-         is_active = 1`,
+         updated_at = excluded.updated_at`,
       registrationNumber,
       input.nickname.trim() || null,
       input.truckNotes.trim() || null,
       now,
       now,
     );
+
+    const truckColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(trucks)');
+    if (truckColumns.some((column) => column.name === 'is_active')) {
+      await database.runAsync("UPDATE trucks SET is_active = 1 WHERE id = 'primary-truck'");
+    }
 
     const currentAssignment = await database.getFirstAsync<{
       id: string;
