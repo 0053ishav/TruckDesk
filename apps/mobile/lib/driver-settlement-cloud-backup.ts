@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@truck-desk/domain';
+import { assertCloudBackupAllowed } from './cloud-backup-safety';
 
 type BackupState = {
   user_id: string;
@@ -77,6 +78,7 @@ export async function backupDriverSettlementsToCloud(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<CloudDriverSettlementBackupResult> {
+  await assertCloudBackupAllowed(database);
   const state = await database.getFirstAsync<BackupState>(
     'SELECT user_id, workspace_id, device_id FROM cloud_backup_state WHERE id = 1',
   );
