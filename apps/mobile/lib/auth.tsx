@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
-import { useAuth as useClerkAuth } from "@clerk/expo";
+import { useAuth as useClerkAuth, useUser } from "@clerk/expo";
 import { env } from "@/config/env";
 import { getSupabaseClient, setSupabaseAccessTokenProvider } from "@/lib/supabase";
-type AppSession = { user: { id: string } };
+type AppSession = { user: { id: string; email?: string } };
 type WorkspaceCheck = { userId: string; hasWorkspace: boolean; workspaceId: string | null; role: string | null };
 type AuthContextValue = {
   session: AppSession | null; isSignedIn: boolean; isLoading: boolean; hasWorkspace: boolean | null;
@@ -12,6 +12,7 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: PropsWithChildren) {
   const { isLoaded, isSignedIn: clerkIsSignedIn, getToken, signOut: clerkSignOut } = useClerkAuth();
+  const { user: clerkUser } = useUser();
   const isConfigured = Boolean(env.clerkPublishableKey && env.supabaseUrl && env.supabasePublishableKey);
   const isSignedIn = Boolean(isLoaded && clerkIsSignedIn);
   const [session, setSession] = useState<AppSession | null>(null);
@@ -32,7 +33,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (identityError) throw identityError;
       const userId = typeof identity?.userId === "string" ? identity.userId : "";
       if (!userId) throw new Error("Clerk identity could not be linked to a Truck Desk profile.");
-      setSession({ user: { id: userId } });
+      setSession({ user: { id: userId, email: clerkUser?.primaryEmailAddress?.emailAddress } });
       const { data, error } = await getSupabaseClient().from("workspace_members")
         .select("workspace_id, role").eq("user_id", userId).limit(1).maybeSingle();
       if (error) throw error;
@@ -41,7 +42,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setSession(null); setWorkspaceCheck(null);
       setWorkspaceError(cause instanceof Error ? cause.message : "Could not verify your Truck Desk identity.");
     }
-  }, [clerkIsSignedIn]);
+  }, [clerkIsSignedIn, clerkUser?.id, clerkUser?.primaryEmailAddress?.emailAddress]);
   useEffect(() => {
     if (!isLoaded) return;
     let active = true;
