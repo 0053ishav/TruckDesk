@@ -74,6 +74,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       .limit(1)
       .maybeSingle();
     if (error) {
+      setWorkspaceCheck(null);
       setWorkspaceError(error.message);
       return;
     }
