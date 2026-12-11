@@ -43,7 +43,7 @@ pnpm --filter web dev
 pnpm --filter mobile start
 ```
 
-Use an Expo development build for stable mobile email callbacks; Expo Go generates a different redirect URL. Mobile operational screens still use SQLite; records will not sync to cloud yet.
+Use an Expo development build for stable mobile email callbacks; Expo Go generates a different redirect URL. Mobile trip and financial records still use SQLite only. The manual cloud backup currently covers the truck and driver register only.
 
 ## 7. Run checks
 
@@ -60,4 +60,4 @@ Send me the first error exactly; do not randomly change dependencies.
 
 ## Safety
 
-Never share a service-role/secret key. Do not run `supabase db reset` against the cloud project. Do not use real personal data until onboarding, RLS tests, backups and recovery are complete. Keep SQLite intact until sync and conflict handling are proven.
+Never share a service-role/secret key. Do not run `supabase db reset` against the cloud project. Do not use real personal data until onboarding, RLS tests, backups and recovery are complete. Keep SQLite intact. The profile backup is one-way and partial; do not delete app data or treat cloud backup as a full business-record backup.
