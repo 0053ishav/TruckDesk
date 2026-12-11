@@ -295,7 +295,7 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
     );
   }
 
-  localUpdatedAt = entity === 'assignment' ? String(p.assigned_from) : entity === 'payment' ? String(p.created_at) : String(p.updated_at ?? p.created_at);
+  localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.created_at) : String(p.updated_at ?? p.created_at);
   await saveMapping(db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt);
   await db.runAsync(
     'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
@@ -355,7 +355,7 @@ async function syncLocalRow(
   }
 
   const client = supabase as unknown as SupabaseClient<any>;
-  const selectedColumns = entity === 'assignment' ? 'id, created_at' : 'id, updated_at, created_at';
+  const selectedColumns = 'id, updated_at, created_at';
   const { data: remote, error: readError } = await client.from(table).select('*')
     .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
   if (readError) throw readError;
@@ -388,7 +388,7 @@ async function syncLocalRow(
       return; // Cloud wins; the second pull applies the newer server version.
     }
     if (localUpdatedAt !== mapping.last_local_updated_at) {
-      const updatePayload = entity === 'assignment' ? cloudPayload : { ...cloudPayload, updated_at: new Date().toISOString() };
+      const updatePayload = { ...cloudPayload, updated_at: new Date().toISOString() };
       let updateQuery = client.from(table).update(updatePayload).eq('id', mapping.remote_id).eq('workspace_id', workspaceId);
       if (remote.updated_at) updateQuery = updateQuery.eq('updated_at', remote.updated_at);
       else if (remote.created_at) updateQuery = updateQuery.eq('created_at', remote.created_at);
