@@ -10,8 +10,9 @@ export async function createClient() {
     accessToken: async () => getToken(),
   });
   if (userId) {
-    const { error } = await supabase.functions.invoke("sync-clerk-user");
-    if (error) throw new Error("Could not link your Clerk identity to Truck Desk: " + error.message);
+    const { data, error } = await supabase.functions.invoke("sync-clerk-user");
+    if (error) throw new Error("Could not provision your Clerk identity in Truck Desk: " + error.message);
+    if (data?.userId !== userId) throw new Error("Truck Desk returned an unexpected user identity.");
   }
   return supabase;
 }
