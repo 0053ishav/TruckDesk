@@ -37,7 +37,15 @@ Follow [Authentication and first-owner setup](./authentication.md). In short:
 
 Do not put a service-role/secret key or owner allowlist into either app's public environment variables. The mobile profile-backup action will fail until its source-key migration is applied to the live project.
 
-## 5. Current implementation status\n\nThe authenticated web companion now includes a workspace-scoped vehicle and driver register at `/vehicles`: add/edit/archive vehicles, add drivers, and maintain the current driver assignment while retaining assignment history. These operations use the signed-in Supabase session and existing Row Level Security policies. The web dashboard links to the register and shows the active vehicle count.\n\nImportant boundary: the Android operational screens still use on-device SQLite. The web vehicle register is cloud-backed, but it does not yet sync with the Android SQLite database or the trip/expense records. Do not assume records entered on Android will appear on web. The next engineering milestone should be an explicit, account-scoped mobile sync design with migration/recovery tests before enabling cloud writes from the device.\n\n## 6. Run the apps
+## 5. Current implementation status
+
+The authenticated web companion includes a workspace-scoped vehicle and driver register at `/vehicles`.
+
+The Android app now has an explicit, one-way cloud backup action in Truck profile. It backs up the local primary truck and saved driver register to the signed-in owner's workspace. It uses stable device-scoped source keys, account binding, per-record backup checkpoints and conflict checks. A device cannot silently copy its local records into a different owner's workspace. Repeated backups are idempotent, and remote edits pause backup instead of being overwritten.
+
+Scope is intentionally limited: this is not full two-way sync. It does not upload trips, collections, expenses, driver settlements or assignment history, and it does not download web edits to Android. Trip and financial records remain local-only. Do not treat this as a complete backup of the transport business.
+
+## 6. Run the apps
 
 ```bash
 pnpm --filter web dev
