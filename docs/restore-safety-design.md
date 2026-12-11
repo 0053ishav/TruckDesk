@@ -1,6 +1,6 @@
 # Guarded local restore — safety design
 
-**Status:** Design decision for the next implementation milestone. No import or restore code is enabled by this document.
+**Status:** Atomic restore engine implemented and covered by SQLite tests. No file picker, import UI or owner-confirmation screen is enabled yet.
 
 ## Objective
 
@@ -95,18 +95,18 @@ A simple “sign in with the same email” check is not sufficient because the e
 
 ## Implementation sequence
 
-1. Add a pure parser/preflight validator with unit tests; it must not access SQLite or Supabase.
-2. Added migration 11 with a durable restore marker and tests requiring every cloud backup entry point to fail closed when the marker is set.
-3. Add atomic restore into an empty database, with row-count and financial reconciliation verification.
-4. Add a file picker and a confirmation/review screen only after the parser and transaction tests pass.
-5. Implement cloud reconciliation as a separate milestone. Do not weaken the restore gate to make the backup buttons appear functional.
+1. Complete: pure preflight validation for the entire schema-v11 export, with unit tests and no SQLite/Supabase side effects.
+2. Complete: migration 11 adds a durable restore marker; all five cloud backup entry points fail closed while it is set.
+3. Complete: atomic restore into an empty database inserts all eight tables in dependency order, verifies row counts and foreign keys, calculates reconciliation totals, and sets the cloud-backup marker in the same transaction.
+4. Next: add a file picker and owner confirmation/review screen. Require an authenticated owner and verified workspace before enabling the UI; do not claim export provenance is cryptographically verified.
+5. Later: implement cloud reconciliation as a separate milestone. Do not weaken the restore gate to make backup buttons appear functional.
 
 ## Acceptance criteria
 
 - Invalid, unsupported, duplicate-ID, broken-reference, invalid-money and overpaid-settlement payloads are rejected before any database mutation.
 - A non-empty target database is rejected without changing any row.
 - A valid export restores all eight tables with IDs, assignment history, timestamps and integer paise preserved.
-- An injected failure during any insert rolls back all eight tables.
+- An injected failure during an insert rolls back all eight tables and leaves the cloud-backup marker clear.
 - Re-running restore against the now non-empty database is rejected; no duplicates are created.
 - A restored database cannot run any cloud backup action until explicit reconciliation has completed.
 - No cloud checkpoint or account/workspace identity is imported from the file.
