@@ -4,6 +4,8 @@ import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/sign-out-button";
 
 
+export const instant = false;
+
 export default async function Home() {
   const supabase = await createClient();
   const { data, error: claimsError } = await supabase.auth.getClaims();
