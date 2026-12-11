@@ -505,7 +505,8 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     DROP TRIGGER IF EXISTS trg_driver_settlements_due_insert;
     CREATE TRIGGER trg_driver_settlements_due_insert
     BEFORE INSERT ON driver_settlements
-    WHEN typeof(NEW.amount_due_paise) != 'integer' OR NEW.amount_due_paise < 0
+    WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+      AND (typeof(NEW.amount_due_paise) != 'integer' OR NEW.amount_due_paise < 0)
     BEGIN
       SELECT RAISE(ABORT, 'driver settlement due must be a non-negative integer number of paise');
     END;
@@ -513,7 +514,8 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     DROP TRIGGER IF EXISTS trg_driver_settlements_due_update;
     CREATE TRIGGER trg_driver_settlements_due_update
     BEFORE UPDATE OF amount_due_paise ON driver_settlements
-    WHEN typeof(NEW.amount_due_paise) != 'integer'
+    WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+      AND (typeof(NEW.amount_due_paise) != 'integer'
       OR NEW.amount_due_paise < 0
       OR NEW.amount_due_paise < COALESCE((
         SELECT SUM(amount_paise) FROM driver_settlement_payments
@@ -526,7 +528,8 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     DROP TRIGGER IF EXISTS trg_driver_settlement_payments_amount_insert;
     CREATE TRIGGER trg_driver_settlement_payments_amount_insert
     BEFORE INSERT ON driver_settlement_payments
-    WHEN typeof(NEW.amount_paise) != 'integer'
+    WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+      AND (typeof(NEW.amount_paise) != 'integer'
       OR NEW.amount_paise <= 0
       OR COALESCE((
         SELECT SUM(amount_paise) FROM driver_settlement_payments
@@ -542,7 +545,8 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     DROP TRIGGER IF EXISTS trg_driver_settlement_payments_amount_update;
     CREATE TRIGGER trg_driver_settlement_payments_amount_update
     BEFORE UPDATE OF amount_paise, settlement_id ON driver_settlement_payments
-    WHEN typeof(NEW.amount_paise) != 'integer'
+    WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+      AND (typeof(NEW.amount_paise) != 'integer'
       OR NEW.amount_paise <= 0
       OR COALESCE((
         SELECT SUM(amount_paise) FROM driver_settlement_payments
