@@ -77,8 +77,9 @@ export async function backupDriverSettlementsToCloud(
   database: SQLiteDatabase,
   supabase: SupabaseClient<Database>,
   userId: string,
+  reconciliationToken?: symbol,
 ): Promise<CloudDriverSettlementBackupResult> {
-  await assertCloudBackupAllowed(database);
+  await assertCloudBackupAllowed(database, reconciliationToken);
   const state = await database.getFirstAsync<BackupState>(
     'SELECT user_id, workspace_id, device_id FROM cloud_backup_state WHERE id = 1',
   );
