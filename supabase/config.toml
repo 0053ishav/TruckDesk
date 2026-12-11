@@ -1,7 +1,9 @@
 project_id = "truck-desk"
 
+# Clerk session JWTs are verified by @supabase/server (auth = "user").
+# Bypass the legacy gateway verifier, which rejects this RS256 third-party JWT.
 [functions.bootstrap-owner]
-verify_jwt = true
+verify_jwt = false
 
 [functions.sync-clerk-user]
-verify_jwt = true
+verify_jwt = false
