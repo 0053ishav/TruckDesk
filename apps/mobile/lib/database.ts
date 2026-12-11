@@ -297,6 +297,21 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       );
     `,
   },
+  {
+    version: 8,
+    name: 'freight collection cloud backup checkpoints',
+    sql: `
+      ALTER TABLE cloud_backup_state ADD COLUMN last_collection_backup_at TEXT;
+
+      CREATE TABLE cloud_trip_collection_backup_records (
+        collection_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_created_at TEXT NOT NULL
+      );
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
