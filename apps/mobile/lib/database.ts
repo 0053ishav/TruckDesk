@@ -560,6 +560,17 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     END;
   `,
 },
+{
+  version: 16,
+  name: 'mirror cloud vehicle archive state',
+  sql: `
+    ALTER TABLE trucks ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1
+      CHECK (is_active IN (0, 1));
+    DROP TRIGGER IF EXISTS trg_sync_outbox_trucks_insert;
+    DROP TRIGGER IF EXISTS trg_sync_outbox_trucks_update;
+    DROP TRIGGER IF EXISTS trg_sync_outbox_trucks_delete;
+  `,
+},
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
