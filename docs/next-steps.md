@@ -60,7 +60,7 @@ Backup uses stable device-scoped source keys, account binding, per-record checkp
 
 Android Settings → Data & Privacy now exports all eight local operational tables, including assignment history, as a versioned JSON file on Android (user-selected folder) and JSON text on iOS/web. Version 2 preserves the opaque source-device ID needed for safe cloud reconciliation, but does not export account/workspace identity or backup checkpoints. Android native restore is owner-only, atomic and limited to an empty database.
 
-Cloud backup remains deliberately one-way and partial. Assignment history is not included in cloud backup, web edits are not downloaded to Android, and restoring to a replacement device is not supported. Do not delete local SQLite data or rely on the cloud copy as the only business record.
+Cloud backup remains deliberately one-way and partial. Assignment history is not included in cloud backup and web edits are not downloaded to Android. Replacement-device restore is supported into an empty local database; version 2 exports can then reconcile against existing cloud records using the original device-scoped source keys. Version 1 exports without that provenance remain local-only. Do not delete local SQLite data or rely on the cloud copy as the only business record.
 
 ## 6. Run the apps
 
