@@ -42,6 +42,11 @@ Repository-only source-key migrations that must be applied to the existing Supab
 3. `20261211170000_add_trip_collection_mobile_backup_keys.sql` — freight collections.
 4. `20261211180000_add_trip_expense_mobile_backup_keys.sql` — trip expenses.
 5. `20261211190000_add_driver_settlement_mobile_backup_keys.sql` — driver settlement due and individual payments.
+6. `20261211100000_bootstrap_first_owner.sql` — secure first-owner workspace bootstrap RPC.
+7. `20261211200000_add_workspace_change_feed.sql` — private workspace change feed and pull RPC.
+8. `20261211210000_add_financial_sync_versions.sql` — server-side revision safeguards for financial rows.
+9. `20261211220000_add_assignment_sync_versions.sql` — server-side assignment revision safeguards.
+10. `20261212090000_migrate_supabase_auth_to_clerk.sql` — direct Clerk user IDs and removal of the Supabase Auth identity dependency.
 
 Do not put a service-role/secret key or owner allowlist into either app's public environment variables. Do not reapply the squashed baseline to the existing cloud project or rewrite remote migration history.
 
