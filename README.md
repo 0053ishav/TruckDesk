@@ -5,7 +5,7 @@ Android-first operations software for small truck owners, starting with one real
 - Owner-first trip and money tracking: vehicles, drivers, trips, freight collections, expenses and driver settlements.
 - Shared Supabase backend foundation with workspace-level isolation.
 - Expo/React Native Android app is primary; Next.js web portal is companion.
-- Mobile workflow remains SQLite-first and offline-capable; cloud sync is not yet implemented.
+- Mobile workflow is SQLite-first and offline-capable, with automatic workspace sync and a durable local outbox/inbox.
 - Vehicle compliance, documents, reminders and official-service guidance are a separate logical module.
 - Truck Desk is independent and does not process government payments or claim government verification.
 
