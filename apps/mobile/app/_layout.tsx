@@ -1,10 +1,9 @@
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { SQLiteProvider } from 'expo-sqlite';
+import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { useSQLiteContext } from 'expo-sqlite';
 import 'react-native-reanimated';
 
 import { initializeDatabase } from '@/lib/database';
