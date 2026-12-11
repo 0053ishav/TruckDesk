@@ -164,6 +164,8 @@ export async function restoreLocalBusinessData(
   const payload = value as TruckDeskLocalExport;
   const summary = buildResult(payload);
 
+  let verifiedTotalsPaise = summary.totalsPaise;
+
   await database.withExclusiveTransactionAsync(async (transaction) => {
     const version = await transaction.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version',
@@ -193,6 +195,30 @@ export async function restoreLocalBusinessData(
       }
     }
 
+    const [
+      freightRows,
+      collectionRows,
+      expenseRows,
+      dueRows,
+      paymentRows,
+    ] = await Promise.all([
+      transaction.getAllAsync<ExportRow>('SELECT agreed_freight_paise AS amount FROM trips'),
+      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM trip_collections'),
+      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM trip_expenses'),
+      transaction.getAllAsync<ExportRow>('SELECT amount_due_paise AS amount FROM driver_settlements'),
+      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM driver_settlement_payments'),
+    ]);
+    verifiedTotalsPaise = {
+      agreedFreight: sumPaise(freightRows, 'amount'),
+      collections: sumPaise(collectionRows, 'amount'),
+      expenses: sumPaise(expenseRows, 'amount'),
+      driverDue: sumPaise(dueRows, 'amount'),
+      driverPayments: sumPaise(paymentRows, 'amount'),
+    };
+    if (JSON.stringify(verifiedTotalsPaise) !== JSON.stringify(summary.totalsPaise)) {
+      throw new Error('Restore financial reconciliation failed; the transaction will be rolled back.');
+    }
+
     const foreignKeyErrors = await transaction.getAllAsync<{ table: string }>(
       'PRAGMA foreign_key_check',
     );
@@ -213,5 +239,5 @@ export async function restoreLocalBusinessData(
     }
   });
 
-  return { ...summary, restoredAt: new Date().toISOString() };
+  return { ...summary, totalsPaise: verifiedTotalsPaise, restoredAt: new Date().toISOString() };
 }
