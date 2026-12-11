@@ -690,6 +690,7 @@ test('local business export is versioned and includes every operational ledger',
     assert.equal(exported.sourceDeviceId, 'source-device-1');
     assert.ok(Number.isNaN(Date.parse(exported.exportedAt)) === false);
     assert.equal(exported.data.trucks.length, 1);
+    assert.equal(exported.data.trucks[0].is_active, 1);
     assert.equal(exported.data.drivers.length, 1);
     assert.equal(exported.data.truckDriverAssignments.length, 1);
     assert.equal(exported.data.trips[0].agreed_freight_paise, 12500000);
@@ -2470,6 +2471,7 @@ async function createCompleteRestoreFixture() {
 
 test('atomic restore preserves operational records and pauses cloud backup in the same commit', async () => {
   const { source, payload, tripId } = await createCompleteRestoreFixture();
+  payload.data.trucks[0].is_active = 0;
   const target = new NodeSqliteAdapter();
   try {
     await initializeDatabase(target);
@@ -2506,6 +2508,10 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     });
     assert.equal(result.cloudBackupPaused, true);
     assert.equal(result.cloudReconciliationAvailable, true);
+
+    const restoredTruck = await target.getFirstAsync("SELECT is_active FROM trucks WHERE id = 'primary-truck'");
+    assert.equal(restoredTruck.is_active, 0);
+    assert.equal(await getTruckDriverProfile(target), null);
 
     const restoredTrip = await target.getFirstAsync(
       'SELECT id, origin, destination, agreed_freight_paise FROM trips WHERE id = ?',
