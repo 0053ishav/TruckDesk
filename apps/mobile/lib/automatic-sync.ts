@@ -42,9 +42,6 @@ function uuid(): string {
 function dateOnly(value: string | null | undefined): string | null {
   return value ? value.slice(0, 10) : null;
 }
-function localTimestamp(row: Record<string, any>, entity: Entity): string {
-  return String(row.updated_at ?? row.created_at ?? row.assigned_at ?? '');
-}
 function assertPayload(value: unknown): Record<string, any> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Cloud sync received an invalid record.');
@@ -167,7 +164,7 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
     if (entity === 'collection' || entity === 'expense' || entity === 'settlement' || entity === 'payment') {
       const table = entity === 'collection' ? 'trip_collections' : entity === 'expense' ? 'trip_expenses' : entity === 'settlement' ? 'driver_settlements' : 'driver_settlement_payments';
       await db.runAsync(`UPDATE ${table} SET voided_at = COALESCE(voided_at, ?), void_reason = COALESCE(void_reason, ?) WHERE id = ?`,
-        change.revision, 'Removed in cloud; retained locally for financial history.', localId);
+        new Date().toISOString(), 'Removed in cloud; retained locally for financial history.', localId);
     } else if (entity === 'driver') {
       await db.runAsync('UPDATE drivers SET is_active = 0 WHERE id = ?', localId);
     } else if (entity === 'assignment') {
@@ -252,6 +249,7 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
   } else if (entity === 'settlement') {
     const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
     if (!tripId) throw new Error('A cloud driver settlement arrived before its trip. It will retry automatically.');
+    if (p.amount_due_paise === null || p.amount_due_paise === undefined) throw new Error('This cloud settlement has no recorded amount due, which the current mobile ledger cannot represent. The record remains safely in the sync inbox.');
     await db.runAsync(
       `INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at, voided_at, void_reason)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
@@ -358,6 +356,7 @@ async function syncLocalRow(
     }
   } else {
     const remoteUpdatedAt = String(remote.updated_at ?? remote.created_at ?? remote.assigned_from ?? '');
+    if (!remote && mapping.last_remote_updated_at) return; // A cloud deletion is authoritative; do not recreate it.
     if (mapping.last_remote_updated_at && remoteUpdatedAt !== mapping.last_remote_updated_at) {
       return; // Cloud wins; the second pull applies the newer server version.
     }
@@ -365,6 +364,7 @@ async function syncLocalRow(
       const updatePayload = entity === 'assignment' ? cloudPayload : { ...cloudPayload, updated_at: new Date().toISOString() };
       let updateQuery = client.from(table).update(updatePayload).eq('id', mapping.remote_id).eq('workspace_id', workspaceId);
       if (remote.updated_at) updateQuery = updateQuery.eq('updated_at', remote.updated_at);
+      else if (remote.created_at) updateQuery = updateQuery.eq('created_at', remote.created_at);
       const selectedColumns = entity === 'assignment' ? 'id, created_at' : 'id, updated_at, created_at';
       const { data: updated, error } = await updateQuery.select(selectedColumns).maybeSingle();
       if (error) throw error;
