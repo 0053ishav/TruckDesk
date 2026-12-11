@@ -236,7 +236,7 @@ export default function TruckProfileScreen() {
       setCloudBackupAt(result.backedUpAt);
       showAlert({
         title: 'Cloud backup complete',
-        message: `Truck backed up. ${result.driversBackedUp} driver record(s) backed up, including ${result.archivedDriversBackedUp} archived. Trip and financial records are not included yet.`,
+        message: `Truck backed up. ${result.driversBackedUp} driver record(s) backed up, including ${result.archivedDriversBackedUp} archived. Trip records have a separate backup action below; financial child records are not included yet.`,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Cloud backup could not be completed.';
