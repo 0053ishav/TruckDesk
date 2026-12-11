@@ -32,6 +32,7 @@ import {
   createTripCollection,
   listTripCollections,
   getTruckDriverProfile,
+  exportLocalBusinessData,
   initializeDatabase,
   listTrips,
   listDrivers,
@@ -213,6 +214,66 @@ test('truck profile and trip cloud backups are idempotent and keep local records
     assert.equal(localTrips.length, 1);
     assert.equal(localTrips[0].id, tripId);
     assert.equal(localTrips[0].agreedFreightPaise, 12500000);
+  } finally {
+    database.close();
+  }
+});
+
+test('local business export is versioned and includes every operational ledger', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-10',
+      agreedFreightPaise: 12500000,
+      notes: 'Export test',
+    });
+    await createTripCollection(database, tripId, {
+      amountPaise: 2500000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-10',
+      note: 'Advance',
+    });
+    await createTripExpense(database, tripId, {
+      amountPaise: 500000,
+      category: 'diesel',
+      expenseDate: '2026-12-10',
+      note: 'Diesel',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 1500000,
+      note: 'Trip settlement',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000,
+      paidDate: '2026-12-10',
+      note: 'Partial payment',
+    });
+
+    const exported = await exportLocalBusinessData(database);
+    assert.equal(exported.format, 'truck-desk-local-export');
+    assert.equal(exported.formatVersion, 1);
+    assert.equal(exported.databaseSchemaVersion, 10);
+    assert.equal(exported.moneyUnit, 'INR paise');
+    assert.equal(exported.source, 'local-device-sqlite');
+    assert.ok(Number.isNaN(Date.parse(exported.exportedAt)) === false);
+    assert.equal(exported.data.trucks.length, 1);
+    assert.equal(exported.data.drivers.length, 1);
+    assert.equal(exported.data.truckDriverAssignments.length, 1);
+    assert.equal(exported.data.trips[0].agreed_freight_paise, 12500000);
+    assert.equal(exported.data.tripCollections[0].amount_paise, 2500000);
+    assert.equal(exported.data.tripExpenses[0].amount_paise, 500000);
+    assert.equal(exported.data.driverSettlements[0].amount_due_paise, 1500000);
+    assert.equal(exported.data.driverSettlementPayments[0].amount_paise, 300000);
+    assert.equal('cloud_backup_state' in exported.data, false);
   } finally {
     database.close();
   }
