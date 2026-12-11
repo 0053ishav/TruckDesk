@@ -14,12 +14,16 @@ describe("calculateTripFinancials", () => {
         { amountPaise: 50_000, category: "toll" },
       ],
       driverPaymentDuePaise: 100_000,
+      driverPayments: [{ amountPaise: 40_000 }, { amountPaise: 10_000 }],
     });
 
     expect(result.totalCollectedPaise).toBe(500_000);
     expect(result.remainingFreightPaise).toBe(500_000);
     expect(result.totalOperatingExpensesPaise).toBe(200_000);
     expect(result.driverPaymentDuePaise).toBe(100_000);
+    expect(result.totalDriverPaidPaise).toBe(50_000);
+    expect(result.remainingDriverPaymentPaise).toBe(50_000);
+    expect(result.recordedCashPositionPaise).toBe(250_000);
     expect(result.tripContributionPaise).toBe(700_000);
   });
 
@@ -71,4 +75,45 @@ describe("calculateTripFinancials", () => {
     expect(result.driverPaymentDuePaise).toBe(0);
     expect(result.tripContributionPaise).toBe(0);
   });
+  it("reconciles the full cash position without changing estimated trip contribution", () => {
+    const result = calculateTripFinancials({
+      freightAmountPaise: 2_000_000,
+      collections: [
+        { amountPaise: 500_000, type: "advance" },
+        { amountPaise: 700_000, type: "subsequent" },
+      ],
+      expenses: [
+        { amountPaise: 300_000, category: "diesel" },
+        { amountPaise: 50_000, category: "toll" },
+      ],
+      driverPaymentDuePaise: 250_000,
+      driverPayments: [
+        { amountPaise: 100_000 },
+        { amountPaise: 50_000 },
+      ],
+    });
+
+    expect(result.totalCollectedPaise).toBe(1_200_000);
+    expect(result.remainingFreightPaise).toBe(800_000);
+    expect(result.totalOperatingExpensesPaise).toBe(350_000);
+    expect(result.driverPaymentDuePaise).toBe(250_000);
+    expect(result.totalDriverPaidPaise).toBe(150_000);
+    expect(result.remainingDriverPaymentPaise).toBe(100_000);
+    expect(result.recordedCashPositionPaise).toBe(700_000);
+    expect(result.tripContributionPaise).toBe(1_400_000);
+  });
+
+  it("keeps negative recorded cash position visible", () => {
+    const result = calculateTripFinancials({
+      freightAmountPaise: 100_000,
+      collections: [{ amountPaise: 20_000, type: "advance" }],
+      expenses: [{ amountPaise: 80_000, category: "diesel" }],
+      driverPaymentDuePaise: 30_000,
+      driverPayments: [{ amountPaise: 10_000 }],
+    });
+
+    expect(result.recordedCashPositionPaise).toBe(-70_000);
+    expect(result.remainingDriverPaymentPaise).toBe(20_000);
+  });
+
 });
