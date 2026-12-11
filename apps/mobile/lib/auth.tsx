@@ -43,7 +43,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       setSession(null); setWorkspaceCheck(null);
       setWorkspaceError(cause instanceof Error ? cause.message : "Could not verify your Truck Desk identity.");
     }
-  }, [clerkIsSignedIn, clerkUser?.id, clerkUser?.primaryEmailAddress?.emailAddress]);
+  }, [clerkIsSignedIn, clerkUser]);
   useEffect(() => {
     if (!isLoaded) return;
     let active = true;
