@@ -4,8 +4,8 @@ import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
-import { useCallback, useEffect, useRef } from "react";
-import { AppState, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Pressable, Text, View } from "react-native";
 import "react-native-reanimated";
 import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
@@ -37,12 +37,28 @@ function RootLayoutNav() {
   const { session, isSignedIn, isLoading, hasWorkspace, isConfigured, workspaceId } = useAuth();
   const database = useSQLiteContext();
   const syncRunning = useRef(false);
+  const [syncStatus, setSyncStatus] = useState("");
   const runSync = useCallback(async () => {
     if (!session || !workspaceId || syncRunning.current) return;
     syncRunning.current = true;
-    try { await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId); }
-    catch (error) { console.warn("Truck Desk automatic sync will retry:", error); }
-    finally { syncRunning.current = false; }
+    setSyncStatus("Syncing cloud records…");
+    try {
+      await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
+      const [pendingOutbox, pendingInbox] = await Promise.all([
+        database.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM sync_outbox WHERE delivered_at IS NULL"),
+        database.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL", workspaceId),
+      ]);
+      const pending = (pendingOutbox?.count ?? 0) + (pendingInbox?.count ?? 0);
+      setSyncStatus(pending > 0
+        ? `${pending} cloud changes still need attention. Tap to retry.`
+        : `Cloud synced at ${new Date().toLocaleTimeString()}. Tap to sync again.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown sync error";
+      console.warn("Truck Desk automatic sync will retry:", error);
+      setSyncStatus(`Sync paused: ${message}. Tap to retry.`);
+    } finally {
+      syncRunning.current = false;
+    }
   }, [database, session, workspaceId]);
   useEffect(() => {
     void runSync();
@@ -51,7 +67,7 @@ function RootLayoutNav() {
   }, [runSync, pathname]);
   const authLoading = !isConfigured || isLoading || (isSignedIn && !session) || (!!session && hasWorkspace === null);
   return <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-    <AppAlertProvider><Stack>
+    <AppAlertProvider><View style={{ flex: 1 }}><Stack>
       <Stack.Protected guard={authLoading}><Stack.Screen name="loading" options={{ headerShown: false }} /></Stack.Protected>
       <Stack.Protected guard={isConfigured && !isLoading && !isSignedIn}><Stack.Screen name="login" options={{ headerShown: false }} /></Stack.Protected>
       <Stack.Protected guard={isConfigured && !isLoading && isSignedIn && !!session && hasWorkspace === false}><Stack.Screen name="onboarding" options={{ headerShown: false }} /></Stack.Protected>
@@ -63,6 +79,27 @@ function RootLayoutNav() {
         <Stack.Screen name="trip-details" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: "modal" }} />
       </Stack.Protected>
-    </Stack></AppAlertProvider>
+    </Stack>
+    {session && hasWorkspace === true && syncStatus ? (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={syncStatus}
+        onPress={() => { void runSync(); }}
+        style={{
+          position: "absolute",
+          left: 12,
+          right: 12,
+          bottom: 82,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          borderRadius: 12,
+          backgroundColor: syncStatus.startsWith("Sync paused") ? "#7A2E2E" : "#173B5E",
+          elevation: 5,
+        }}
+      >
+        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700", textAlign: "center" }}>{syncStatus}</Text>
+      </Pressable>
+    ) : null}
+    </View></AppAlertProvider>
   </ThemeProvider>;
 }
