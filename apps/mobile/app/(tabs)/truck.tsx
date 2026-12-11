@@ -174,7 +174,7 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>DATA & PRIVACY</Text>
-        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Local SQLite is primary; staged one-way cloud backup is available" value="LOCAL + CLOUD" />
+        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Local SQLite is primary; automatic workspace sync is enabled" value="LOCAL + CLOUD" />
         <View style={styles.exportCard}>
           <Text style={styles.exportTitle}>Export your business records</Text>
           <Text style={styles.exportText}>Prepare a versioned JSON export of the truck, driver register, assignment history, trips, collections, expenses and driver payments stored on this device.</Text>
@@ -212,8 +212,8 @@ export default function TruckScreen() {
           )}
         </View>
         <View style={styles.warningCard}>
-          <Text style={styles.warningTitle}>Cloud backup is manual and partial</Text>
-          <Text style={styles.warningText}>Separate actions back up the truck and driver register, trips, freight collections, trip expenses, driver settlement obligations and actual payments. Run them in order from Truck profile. Cloud backup is one-way: assignment history, restore to a new device and web-to-mobile sync are not supported yet. Keep this device&apos;s data and a separate export safe.</Text>
+          <Text style={styles.warningTitle}>Automatic cloud sync</Text>
+          <Text style={styles.warningText}>Truck Desk automatically synchronizes supported vehicle, driver, assignment, trip and financial records with your owner workspace. Check the sync status banner for pending changes or errors, and tap it to retry. Automatic sync is not a replacement for a separate recovery export; keep your JSON export safe.</Text>
         </View>
         <View style={styles.privacyCard}>
           <Text style={styles.privacyTitle}>Keep sensitive documents out</Text>
