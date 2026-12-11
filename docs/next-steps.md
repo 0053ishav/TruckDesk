@@ -33,7 +33,7 @@ Follow [Authentication and first-owner setup](./authentication.md). In short:
 - This is a development setup with no legacy Supabase Auth accounts. Apply the Clerk identity migration to the intended development database, then deploy `sync-clerk-user` and `bootstrap-owner` with JWT verification enabled.
 - Set the server-only Edge Function secrets `CLERK_SECRET_KEY` and `TRUCK_DESK_OWNER_EMAIL`.
 - Configure email/password and Google OAuth providers and redirect URLs in Clerk, not Supabase Auth.
-- Apply the mobile source-key migrations listed below before using the matching Android backup action.
+- Apply the new timestamped migrations below in order after confirming the existing baseline and history markers are already recorded remotely. These include the workspace change feed, sync revision safeguards and Clerk identity migration.
 
 Repository-only source-key migrations that must be applied to the existing Supabase project before using each matching backup action:
 
@@ -49,18 +49,24 @@ Do not put a service-role/secret key or owner allowlist into either app's public
 
 The authenticated web companion includes a workspace-scoped vehicle and driver register at `/vehicles`.
 
-The Android app remains SQLite-first and has separate, explicit one-way cloud backup actions. In dependency order, these back up:
-- The local primary truck and saved driver register.
+The Android app remains SQLite-first. Automatic two-way workspace synchronization is implemented for the eight operational record types:
+
+- Vehicles and drivers, including archive state.
+- Vehicle/driver assignment history.
 - Trip headers and their original vehicle/driver links.
 - Each freight collection as an independent receipt.
 - Each trip expense as an independent ledger row.
-- Driver payment obligation first, then each actual/partial payment as a separate row.
+- Driver settlement obligations and each actual/partial payment as separate rows.
 
-Backup uses stable device-scoped source keys, account binding, per-record checkpoints and conflict checks. Repeated attempts are designed to be idempotent. Cloud-side voids are preserved; mobile backup does not unvoid or overwrite them. Local edits/deletions after backup pause the operation rather than silently rewriting financial history.
+The sync coordinator verifies workspace membership, pulls a bounded server-revision change feed into a durable local inbox, applies supported cloud changes in dependency order, uploads local outbox records only after the cloud pull is caught up and no inbox items remain unresolved, then pulls again to confirm server state. Cloud revisions win concurrent edit races. Financial corrections remain void/reversal records; the sync layer does not intentionally delete financial history.
 
-Android Settings → Data & Privacy now exports all eight local operational tables, including assignment history, as a versioned JSON file on Android (user-selected folder) and JSON text on iOS/web. Version 2 preserves the opaque source-device ID needed for safe cloud reconciliation, but does not export account/workspace identity or backup checkpoints. Android native restore is owner-only, atomic and limited to an empty database.
+The Android app starts sync when the signed-in workspace becomes ready, when the app returns to the foreground, and as the user navigates. A persistent in-app status banner reports active sync, successful sync, pending changes or errors. Tap the banner to retry. This is foreground synchronization, not a guaranteed background service; if connectivity returns while the app remains open, resume the app or tap the banner to retry.
 
-Cloud backup remains deliberately one-way and partial. Assignment history is not included in cloud backup and web edits are not downloaded to Android. Replacement-device restore is supported into an empty local database; version 2 exports can then reconcile against existing cloud records using the original device-scoped source keys. Version 1 exports without that provenance remain local-only. Do not delete local SQLite data or rely on the cloud copy as the only business record.
+The profile screen no longer exposes the older independent one-way backup buttons because they could compete with the automatic sync path. Internal source-key backup helpers remain for the owner-confirmed reconciliation of version 2 local exports. Keep local SQLite intact and maintain a separate JSON export; automatic sync is not a substitute for a recovery export.
+
+Android Settings → Data & Privacy exports all eight local operational tables, including assignment history, as a versioned JSON file. Version 2 preserves the opaque source-device ID needed for safe cloud reconciliation, but does not export account/workspace identity or backup checkpoints. Native restore is owner-only, atomic and limited to an empty database. Reconciliation against existing cloud records is required before the restore safety lock is cleared. Version 1 exports without device provenance remain local-only.
+
+**Important deployment boundary:** automatic sync is implemented in the repository but is not live until the Supabase migrations and Edge Functions are applied to the intended development project and Clerk Third-Party Auth is configured. CI success does not prove live RLS or device synchronization.
 
 ## 6. Run the apps
 
@@ -86,12 +92,13 @@ For Android native verification, use the CI debug-APK job and then install/test 
 
 ## 8. Next implementation priorities
 
-1. Verify the local export and current financial reconciliation on a physical Android device.
-2. Complete native Android CI/APK verification.
-3. Guarded restore validation and the atomic restore engine are implemented; see [restore-safety-design.md](./restore-safety-design.md). The engine restores only into an empty schema-v12 database, verifies row counts and foreign keys, returns reconciliation totals, and sets the durable cloud-backup lock in the same transaction. Rollback, non-empty-target and checkpoint-state rejection are covered by tests.
-4. Complete CI and physical Android verification of the owner-only restore workflow: file selection/cancellation, invalid files, manager/viewer denial, owner confirmation, successful restore, restart persistence and cloud-backup blocking. Do not add merge or overwrite.
-5. Extend file-based export to iOS/web and verify large-export behavior. Android now writes a timestamped JSON file to a user-selected folder.
-6. Owner-confirmed cloud reconciliation is now implemented for version 2 exports with a source-device ID. It replays profile, trip, collection, expense and settlement/payment backups in dependency order and clears the safety lock only after all checks succeed. Version 1 exports without device provenance remain local-only. Complete recovery and data deletion procedures before production use.
+1. Fixes in the automatic sync path are covered by registration-normalization and vehicle archive propagation tests. Run the full CI suite after every sync change.
+2. Configure Clerk and Supabase Third-Party Auth, then apply the timestamped development migrations in order and deploy `sync-clerk-user` and `bootstrap-owner`.
+3. Verify live sign-up, sign-in, first-owner workspace bootstrap, membership RLS and profile provisioning.
+4. Complete physical Android acceptance testing: create a truck, driver, trip, multiple freight collections, expenses, driver due and partial payments; verify the same records from a second device and from the web register.
+5. Test offline edits, reconnect/retry, concurrent edits, cloud archive/reactivation, pending sync errors and restart recovery.
+6. Complete the owner-only local restore workflow on a physical device: file selection/cancellation, invalid files, manager/viewer denial, owner confirmation, successful restore, restart persistence and cloud reconciliation.
+7. Complete recovery and data deletion procedures before production use.
 
 ## Safety
 
