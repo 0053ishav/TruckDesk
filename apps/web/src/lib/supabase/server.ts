@@ -2,7 +2,7 @@ import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { auth } from "@clerk/nextjs/server";
 import type { Database } from "@truck-desk/domain";
 import { env } from "@/lib/env";
-/** Server client using Clerk's session token and resolving the internal Truck Desk profile. */
+/** Server client authenticated by Clerk; profile provisioning preserves legacy workspace ownership. */
 export async function createClient() {
   if (!env.supabaseUrl || !env.supabasePublishableKey) throw new Error("Configure Supabase URL and publishable key in apps/web/.env.");
   const { userId, getToken } = await auth();
