@@ -49,7 +49,7 @@ Do not put a service-role/secret key or owner allowlist into either app's public
 
 The authenticated web companion includes a workspace-scoped vehicle and driver register at `/vehicles`.
 
-The Android app remains SQLite-first and has separate, explicit one-way backup actions. In dependency order, these back up:
+The Android app remains SQLite-first and has separate, explicit one-way cloud backup actions. In dependency order, these back up:
 - The local primary truck and saved driver register.
 - Trip headers and their original vehicle/driver links.
 - Each freight collection as an independent receipt.
@@ -58,7 +58,9 @@ The Android app remains SQLite-first and has separate, explicit one-way backup a
 
 Backup uses stable device-scoped source keys, account binding, per-record checkpoints and conflict checks. Repeated attempts are designed to be idempotent. Cloud-side voids are preserved; mobile backup does not unvoid or overwrite them. Local edits/deletions after backup pause the operation rather than silently rewriting financial history.
 
-This is deliberately one-way and partial. Assignment history is not included, web edits are not downloaded to Android, and this is not a complete cloud backup, restore or business-record export. Do not delete local SQLite data or rely on the cloud copy as the only business record.
+Android Settings → Data & Privacy now offers a versioned JSON-text export of all eight local operational tables, including assignment history. It is shared through the Android share sheet. It is not yet a downloadable attachment or import/restore workflow; the receiving app's completeness cannot be verified.
+
+Cloud backup remains deliberately one-way and partial. Assignment history is not included in cloud backup, web edits are not downloaded to Android, and restoring to a replacement device is not supported. Do not delete local SQLite data or rely on the cloud copy as the only business record.
 
 ## 6. Run the apps
 
@@ -82,6 +84,14 @@ pnpm --filter mobile test:database
 
 For Android native verification, use the CI debug-APK job and then install/test on a physical device. A successful JS export is not proof that the native Android build or device flow works.
 
+## 8. Next implementation priorities
+
+1. Verify the local export and current financial reconciliation on a physical Android device.
+2. Complete native Android CI/APK verification.
+3. Design and implement a guarded import/restore flow only after defining conflict handling, account binding and duplicate prevention.
+4. Add a real file-based export/backup attachment flow; the current share-sheet JSON text is a limited handoff.
+5. Complete recovery and data deletion procedures before production use.
+
 ## Safety
 
-Never share a service-role/secret key. Do not run `supabase db reset` against the cloud project. Do not use real personal data until onboarding, RLS tests, backups and recovery are complete. Keep SQLite intact. The backup is one-way and partial; do not treat it as a complete business-record backup.
+Never share a service-role/secret key. Do not run `supabase db reset` against the cloud project. Do not use real personal data until onboarding, RLS tests, backups and recovery are complete. Keep SQLite intact. Neither the partial cloud backup nor the JSON-text share action is a proven restore point.
