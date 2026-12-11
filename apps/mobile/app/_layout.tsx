@@ -37,16 +37,24 @@ function RootLayoutNav() {
   const { session, isSignedIn, isLoading, hasWorkspace, isConfigured, workspaceId } = useAuth();
   const database = useSQLiteContext();
   const syncRunning = useRef(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const retryAttempt = useRef(0);
+  const retrySync = useRef<() => void>(() => {});
   const [syncStatus, setSyncStatus] = useState("");
   const runSync = useCallback(async () => {
     if (!session || !workspaceId || syncRunning.current) return;
     syncRunning.current = true;
+    if (retryTimer.current) {
+      clearTimeout(retryTimer.current);
+      retryTimer.current = null;
+    }
     try {
       await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
       const [pendingOutbox, pendingInbox] = await Promise.all([
         database.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM sync_outbox WHERE delivered_at IS NULL"),
         database.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL", workspaceId),
       ]);
+      retryAttempt.current = 0;
       const pending = (pendingOutbox?.count ?? 0) + (pendingInbox?.count ?? 0);
       setSyncStatus(pending > 0
         ? `${pending} cloud changes still need attention. Tap to retry.`
@@ -54,16 +62,29 @@ function RootLayoutNav() {
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown sync error";
       console.warn("Truck Desk automatic sync will retry:", error);
-      setSyncStatus(`Sync paused: ${message}. Tap to retry.`);
+      setSyncStatus(`Sync paused: ${message}. Retrying automatically while the app is active; tap to retry now.`);
+      if (AppState.currentState === "active") {
+        const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
+        retryAttempt.current += 1;
+        retryTimer.current = setTimeout(() => {
+          retryTimer.current = null;
+          if (AppState.currentState === "active") retrySync.current();
+        }, delay);
+      }
     } finally {
       syncRunning.current = false;
     }
   }, [database, session, workspaceId]);
   useEffect(() => {
+    retrySync.current = () => { void runSync(); };
     const initialSync = setTimeout(() => { void runSync(); }, 0);
     const subscription = AppState.addEventListener("change", state => { if (state === "active") void runSync(); });
     return () => {
       clearTimeout(initialSync);
+      if (retryTimer.current) {
+        clearTimeout(retryTimer.current);
+        retryTimer.current = null;
+      }
       subscription.remove();
     };
   }, [runSync, pathname]);
