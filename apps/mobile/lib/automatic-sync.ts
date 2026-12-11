@@ -507,7 +507,7 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'expense', r.id, r.updated_at, {
       trip_id: trip.remote_id, vehicle_id: vehicle.remote_id, category: r.category,
       amount_paise: r.amount_paise, expense_date: dateOnly(r.incurred_at), notes: r.note,
-      created_at: r.created_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+      created_at: r.created_at, updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
   }
 
