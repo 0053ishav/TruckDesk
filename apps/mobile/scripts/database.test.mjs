@@ -839,7 +839,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 15);
+    assert.equal(version.user_version, 16);
 
     await seedTruckAndDriver(database);
 
