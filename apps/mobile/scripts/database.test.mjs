@@ -13,7 +13,7 @@ import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts'
 import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
 import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
 import { validateTruckDeskLocalExport } from '../lib/local-export-validation.ts';
-import { restoreLocalBusinessData } from '../lib/local-export-restore.ts';
+import { getLocalRestoreTargetStatus, inspectLocalBusinessExport, restoreLocalBusinessData } from '../lib/local-export-restore.ts';
 
 import {
   DATABASE_MIGRATIONS,
@@ -1999,7 +1999,17 @@ test('atomic restore preserves operational records and pauses cloud backup in th
   const target = new NodeSqliteAdapter();
   try {
     await initializeDatabase(target);
+    const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
+    assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
+    const preview = inspectLocalBusinessExport(payload);
+    assert.equal(preview.databaseSchemaVersion, 11);
+    assert.equal(preview.counts.trips, 1);
+    assert.equal(preview.totalsPaise.collections, 2500000);
+
     const result = await restoreLocalBusinessData(target, payload);
+    const targetAfterRestore = await getLocalRestoreTargetStatus(target);
+    assert.equal(targetAfterRestore.canRestore, false);
+    assert.match(targetAfterRestore.reason, /only when all local business tables are empty/);
 
     assert.deepEqual(result.counts, {
       trucks: 1,
