@@ -13,20 +13,22 @@ type AuthContextValue = {
   signOut: () => Promise<void>;
 };
 
+type WorkspaceCheck = {
+  userId: string;
+  hasWorkspace: boolean;
+};
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const isConfigured = isSupabaseConfigured();
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(isConfigured);
-  const [hasWorkspace, setHasWorkspace] = useState<boolean | null>(null);
+  const [workspaceCheck, setWorkspaceCheck] = useState<WorkspaceCheck | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isConfigured) {
-      setIsLoading(false);
-      return;
-    }
+    if (!isConfigured) return;
 
     const supabase = getSupabaseClient();
     let mounted = true;
@@ -34,7 +36,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       if (!mounted) return;
       setSession(nextSession);
       setWorkspaceError(null);
-      if (!nextSession) setHasWorkspace(null);
+      if (!nextSession) setWorkspaceCheck(null);
     });
 
     void supabase.auth.getSession().then(({ data, error }) => {
@@ -60,10 +62,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [isConfigured]);
 
   const refreshWorkspace = useCallback(async () => {
-    if (!session) {
-      setHasWorkspace(null);
-      return;
-    }
+    if (!session) return;
     setWorkspaceError(null);
     const { data, error } = await getSupabaseClient()
       .from("workspace_members")
@@ -72,19 +71,14 @@ export function AuthProvider({ children }: PropsWithChildren) {
       .maybeSingle();
     if (error) {
       setWorkspaceError(error.message);
-      setHasWorkspace(null);
+      setWorkspaceCheck({ userId: session.user.id, hasWorkspace: false });
       return;
     }
-    setHasWorkspace(Boolean(data));
+    setWorkspaceCheck({ userId: session.user.id, hasWorkspace: Boolean(data) });
   }, [session]);
 
   useEffect(() => {
-    if (!session) {
-      setHasWorkspace(null);
-      return;
-    }
-    setHasWorkspace(null);
-    void refreshWorkspace();
+    if (session) void refreshWorkspace();
   }, [session, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
@@ -92,6 +86,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
     const { error } = await getSupabaseClient().auth.signOut();
     if (error) throw error;
   }, [isConfigured]);
+
+  const hasWorkspace = session && workspaceCheck?.userId === session.user.id
+    ? workspaceCheck.hasWorkspace
+    : null;
 
   const value = useMemo(() => ({
     session, isLoading, hasWorkspace, isConfigured, workspaceError, refreshWorkspace, signOut,
