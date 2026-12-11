@@ -193,6 +193,20 @@ export async function backupTripCollectionsToCloud(
       continue;
     }
 
+    const { data: possibleDuplicate, error: duplicateError } = await supabase
+      .from('trip_collections')
+      .select('id, source_record_id')
+      .eq('workspace_id', state.workspace_id)
+      .eq('trip_id', remoteTripId)
+      .eq('collection_type', collection.collection_type)
+      .eq('amount_paise', collection.amount_paise)
+      .eq('collection_date', collection.collected_at.slice(0, 10))
+      .maybeSingle();
+    if (duplicateError) throw collectionBackupError(duplicateError.message);
+    if (possibleDuplicate) {
+      throw new Error('A cloud collection already matches this trip, amount, type and date. Review the receipt ledger before retrying; no duplicate collection was created.');
+    }
+
     const { data, error } = await supabase.from('trip_collections').insert({
       workspace_id: state.workspace_id,
       trip_id: remoteTripId,
