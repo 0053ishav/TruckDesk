@@ -1,3 +1,57 @@
+-- Drop policies that depend on UUID identity columns before changing their types.
+-- These policies are recreated later in this migration using Clerk text IDs.
+
+drop policy if exists profiles_select_own on public.profiles;
+drop policy if exists profiles_insert_own on public.profiles;
+drop policy if exists profiles_update_own on public.profiles;
+
+drop policy if exists workspaces_select_member on public.workspaces;
+drop policy if exists workspaces_update_owner on public.workspaces;
+
+drop policy if exists workspace_members_select_self on public.workspace_members;
+
+do $$
+declare
+  t text;
+begin
+  foreach t in array array[
+    'vehicles',
+    'drivers',
+    'vehicle_driver_assignments',
+    'trips',
+    'vehicle_documents',
+    'reminders',
+    'compliance_records',
+    'vehicle_maintenance_events'
+  ] loop
+    execute format('drop policy if exists %I on public.%I', t || '_select_member', t);
+    execute format('drop policy if exists %I on public.%I', t || '_insert_owner', t);
+    execute format('drop policy if exists %I on public.%I', t || '_update_owner', t);
+    execute format('drop policy if exists %I on public.%I', t || '_delete_owner', t);
+  end loop;
+
+  foreach t in array array[
+    'trip_collections',
+    'expenses',
+    'driver_settlements',
+    'driver_settlement_payments'
+  ] loop
+    execute format('drop policy if exists %I on public.%I', t || '_select_member', t);
+    execute format('drop policy if exists %I on public.%I', t || '_insert_owner', t);
+    execute format('drop policy if exists %I on public.%I', t || '_void_owner', t);
+  end loop;
+end $$;
+
+drop policy if exists truck_desk_trip_receipts_select_owner on storage.objects;
+drop policy if exists truck_desk_trip_receipts_insert_owner on storage.objects;
+drop policy if exists truck_desk_trip_receipts_update_owner on storage.objects;
+drop policy if exists truck_desk_trip_receipts_delete_owner on storage.objects;
+
+drop policy if exists truck_desk_vehicle_documents_select_owner on storage.objects;
+drop policy if exists truck_desk_vehicle_documents_insert_owner on storage.objects;
+drop policy if exists truck_desk_vehicle_documents_update_owner on storage.objects;
+drop policy if exists truck_desk_vehicle_documents_delete_owner on storage.objects;
+
 -- Truck Desk is a development project with no Supabase Auth accounts to migrate.
 -- Clerk user IDs are the only application user IDs. This migration removes the old
 -- auth.users foreign key and changes user identity columns from UUID to Clerk text IDs.
