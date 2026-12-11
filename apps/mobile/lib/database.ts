@@ -364,6 +364,13 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       VALUES (1, 0);
     `,
   },
+  {
+    version: 12,
+    name: 'restore source device provenance',
+    sql: `
+      ALTER TABLE app_safety_state ADD COLUMN restore_source_device_id TEXT;
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
@@ -1268,7 +1275,8 @@ export async function getDashboardSummary(
 
 export interface TruckDeskLocalExport {
   format: 'truck-desk-local-export';
-  formatVersion: 1;
+  formatVersion: 1 | 2;
+  sourceDeviceId?: string | null;
   exportedAt: string;
   databaseSchemaVersion: number;
   moneyUnit: 'INR paise';
@@ -1295,12 +1303,17 @@ export async function exportLocalBusinessData(
 ): Promise<TruckDeskLocalExport> {
   const snapshot: {
     databaseSchemaVersion: number;
+    sourceDeviceId: string | null;
     data?: TruckDeskLocalExport['data'];
-  } = { databaseSchemaVersion: 0 };
+  } = { databaseSchemaVersion: 0, sourceDeviceId: null };
 
   await database.withExclusiveTransactionAsync(async (transaction) => {
     const version = await transaction.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     snapshot.databaseSchemaVersion = version?.user_version ?? 0;
+    const backupState = await transaction.getFirstAsync<{ device_id: string }>(
+      'SELECT device_id FROM cloud_backup_state WHERE id = 1',
+    );
+    snapshot.sourceDeviceId = backupState?.device_id ?? null;
 
     const [
       trucks,
@@ -1338,7 +1351,8 @@ export async function exportLocalBusinessData(
 
   return {
     format: 'truck-desk-local-export',
-    formatVersion: 1,
+    formatVersion: 2,
+    sourceDeviceId: snapshot.sourceDeviceId,
     exportedAt: new Date().toISOString(),
     databaseSchemaVersion: snapshot.databaseSchemaVersion,
     moneyUnit: 'INR paise',
