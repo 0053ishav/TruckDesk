@@ -4,7 +4,7 @@
 
 ## Architecture
 
-One Supabase project; Auth; PostgreSQL; RLS; private Storage. Expo Android is primary, Next.js web is companion. Every private business row is workspace-scoped. First release is owner-only; no driver login.
+Clerk provides identity; Supabase provides PostgreSQL, RLS and private Storage. Expo Android is primary, Next.js web is companion. Every private business row is workspace-scoped. Clerk user IDs are stored directly as text in profiles and workspace membership; operational rows reference workspace_id. First release is owner-only; no driver login.
 
 The Android app remains SQLite-first. Manual, one-way backup is available in separate dependency-ordered actions; it is not two-way sync and is not a complete backup/restore system.
 
@@ -33,7 +33,7 @@ The Android app remains SQLite-first. Manual, one-way backup is available in sep
 
 - Workspace membership is created by trusted onboarding; the client cannot self-assign owner role.
 - Users can read only their own membership row.
-- Workspace data reads check membership by `auth.uid()`; owner policies govern writes.
+- Workspace data reads compare membership.user_id with the Clerk JWT `sub`; owner policies govern writes.
 - No manager/viewer UI or invitations in first release.
 - All 16 public application tables have RLS enabled.
 - Financial tables expose SELECT/INSERT and column-level UPDATE of `voided_at` and `void_reason`.
@@ -62,7 +62,7 @@ Apply these only through a reviewed migration workflow. Do not run a cloud reset
 
 ## Authentication and first-owner setup
 
-The first owner is bootstrapped through a trusted Edge Function. The function must verify the caller's JWT, confirmed email and server-side allowlist. The owner allowlist is an Edge Function secret, never a mobile or web public variable. The database bootstrap RPC is not executable by anon/authenticated clients.
+Clerk is the identity provider; Supabase Auth is not used. The Clerk JWT subject is the user ID stored in profiles and workspace_members. A trusted Edge Function verifies the Clerk primary email and links any legacy Supabase profile by verified email, preserving workspace membership through cascading foreign keys. First-owner bootstrap is a separate trusted Edge Function protected by a server-side email allowlist. The bootstrap RPC is not executable by anon/authenticated clients.
 
 See [Authentication and first-owner setup](./authentication.md) for deployment steps. Keep email confirmation enabled and configure SMTP before production use.
 
