@@ -5,10 +5,10 @@ import { archiveVehicle, assignDriver, createDriver, createVehicle, updateVehicl
 
 export const dynamic = "force-dynamic";
 
-type PageProps = { searchParams: Promise<{ notice?: string }> };
+type PageProps = { searchParams: Promise<{ notice?: string; error?: string }> };
 
 export default async function VehiclesPage({ searchParams }: PageProps) {
-  const { notice } = await searchParams;
+  const { notice, error: actionError } = await searchParams;
   const supabase = await createClient();
   const { data: { claims }, error: claimsError } = await supabase.auth.getClaims();
   if (claimsError || !claims?.sub) redirect("/login");
@@ -64,7 +64,7 @@ export default async function VehiclesPage({ searchParams }: PageProps) {
           </div>
         </header>
 
-        {notice ? <p role="status" className="mt-6 rounded-xl border border-[#c9e5d5] bg-[#eff8f2] px-4 py-3 text-sm font-semibold text-[#236442]">{notice}</p> : null}
+        {notice ? <p role="status" className="mt-6 rounded-xl border border-[#c9e5d5] bg-[#eff8f2] px-4 py-3 text-sm font-semibold text-[#236442]">{notice}</p> : null}\n        {actionError ? <p role="alert" className="mt-3 rounded-xl border border-[#f0d0c8] bg-[#fff4f1] px-4 py-3 text-sm font-semibold text-[#914a32]">{actionError}</p> : null}
         {loadError ? <p role="alert" className="mt-6 rounded-xl border border-[#f0d0c8] bg-[#fff4f1] px-4 py-3 text-sm text-[#914a32]">Some records could not be loaded. Refresh the page and try again.</p> : null}
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(300px,1fr)]">
