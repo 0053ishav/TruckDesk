@@ -30,7 +30,7 @@ In Supabase Dashboard → Truck Desk project → Connect, copy Project URL and P
 Follow [Authentication and first-owner setup](./authentication.md). In short:
 - Configure Clerk as a Third-Party Auth provider in Supabase and ensure the Clerk session token contains `role: authenticated`.
 - Set the Clerk publishable key plus Supabase URL/publishable key in the web and mobile environment files.
-- Back up the Supabase database, review and apply the Clerk identity migration, then deploy `sync-clerk-user` and `bootstrap-owner` with JWT verification enabled.
+- This is a development setup with no legacy Supabase Auth accounts. Apply the Clerk identity migration to the intended development database, then deploy `sync-clerk-user` and `bootstrap-owner` with JWT verification enabled.
 - Set the server-only Edge Function secrets `CLERK_SECRET_KEY` and `TRUCK_DESK_OWNER_EMAIL`.
 - Configure email/password and Google OAuth providers and redirect URLs in Clerk, not Supabase Auth.
 - Apply the mobile source-key migrations listed below before using the matching Android backup action.
