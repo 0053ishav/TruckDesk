@@ -38,17 +38,23 @@ function text(value: unknown, label: string, nullable = false): void {
   }
 }
 
+function validDatePart(value: string): boolean {
+  const datePart = value.slice(0, 10);
+  const parsed = new Date(`${datePart}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === datePart;
+}
+
 function timestamp(value: unknown, label: string, nullable = false): void {
   if (nullable && value === null) return;
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.test(value) ||
-      !Number.isFinite(Date.parse(value))) {
+      (!Number.isFinite(Date.parse(value)) || !validDatePart(value))) {
     fail(`${label} must be a valid ISO timestamp${nullable ? ' or null' : ''}.`);
   }
 }
 
 function date(value: unknown, label: string): void {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
-      !Number.isFinite(Date.parse(`${value}T00:00:00.000Z`))) {
+      !validDatePart(value)) {
     fail(`${label} must be a valid YYYY-MM-DD date.`);
   }
 }
