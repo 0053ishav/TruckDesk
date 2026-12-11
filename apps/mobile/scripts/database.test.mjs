@@ -2672,11 +2672,10 @@ test('cloud vehicle archive and restore state is mirrored locally and included i
     let truck = await database.getFirstAsync(
       "SELECT id, registration_number, is_active FROM trucks WHERE id = 'primary-truck'",
     );
-    assert.deepEqual(truck, {
-      id: 'primary-truck',
-      registration_number: 'HR 55 AB 1234',
-      is_active: 0,
-    });
+    assert.equal(truck.id, 'primary-truck');
+    assert.equal(truck.registration_number, 'HR 55 AB 1234');
+    assert.equal(truck.is_active, 0);
+    assert.equal(await getTruckDriverProfile(database), null);
 
     const restored = { ...base, archived_at: null, updated_at: '2026-12-11T10:00:00.000Z' };
     await applyCloudChange(database, workspaceId, {
@@ -2691,6 +2690,7 @@ test('cloud vehicle archive and restore state is mirrored locally and included i
       "SELECT id, registration_number, is_active FROM trucks WHERE id = 'primary-truck'",
     );
     assert.equal(truck.is_active, 1);
+    assert.ok(await getTruckDriverProfile(database));
 
     await database.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
     await database.runAsync(
