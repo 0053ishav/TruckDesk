@@ -264,12 +264,17 @@ test('local business export is versioned and includes every operational ledger',
       note: 'Partial payment',
     });
 
+    await database.runAsync(
+      'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
+      'owner-1', 'workspace-1', 'source-device-1',
+    );
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
-    assert.equal(exported.formatVersion, 1);
-    assert.equal(exported.databaseSchemaVersion, 11);
+    assert.equal(exported.formatVersion, 2);
+    assert.equal(exported.databaseSchemaVersion, 12);
     assert.equal(exported.moneyUnit, 'INR paise');
     assert.equal(exported.source, 'local-device-sqlite');
+    assert.equal(exported.sourceDeviceId, 'source-device-1');
     assert.ok(Number.isNaN(Date.parse(exported.exportedAt)) === false);
     assert.equal(exported.data.trucks.length, 1);
     assert.equal(exported.data.drivers.length, 1);
@@ -305,8 +310,18 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 12;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 11/);
+    unsupported.databaseSchemaVersion = 13;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 12/);
+
+    const legacy = structuredClone(valid);
+    legacy.formatVersion = 1;
+    legacy.databaseSchemaVersion = 11;
+    delete legacy.sourceDeviceId;
+    assert.doesNotThrow(() => validateTruckDeskLocalExport(legacy));
+
+    const invalidDeviceId = structuredClone(valid);
+    invalidDeviceId.sourceDeviceId = 'invalid device id';
+    assert.throws(() => validateTruckDeskLocalExport(invalidDeviceId), /sourceDeviceId/);
 
     const unknownField = structuredClone(valid);
     unknownField.data.trucks[0].unrecognized = true;
@@ -410,7 +425,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 11);
+    assert.equal(version.user_version, 12);
 
     await seedTruckAndDriver(database);
 
@@ -2004,7 +2019,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 11);
+    assert.equal(preview.databaseSchemaVersion, 12);
     assert.equal(preview.counts.trips, 1);
     assert.equal(preview.totalsPaise.collections, 2500000);
 
