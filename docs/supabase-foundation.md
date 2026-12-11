@@ -1,6 +1,6 @@
 # Truck Desk — Supabase Foundation
 
-**Status:** Existing workspace schema is deployed. The application integration, auth/onboarding code, mobile backup code and source-key migrations are in `feature/supabase-foundation`. The source-key migrations listed below are repository-only until deliberately applied to the existing project.
+**Status:** The existing workspace baseline is deployed. Clerk integration, onboarding, automatic mobile sync and the additional timestamped migrations are committed to `feature/supabase-foundation`. The new migrations and Edge Function changes remain repository-only until deliberately applied to the intended development project.
 
 ## Architecture
 
@@ -50,13 +50,18 @@ The existing remote project already has its baseline workspace schema and the tw
 
 Do not reapply the baseline to the existing cloud project or rewrite remote history. New changes use timestamped migrations, reviewed and tested before deployment.
 
-The following mobile source-key migrations are committed in the repository but must be applied to the existing Supabase project before the matching Android backup action is used:
+The following new timestamped migrations are committed in the repository. After confirming that the existing baseline and two historical policy/index migrations are already recorded remotely, apply these migrations in timestamp order to the intended development project:
 
 1. `20261211143000_add_mobile_profile_backup_keys.sql` — stable source keys for vehicles and drivers.
 2. `20261211160000_add_trip_mobile_backup_keys.sql` — stable trip source keys and freight non-negative constraint.
 3. `20261211170000_add_trip_collection_mobile_backup_keys.sql` — stable collection source keys.
 4. `20261211180000_add_trip_expense_mobile_backup_keys.sql` — stable expense source keys.
 5. `20261211190000_add_driver_settlement_mobile_backup_keys.sql` — stable settlement and payment source keys.
+6. `20261211100000_bootstrap_first_owner.sql` — trusted first-owner workspace bootstrap.
+7. `20261211200000_add_workspace_change_feed.sql` — private change feed, ordered workspace revisions and pull RPC.
+8. `20261211210000_add_financial_sync_versions.sql` — server-side financial revision safeguards.
+9. `20261211220000_add_assignment_sync_versions.sql` — server-side assignment revision safeguards.
+10. `20261212090000_migrate_supabase_auth_to_clerk.sql` — direct Clerk identity IDs and removal of the Supabase Auth user dependency.
 
 Apply these only through a reviewed migration workflow. Do not run a cloud reset.
 
