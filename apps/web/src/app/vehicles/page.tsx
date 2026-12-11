@@ -7,6 +7,8 @@ import { archiveVehicle, assignDriver, createDriver, createVehicle, updateVehicl
 
 type PageProps = { searchParams: Promise<{ notice?: string; error?: string }> };
 
+export const instant = false;
+
 export default async function VehiclesPage({ searchParams }: PageProps) {
   const { notice, error: actionError } = await searchParams;
   const supabase = await createClient();
