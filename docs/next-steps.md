@@ -36,7 +36,7 @@ Follow [Authentication and first-owner setup](./authentication.md). In short:
 
 Do not put a service-role/secret key or owner allowlist into either app's public environment variables.
 
-## 5. Run the apps
+## 5. Current implementation status\n\nThe authenticated web companion now includes a workspace-scoped vehicle and driver register at `/vehicles`: add/edit/archive vehicles, add drivers, and maintain the current driver assignment while retaining assignment history. These operations use the signed-in Supabase session and existing Row Level Security policies. The web dashboard links to the register and shows the active vehicle count.\n\nImportant boundary: the Android operational screens still use on-device SQLite. The web vehicle register is cloud-backed, but it does not yet sync with the Android SQLite database or the trip/expense records. Do not assume records entered on Android will appear on web. The next engineering milestone should be an explicit, account-scoped mobile sync design with migration/recovery tests before enabling cloud writes from the device.\n\n## 6. Run the apps
 
 ```bash
 pnpm --filter web dev
@@ -45,7 +45,7 @@ pnpm --filter mobile start
 
 Use an Expo development build for stable mobile email callbacks; Expo Go generates a different redirect URL. Mobile operational screens still use SQLite; records will not sync to cloud yet.
 
-## 6. Run checks
+## 7. Run checks
 
 ```bash
 pnpm --filter @truck-desk/domain typecheck
