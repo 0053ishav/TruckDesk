@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import Link from "next/link";\nimport { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/sign-out-button";
 
@@ -48,7 +48,7 @@ export default async function Home() {
           <p className="text-sm font-extrabold text-[#173b5e]">Your owner account is active.</p>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#68798a]">Your workspace is ready. Start by adding your truck and driver details. Trip records currently remain on the Android device and are not synced to this web portal yet.</p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
-            <a href="/vehicles" className="inline-flex min-h-11 items-center rounded-xl bg-[#244c75] px-5 text-sm font-bold text-white hover:bg-[#1c3d60]">Manage vehicles & drivers →</a>
+            <Link href="/vehicles" className="inline-flex min-h-11 items-center rounded-xl bg-[#244c75] px-5 text-sm font-bold text-white hover:bg-[#1c3d60]">Manage vehicles & drivers →</Link>
           </div>
           <div className="mt-7 grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl bg-[#f7f9fc] p-4">
