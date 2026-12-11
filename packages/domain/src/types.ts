@@ -28,11 +28,16 @@ export interface TripExpense {
   category: ExpenseCategory;
 }
 
+export interface TripDriverPayment {
+  amountPaise: MoneyPaise;
+}
+
 export interface TripFinancialInput {
   freightAmountPaise: MoneyPaise;
   collections: TripCollection[];
   expenses: TripExpense[];
   driverPaymentDuePaise?: MoneyPaise;
+  driverPayments?: TripDriverPayment[];
 }
 
 export interface TripFinancialSummary {
@@ -40,5 +45,10 @@ export interface TripFinancialSummary {
   remainingFreightPaise: MoneyPaise;
   totalOperatingExpensesPaise: MoneyPaise;
   driverPaymentDuePaise: MoneyPaise;
+  totalDriverPaidPaise: MoneyPaise;
+  remainingDriverPaymentPaise: MoneyPaise;
+  /** Recorded cash received minus recorded expenses and actual driver payments. */
+  recordedCashPositionPaise: MoneyPaise;
+  /** Agreed freight minus operating expenses and agreed driver payment due. */
   tripContributionPaise: MoneyPaise;
 }
