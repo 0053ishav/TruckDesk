@@ -29,7 +29,7 @@ Reject the file if any of the following is true:
 
 - Invalid JSON, wrong format identifier, unsupported format version, or missing required envelope/data fields.
 - Export schema version is newer than the app's schema.
-- The export schema version is unsupported. Version 2/schema 12 is current; version 1/schema 11 is accepted through a compatibility path. Older versions require an explicit migration adapter.
+- The export schema version is unsupported. Version 2 supports schema versions 12–16; version 1/schema 11 is accepted through a compatibility path. Older versions require an explicit migration adapter.
 - A required table is absent or not an array.
 - A row has missing/invalid required columns, invalid enum values, invalid timestamps, or malformed nullable values.
 - IDs are duplicated within a table.
@@ -97,7 +97,7 @@ A simple “sign in with the same email” check is not sufficient because the e
 
 1. Complete: pure preflight validation for version 1/schema 11 and version 2/schema 12 exports, with unit tests and no SQLite/Supabase side effects.
 2. Complete: migrations 11–12 add a durable restore marker and source-device provenance; all five cloud backup entry points fail closed while it is set.
-3. Complete: atomic restore into an empty schema-v12 database inserts all eight tables in dependency order, verifies row counts and foreign keys, calculates reconciliation totals, and stores the source-device identity plus cloud-backup marker in the same transaction.
+3. Complete: atomic restore into an empty schema-v16 database inserts all eight tables in dependency order, verifies row counts and foreign keys, calculates reconciliation totals, and stores the source-device identity plus cloud-backup marker in the same transaction.
 4. Complete: add the native Expo file picker and a review/confirmation screen. The screen requires an authenticated session, an owner role in the active workspace, and a second Supabase owner check immediately before restore. The workspace ID is never read from the import file.
 5. Next: complete CI and physical Android verification, including file selection, cancellation, invalid JSON, owner denial, successful restore and restart persistence.
 6. Complete: implement owner-confirmed cloud reconciliation by replaying the five existing idempotent backup paths with the original device-scoped source keys. The marker clears only after every ledger succeeds. Version 1 exports without source identity cannot reconcile automatically.
