@@ -6,7 +6,7 @@
 
 Clerk provides identity; Supabase provides PostgreSQL, RLS and private Storage. Expo Android is primary, Next.js web is companion. Every private business row is workspace-scoped. Clerk user IDs are stored directly as text in profiles and workspace membership; operational rows reference workspace_id. First release is owner-only; no driver login.
 
-The Android app remains SQLite-first. Manual, one-way backup is available in separate dependency-ordered actions; it is not two-way sync and is not a complete backup/restore system.
+The Android app remains SQLite-first and now includes automatic two-way workspace sync for all eight operational record types. The older manual one-way backup controls are no longer exposed in the profile UI; internal source-key helpers remain for owner-confirmed restore reconciliation.
 
 ## Tables
 
@@ -66,44 +66,33 @@ Clerk is the only application identity provider; no Supabase Auth accounts are c
 
 See [Authentication and first-owner setup](./authentication.md) for deployment steps. Keep email confirmation enabled and configure SMTP before production use.
 
-## Mobile backup coverage and limitations
+## Automatic synchronization coverage and limitations
 
-Separate explicit one-way actions cover:
-- Primary vehicle and saved driver register.
+Automatic sync covers:
+- Vehicles and drivers, including archived/active state.
+- Vehicle/driver assignment history.
 - Trip headers and original vehicle/driver links.
 - Freight collections, preserving each advance/subsequent collection as a separate row.
-- Trip expenses, preserving expense rows independently from freight collections and driver settlements.
-- Driver settlement obligation followed by each actual/partial driver payment as its own ledger row.
+- Trip expenses, independent of freight collections and driver settlements.
+- Driver settlement obligations and each actual/partial payment as a separate ledger row.
 
-The actions depend on the preceding records being backed up first. They use stable device-scoped source keys, account binding, local checkpoints and conflict checks. Retries are designed to be idempotent. Cloud-side voids are preserved and never reversed by mobile backup. Local edits/deletions after backup pause the operation instead of silently overwriting or erasing financial history.
+The Android coordinator verifies the signed-in user's workspace membership, downloads bounded workspace change-feed pages into a durable SQLite inbox, validates and applies cloud records in dependency order, uploads local outbox records only when the initial pull is caught up and no inbox changes remain unresolved, and performs a second pull to confirm server state. Each local mutation is captured by SQLite triggers in the same transaction as the business-data change. Cloud revisions win concurrent edit races; a later pull applies the server version. Financial corrections remain void/reversal records and are not treated as ordinary destructive overwrites.
 
-Not included: assignment-history backup, downloading web changes to Android, two-way sync, receipt/document upload UI, full database backup/restore, or production data export/deletion workflow. Local SQLite remains the operational source on Android; do not delete it or treat the cloud copy as the only record.
+The app triggers synchronization when the workspace becomes ready, when the app returns to the foreground, and during navigation. A visible status banner reports sync progress, last successful completion, pending changes and errors; tapping it retries. This is foreground synchronization, not a guaranteed background service or a substitute for an independent recovery export. When connectivity returns while the app remains open, resume the app or tap the status banner to retry.
 
+Vehicle archive state is mirrored through the local `trucks.is_active` field. The schema migration adds this field and refreshes the truck outbox triggers so archive changes are durable and included in the sync payload. Existing local trucks default to active.
 
-## Automatic sync implementation status
+The profile UI no longer exposes separate one-way backup actions because they could compete with automatic synchronization. Internal source-key backup helpers remain for owner-confirmed reconciliation of version 2 local exports. The restore engine remains restricted to an empty local database and requires reconciliation before the safety lock is cleared. Version 1 exports without source-device provenance remain local-only.
 
-The mobile SQLite schema is now version 13 and includes the first local-sync foundation:
+**Not yet verified:** live Clerk authentication, Supabase Third-Party Auth/RLS, deployed Edge Functions, real-device synchronization, two-device conflict behavior, offline/reconnect behavior and the complete restore flow. Repository CI and automated SQLite tests do not prove those live integrations.
 
-- A durable, ordered outbox records inserts, updates and deletes for all eight operational tables.
-- SQLite triggers write each event in the same transaction as the business-data mutation, so an offline edit is not lost if the app closes.
-- Each event has a stable event ID, entity and record identity, operation, immutable row snapshot, retry count and delivery marker.
-- A runtime suppression switch is available for applying cloud snapshots without re-enqueuing those writes.
-- A persistent pull cursor and last-successful-sync timestamp are reserved for the cloud sync coordinator.
+## Workspace change feed and sync protocol
 
-**This is groundwork, not a completed two-way sync release.** No automatic cloud upload/download is enabled yet, and the existing explicit backup actions remain unchanged. The next stages are the workspace-scoped cloud change protocol, deterministic remote-to-local mapping, pull/apply, queued push, and auth/app-resume/network-recovery orchestration. Do not mark outbox events delivered until the matching cloud operation is confirmed.
+The private workspace-scoped PostgreSQL change feed captures inserts, updates and deletes for the eight mirrored operational tables, including row snapshots. Per-workspace revisions are serialized so change order is based on server transactions rather than device clocks or an ordinary sequence. Authenticated clients pull bounded pages through `pull_workspace_changes`, which verifies membership and cursor validity. The initial feed migration seeds existing cloud records in dependency order.
 
-The sync protocol must not use device clocks as a conflict authority. Ordinary profile/trip edits can use server-controlled revisions; collections, expenses and driver payments must preserve their ledger semantics, with financial corrections represented as void/reversal records rather than destructive overwrite. A stale offline operation must remain recoverable and must never silently erase a financial event.
+Mobile stores each page in a durable inbox and advances the cursor in the same transaction. It validates workspace identity, table names, record IDs, payload ownership and revision ordering before accepting a page. Existing local data cannot be silently mixed with a different workspace on the same device. The outbox stores immutable row snapshots, stable event IDs, retry counts and delivery state.
 
-
-## Workspace change feed and durable pull inbox
-
-The next sync stage adds a private, workspace-scoped PostgreSQL change feed. Database triggers capture inserts, updates and deletes for the eight mirrored operational tables, including full row snapshots. A per-workspace revision row is locked during each write so revisions follow transaction commit order rather than relying on device clocks or an ordinary sequence.
-
-The feed is not directly exposed to clients. Authenticated clients call `pull_workspace_changes`, which verifies the requested workspace against the signed-in user's membership, validates the cursor and returns a bounded page. The initial migration also seeds a dependency-ordered snapshot of existing cloud records so a newly installed device does not start from an empty history.
-
-Mobile now stores downloaded changes in a durable SQLite inbox and advances the pull cursor in the same transaction. It validates workspace identity, table names, record IDs, payload ownership and revision ordering before accepting a page. Workspace changes are blocked when local business data exists, preventing two businesses from being mixed on one device.
-
-**The inbox is not yet applied to operational tables, and local outbox events are not yet uploaded.** This stage deliberately separates reliable delivery from entity mapping and conflict policy. Automatic sync is still not enabled.
+The coordinator blocks uploads while the first pull is incomplete or any inbox record remains unresolved. After uploading, it pulls again so server-confirmed writes and winning concurrent edits are applied locally. Unresolved records remain in the inbox with an error for retry/inspection rather than being marked applied.
 
 ## Environment
 
