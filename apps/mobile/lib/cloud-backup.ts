@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@truck-desk/domain';
+import { assertCloudBackupAllowed } from './cloud-backup-safety';
 
 type TruckRow = {
   id: string;
@@ -78,6 +79,7 @@ export async function backupTruckProfileToCloud(
   supabase: SupabaseClient<Database>,
   userId: string,
 ): Promise<CloudProfileBackupResult> {
+  await assertCloudBackupAllowed(database);
   const { data: membership, error: membershipError } = await supabase
     .from('workspace_members')
     .select('workspace_id, role')
