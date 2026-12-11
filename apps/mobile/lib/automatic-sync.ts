@@ -255,7 +255,7 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_due_paise=excluded.amount_due_paise,
          note=excluded.note, updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
-      localId, tripId, p.amount_due_paise ?? 0, p.notes ?? null, p.created_at, p.created_at,
+      localId, tripId, p.amount_due_paise, p.notes ?? null, p.created_at, p.updated_at ?? p.created_at,
       p.voided_at ?? null, p.void_reason ?? null,
     );
   } else if (entity === 'payment') {
