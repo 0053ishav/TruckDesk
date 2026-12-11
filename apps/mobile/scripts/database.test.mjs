@@ -13,6 +13,7 @@ import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts'
 import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
 import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
 import { validateTruckDeskLocalExport } from '../lib/local-export-validation.ts';
+import { restoreLocalBusinessData } from '../lib/local-export-restore.ts';
 
 import {
   DATABASE_MIGRATIONS,
@@ -1952,5 +1953,170 @@ test('dashboard returns zero totals and empty activity when no trips exist', asy
     assert.deepEqual(summary.recentActivity, []);
   } finally {
     database.close();
+  }
+});
+
+
+async function createCompleteRestoreFixture() {
+  const source = new NodeSqliteAdapter();
+  await initializeDatabase(source);
+  await seedTruckAndDriver(source);
+  const profile = await getTruckDriverProfile(source);
+  const tripId = await createTrip(source, {
+    driverId: profile.driverId,
+    origin: 'Panipat',
+    destination: 'Mumbai',
+    tripDate: '2026-12-10',
+    agreedFreightPaise: 12500000,
+    notes: 'Atomic restore fixture',
+  });
+  await createTripCollection(source, tripId, {
+    amountPaise: 2500000,
+    collectionType: 'advance',
+    collectionDate: '2026-12-10',
+    note: 'Advance',
+  });
+  await createTripExpense(source, tripId, {
+    amountPaise: 500000,
+    category: 'diesel',
+    expenseDate: '2026-12-10',
+    note: 'Diesel',
+  });
+  const settlementId = await saveDriverSettlement(source, tripId, {
+    amountDuePaise: 1500000,
+    note: 'Driver due',
+  });
+  await createDriverSettlementPayment(source, settlementId, {
+    amountPaise: 300000,
+    paidDate: '2026-12-10',
+    note: 'Part payment',
+  });
+  return { source, payload: await exportLocalBusinessData(source), tripId };
+}
+
+test('atomic restore preserves operational records and pauses cloud backup in the same commit', async () => {
+  const { source, payload, tripId } = await createCompleteRestoreFixture();
+  const target = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(target);
+    const result = await restoreLocalBusinessData(target, payload);
+
+    assert.deepEqual(result.counts, {
+      trucks: 1,
+      drivers: 1,
+      truck_driver_assignments: 1,
+      trips: 1,
+      trip_collections: 1,
+      trip_expenses: 1,
+      driver_settlements: 1,
+      driver_settlement_payments: 1,
+    });
+    assert.deepEqual(result.totalsPaise, {
+      agreedFreight: 12500000,
+      collections: 2500000,
+      expenses: 500000,
+      driverDue: 1500000,
+      driverPayments: 300000,
+    });
+    assert.equal(result.cloudBackupPaused, true);
+
+    const restoredTrip = await target.getFirstAsync(
+      'SELECT id, origin, destination, agreed_freight_paise FROM trips WHERE id = ?',
+      tripId,
+    );
+    assert.equal(restoredTrip.id, tripId);
+    assert.equal(restoredTrip.origin, 'Panipat');
+    assert.equal(restoredTrip.agreed_freight_paise, 12500000);
+
+    const safety = await target.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(safety.restore_requires_cloud_reconciliation, 1);
+
+    await assert.rejects(
+      restoreLocalBusinessData(target, payload),
+      /only when all local business tables are empty/,
+    );
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
+test('atomic restore rolls back every table and the safety marker after an injected insert failure', async () => {
+  const { source, payload } = await createCompleteRestoreFixture();
+  const target = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(target);
+    const failingDatabase = {
+      withExclusiveTransactionAsync: (callback) => target.withExclusiveTransactionAsync((transaction) =>
+        callback({
+          getFirstAsync: transaction.getFirstAsync.bind(transaction),
+          getAllAsync: transaction.getAllAsync.bind(transaction),
+          runAsync: async (sql, ...params) => {
+            if (sql.startsWith('INSERT INTO trip_expenses')) {
+              throw new Error('injected restore write failure');
+            }
+            return transaction.runAsync(sql, ...params);
+          },
+        }),
+      ),
+    };
+
+    await assert.rejects(
+      restoreLocalBusinessData(failingDatabase, payload),
+      /injected restore write failure/,
+    );
+
+    for (const table of [
+      'trucks', 'drivers', 'truck_driver_assignments', 'trips',
+      'trip_collections', 'trip_expenses', 'driver_settlements',
+      'driver_settlement_payments',
+    ]) {
+      const row = await target.getFirstAsync(`SELECT COUNT(*) AS count FROM ${table}`);
+      assert.equal(row.count, 0, `${table} should be empty after rollback`);
+    }
+    const safety = await target.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(safety.restore_requires_cloud_reconciliation, 0);
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
+test('restore refuses a non-empty target and pre-existing cloud checkpoint state without mutation', async () => {
+  const { source, payload } = await createCompleteRestoreFixture();
+  const target = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(target);
+    await seedTruckAndDriver(target);
+    await assert.rejects(
+      restoreLocalBusinessData(target, payload),
+      /only when all local business tables are empty/,
+    );
+    const truckCount = await target.getFirstAsync('SELECT COUNT(*) AS count FROM trucks');
+    assert.equal(truckCount.count, 1);
+
+    const cleanTarget = new NodeSqliteAdapter();
+    try {
+      await initializeDatabase(cleanTarget);
+      await cleanTarget.runAsync(
+        'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
+        'owner', 'workspace', 'device',
+      );
+      await assert.rejects(
+        restoreLocalBusinessData(cleanTarget, payload),
+        /cloud backup checkpoints/,
+      );
+      const tripCount = await cleanTarget.getFirstAsync('SELECT COUNT(*) AS count FROM trips');
+      assert.equal(tripCount.count, 0);
+    } finally {
+      cleanTarget.close();
+    }
+  } finally {
+    source.close();
+    target.close();
   }
 });
