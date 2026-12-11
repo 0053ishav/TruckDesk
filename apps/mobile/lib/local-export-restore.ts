@@ -1,0 +1,217 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+import type { TruckDeskLocalExport } from './database';
+import { validateTruckDeskLocalExport } from './local-export-validation';
+
+type OperationalTable =
+  | 'trucks'
+  | 'drivers'
+  | 'truck_driver_assignments'
+  | 'trips'
+  | 'trip_collections'
+  | 'trip_expenses'
+  | 'driver_settlements'
+  | 'driver_settlement_payments';
+
+type ExportRow = Record<string, string | number | null>;
+
+const TABLES: readonly {
+  exportKey: keyof TruckDeskLocalExport['data'];
+  table: OperationalTable;
+  columns: readonly string[];
+}[] = [
+  {
+    exportKey: 'trucks',
+    table: 'trucks',
+    columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at'],
+  },
+  {
+    exportKey: 'drivers',
+    table: 'drivers',
+    columns: ['id', 'name', 'phone', 'notes', 'is_active', 'created_at', 'updated_at'],
+  },
+  {
+    exportKey: 'truckDriverAssignments',
+    table: 'truck_driver_assignments',
+    columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'],
+  },
+  {
+    exportKey: 'trips',
+    table: 'trips',
+    columns: [
+      'id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date',
+      'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at',
+    ],
+  },
+  {
+    exportKey: 'tripCollections',
+    table: 'trip_collections',
+    columns: [
+      'id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note',
+      'created_at', 'updated_at',
+    ],
+  },
+  {
+    exportKey: 'tripExpenses',
+    table: 'trip_expenses',
+    columns: [
+      'id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note',
+      'created_at', 'updated_at',
+    ],
+  },
+  {
+    exportKey: 'driverSettlements',
+    table: 'driver_settlements',
+    columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at'],
+  },
+  {
+    exportKey: 'driverSettlementPayments',
+    table: 'driver_settlement_payments',
+    columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at'],
+  },
+] as const;
+
+const CLOUD_CHECKPOINT_TABLES = [
+  'cloud_backup_state',
+  'cloud_backup_records',
+  'cloud_trip_backup_records',
+  'cloud_trip_collection_backup_records',
+  'cloud_trip_expense_backup_records',
+  'cloud_driver_settlement_backup_records',
+  'cloud_driver_settlement_payment_backup_records',
+] as const;
+
+export interface LocalRestoreResult {
+  restoredAt: string;
+  counts: Record<OperationalTable, number>;
+  totalsPaise: {
+    agreedFreight: number;
+    collections: number;
+    expenses: number;
+    driverDue: number;
+    driverPayments: number;
+  };
+  cloudBackupPaused: true;
+}
+
+function sumPaise(rows: ExportRow[], key: string): number {
+  return rows.reduce((total, row) => {
+    const next = total + (row[key] as number);
+    if (!Number.isSafeInteger(next)) {
+      throw new Error(`Local restore file rejected: aggregate ${key} exceeds safe integer paise.`);
+    }
+    return next;
+  }, 0);
+}
+
+async function assertEmptyTarget(transaction: SQLiteDatabase): Promise<void> {
+  for (const { table } of TABLES) {
+    const row = await transaction.getFirstAsync<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM ${table}`,
+    );
+    if ((row?.count ?? 0) !== 0) {
+      throw new Error('Restore is allowed only when all local business tables are empty.');
+    }
+  }
+
+  for (const table of CLOUD_CHECKPOINT_TABLES) {
+    const row = await transaction.getFirstAsync<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM ${table}`,
+    );
+    if ((row?.count ?? 0) !== 0) {
+      throw new Error('Restore is blocked because this device already has cloud backup checkpoints.');
+    }
+  }
+
+  const safety = await transaction.getFirstAsync<{
+    restore_requires_cloud_reconciliation: number;
+  }>(
+    'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+  );
+  if (!safety || safety.restore_requires_cloud_reconciliation !== 0) {
+    throw new Error('Restore is blocked because the local restore safety state is not clean.');
+  }
+}
+
+function buildResult(payload: TruckDeskLocalExport): Omit<LocalRestoreResult, 'restoredAt'> {
+  const data = payload.data;
+  const counts = {} as Record<OperationalTable, number>;
+  for (const { exportKey, table } of TABLES) {
+    counts[table] = data[exportKey].length;
+  }
+
+  return {
+    counts,
+    totalsPaise: {
+      agreedFreight: sumPaise(data.trips as ExportRow[], 'agreed_freight_paise'),
+      collections: sumPaise(data.tripCollections as ExportRow[], 'amount_paise'),
+      expenses: sumPaise(data.tripExpenses as ExportRow[], 'amount_paise'),
+      driverDue: sumPaise(data.driverSettlements as ExportRow[], 'amount_due_paise'),
+      driverPayments: sumPaise(data.driverSettlementPayments as ExportRow[], 'amount_paise'),
+    },
+    cloudBackupPaused: true,
+  };
+}
+
+/**
+ * Restores a validated local export into an empty schema-v11 database.
+ * The data and durable cloud-backup pause marker commit or roll back together.
+ */
+export async function restoreLocalBusinessData(
+  database: SQLiteDatabase,
+  value: unknown,
+): Promise<LocalRestoreResult> {
+  validateTruckDeskLocalExport(value);
+  const payload = value as TruckDeskLocalExport;
+  const summary = buildResult(payload);
+
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    const version = await transaction.getFirstAsync<{ user_version: number }>(
+      'PRAGMA user_version',
+    );
+    if (version?.user_version !== 11) {
+      throw new Error('Restore requires the current database schema version 11.');
+    }
+
+    await assertEmptyTarget(transaction);
+
+    for (const { exportKey, table, columns } of TABLES) {
+      const rows = payload.data[exportKey] as ExportRow[];
+      if (rows.length === 0) continue;
+      const placeholders = columns.map(() => '?').join(', ');
+      const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders})`;
+      for (const row of rows) {
+        await transaction.runAsync(sql, ...columns.map((column) => row[column]));
+      }
+    }
+
+    for (const { table } of TABLES) {
+      const row = await transaction.getFirstAsync<{ count: number }>(
+        `SELECT COUNT(*) AS count FROM ${table}`,
+      );
+      if ((row?.count ?? 0) !== summary.counts[table]) {
+        throw new Error(`Restore verification failed for ${table}; the transaction will be rolled back.`);
+      }
+    }
+
+    const foreignKeyErrors = await transaction.getAllAsync<{ table: string }>(
+      'PRAGMA foreign_key_check',
+    );
+    if (foreignKeyErrors.length > 0) {
+      throw new Error('Restore verification found broken relationships; the transaction will be rolled back.');
+    }
+
+    await transaction.runAsync(
+      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1 WHERE id = 1',
+    );
+    const safety = await transaction.getFirstAsync<{
+      restore_requires_cloud_reconciliation: number;
+    }>(
+      'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+    );
+    if (safety?.restore_requires_cloud_reconciliation !== 1) {
+      throw new Error('Could not activate the cloud-backup safety lock; the transaction will be rolled back.');
+    }
+  });
+
+  return { ...summary, restoredAt: new Date().toISOString() };
+}
