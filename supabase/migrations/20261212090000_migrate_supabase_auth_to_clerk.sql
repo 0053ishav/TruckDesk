@@ -1,9 +1,9 @@
 -- Switch Truck Desk identity from Supabase Auth UUIDs to Clerk subjects.
--- Internal UUIDs are deliberately preserved so workspace and financial history do not change.
+-- Clerk IDs become the user identity; legacy UUIDs are re-keyed safely on verified first login.
 alter table public.profiles add column if not exists email text;
 
 -- Preserve existing Supabase-authenticated owners by carrying their verified account email
--- into the profile. The first Clerk login can then claim the same internal UUID by email.
+-- into the profile. A verified Clerk login can then re-key that profile by email, cascading workspace links.
 update public.profiles p
    set email = u.email
   from auth.users u
@@ -30,18 +30,17 @@ alter table public.workspaces add constraint workspaces_created_by_fkey
 alter table public.workspace_members add constraint workspace_members_user_id_fkey
   foreign key (user_id) references public.profiles(id) on update cascade on delete cascade;
 
--- Resolve the Clerk JWT subject to Truck Desk's stable internal UUID.
--- This function is SECURITY DEFINER to avoid RLS recursion while reading profiles.
+-- Return the Clerk JWT subject directly as Truck Desk's user ID.
 create or replace function public.current_user_id()
 returns text language sql stable set search_path = ''
 as $$ select nullif((select auth.jwt() ->> 'sub'), ''); $$;
 revoke all on function public.current_user_id() from public, anon;
 grant execute on function public.current_user_id() to authenticated;
--- Never allow a client to alter the Clerk subject or verified email mapping.
+-- Never allow a client to alter the Clerk subject or verified email.
 revoke insert, update on public.profiles from authenticated;
 grant update (display_name, preferred_language, updated_at) on public.profiles to authenticated;
 
--- Only the trusted Edge Functions (service_role) can create or link identities.
+-- Only trusted Edge Functions (service_role) can provision profiles or link legacy accounts.
 create or replace function public.ensure_clerk_profile(
   p_clerk_user_id text, p_email text, p_display_name text default null
 )
