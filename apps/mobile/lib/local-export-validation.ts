@@ -89,10 +89,21 @@ function validateCommon(row: Row, label: string, fields: { text?: string[]; null
 
 export function validateTruckDeskLocalExport(value: unknown): asserts value is TruckDeskLocalExport {
   if (!isObject(value)) fail('the top-level value must be an object.');
-  exactKeys(value, ['format', 'formatVersion', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
   if (value.format !== 'truck-desk-local-export') fail('unknown export format.');
-  if (value.formatVersion !== 1) fail('unsupported export format version.');
-  if (value.databaseSchemaVersion !== 11) fail('only database schema version 11 is currently supported.');
+  if (value.formatVersion === 1) {
+    exactKeys(value, ['format', 'formatVersion', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
+    if (value.databaseSchemaVersion !== 11) fail('format version 1 requires database schema version 11.');
+  } else if (value.formatVersion === 2) {
+    exactKeys(value, ['format', 'formatVersion', 'sourceDeviceId', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
+    if (value.databaseSchemaVersion !== 12) fail('format version 2 requires database schema version 12.');
+    if (value.sourceDeviceId !== null &&
+        (typeof value.sourceDeviceId !== 'string' ||
+         !/^[A-Za-z0-9._:-]{1,180}$/.test(value.sourceDeviceId))) {
+      fail('sourceDeviceId must be a valid device identifier or null.');
+    }
+  } else {
+    fail('unsupported export format version.');
+  }
   if (value.moneyUnit !== 'INR paise' || value.source !== 'local-device-sqlite') fail('export metadata is not supported.');
   timestamp(value.exportedAt, 'exportedAt');
   if (!isObject(value.data)) fail('data must be an object.');
