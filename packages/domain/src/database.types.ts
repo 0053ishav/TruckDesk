@@ -478,7 +478,6 @@ export type Database = {
           notes?: string | null
           receipt_storage_key?: string | null
           source_record_id?: string | null
-          source_record_id?: string | null
           reference?: string | null
           trip_id: string
           void_reason?: string | null
@@ -493,6 +492,7 @@ export type Database = {
           id?: string
           notes?: string | null
           receipt_storage_key?: string | null
+          source_record_id?: string | null
           reference?: string | null
           trip_id?: string
           void_reason?: string | null
