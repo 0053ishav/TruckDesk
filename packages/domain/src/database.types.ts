@@ -277,6 +277,7 @@ export type Database = {
           id?: string
           notes?: string | null
           receipt_storage_key?: string | null
+          source_record_id?: string | null
           trip_id?: string | null
           vehicle_id?: string
           void_reason?: string | null
