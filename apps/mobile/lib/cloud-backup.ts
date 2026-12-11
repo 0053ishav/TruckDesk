@@ -244,7 +244,7 @@ export async function backupTruckProfileToCloud(
     const previous = await getPreviousRecord('driver', driver.id);
     const { data: remote, error: remoteError } = await supabase
       .from('drivers')
-      .select('id, source_record_id, updated_at')
+      .select('id, source_record_id, updated_at, name, phone, notes, archived_at')
       .eq('workspace_id', workspaceId)
       .eq('source_record_id', sourceRecordId)
       .maybeSingle();
