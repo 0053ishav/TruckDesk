@@ -16,13 +16,6 @@ import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
-import { useAuth } from '@/lib/auth';
-import { getSupabaseClient } from '@/lib/supabase';
-import { backupTruckProfileToCloud } from '@/lib/cloud-backup';
-import { backupTripsToCloud } from '@/lib/trip-cloud-backup';
-import { backupTripCollectionsToCloud } from '@/lib/collection-cloud-backup';
-import { backupTripExpensesToCloud } from '@/lib/expense-cloud-backup';
-import { backupDriverSettlementsToCloud } from '@/lib/driver-settlement-cloud-backup';
 import {
   archiveDriver,
   createDriver,
@@ -86,7 +79,6 @@ function Field({
 export default function TruckProfileScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
-  const { session } = useAuth();
   const [form, setForm] = useState<TruckDriverProfileInput>(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -99,41 +91,14 @@ export default function TruckProfileScreen() {
   const [editingDriver, setEditingDriver] = useState(emptyNewDriver);
   const [savingDriverEdit, setSavingDriverEdit] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [cloudBackupLoading, setCloudBackupLoading] = useState(false);
-  const [cloudBackupAt, setCloudBackupAt] = useState<string | null>(null);
-  const [cloudBackupError, setCloudBackupError] = useState('');
-  const [tripCloudBackupLoading, setTripCloudBackupLoading] = useState(false);
-  const [tripCloudBackupAt, setTripCloudBackupAt] = useState<string | null>(null);
-  const [tripCloudBackupError, setTripCloudBackupError] = useState('');
-  const [collectionCloudBackupLoading, setCollectionCloudBackupLoading] = useState(false);
-  const [collectionCloudBackupAt, setCollectionCloudBackupAt] = useState<string | null>(null);
-  const [collectionCloudBackupError, setCollectionCloudBackupError] = useState('');
-  const [expenseCloudBackupLoading, setExpenseCloudBackupLoading] = useState(false);
-  const [expenseCloudBackupAt, setExpenseCloudBackupAt] = useState<string | null>(null);
-  const [expenseCloudBackupError, setExpenseCloudBackupError] = useState('');
-  const [settlementCloudBackupLoading, setSettlementCloudBackupLoading] = useState(false);
-  const [settlementCloudBackupAt, setSettlementCloudBackupAt] = useState<string | null>(null);
-  const [settlementCloudBackupError, setSettlementCloudBackupError] = useState('');
-
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
-      Promise.all([
-        getTruckDriverProfile(database),
-        listDrivers(database),
-        database.getFirstAsync<{ last_backup_at: string | null; last_trip_backup_at: string | null; last_collection_backup_at: string | null; last_expense_backup_at: string | null; last_driver_settlement_backup_at: string | null }>(
-          'SELECT last_backup_at, last_trip_backup_at, last_collection_backup_at, last_expense_backup_at, last_driver_settlement_backup_at FROM cloud_backup_state WHERE id = 1',
-        ),
-      ])
-        .then(([profile, driverRecords, backupState]) => {
+      Promise.all([getTruckDriverProfile(database), listDrivers(database)])
+        .then(([profile, driverRecords]) => {
           if (!active) return;
           setDrivers(driverRecords);
-          setCloudBackupAt(backupState?.last_backup_at ?? null);
-          setTripCloudBackupAt(backupState?.last_trip_backup_at ?? null);
-          setCollectionCloudBackupAt(backupState?.last_collection_backup_at ?? null);
-          setExpenseCloudBackupAt(backupState?.last_expense_backup_at ?? null);
-          setSettlementCloudBackupAt(backupState?.last_driver_settlement_backup_at ?? null);
           if (profile) {
             setForm({
               registrationNumber: profile.registrationNumber,
@@ -233,130 +198,6 @@ export default function TruckProfileScreen() {
     }
   }
 
-
-  async function handleCloudBackup() {
-    if (!session?.user.id) {
-      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up this profile.' });
-      return;
-    }
-    if (!saved || !form.registrationNumber.trim()) {
-      showAlert({ title: 'Save profile first', message: 'Save the truck profile on this device before starting cloud backup.' });
-      return;
-    }
-
-    setCloudBackupLoading(true);
-    setCloudBackupError('');
-    try {
-      const result = await backupTruckProfileToCloud(database, getSupabaseClient(), session.user.id);
-      setCloudBackupAt(result.backedUpAt);
-      showAlert({
-        title: 'Cloud backup complete',
-        message: `Truck backed up. ${result.driversBackedUp} driver record(s) backed up, including ${result.archivedDriversBackedUp} archived. Trip records and financial records have separate backup actions below.`,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Cloud backup could not be completed.';
-      setCloudBackupError(message);
-      showAlert({ title: 'Cloud backup paused', message });
-    } finally {
-      setCloudBackupLoading(false);
-    }
-  }
-
-  async function handleTripCloudBackup() {
-    if (!session?.user.id) {
-      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up trips.' });
-      return;
-    }
-
-    setTripCloudBackupLoading(true);
-    setTripCloudBackupError('');
-    try {
-      const result = await backupTripsToCloud(database, getSupabaseClient(), session.user.id);
-      setTripCloudBackupAt(result.backedUpAt);
-      showAlert({
-        title: 'Trip backup complete',
-        message: `${result.tripsBackedUp} trip record(s) backed up. Freight collections, expenses and driver settlements have separate backup actions below.`,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Trip backup could not be completed.';
-      setTripCloudBackupError(message);
-      showAlert({ title: 'Trip backup paused', message });
-    } finally {
-      setTripCloudBackupLoading(false);
-    }
-  }
-
-  async function handleCollectionCloudBackup() {
-    if (!session?.user.id) {
-      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up collections.' });
-      return;
-    }
-
-    setCollectionCloudBackupLoading(true);
-    setCollectionCloudBackupError('');
-    try {
-      const result = await backupTripCollectionsToCloud(database, getSupabaseClient(), session.user.id);
-      setCollectionCloudBackupAt(result.backedUpAt);
-      showAlert({
-        title: 'Freight collection backup complete',
-        message: `${result.collectionsBackedUp} collection receipt(s) backed up. Amounts and advance/subsequent types remain separate. Any cloud-side void status is preserved. Expenses and driver settlements have separate backup actions.`,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Collection backup could not be completed.';
-      setCollectionCloudBackupError(message);
-      showAlert({ title: 'Collection backup paused', message });
-    } finally {
-      setCollectionCloudBackupLoading(false);
-    }
-  }
-
-  async function handleExpenseCloudBackup() {
-    if (!session?.user.id) {
-      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up trip expenses.' });
-      return;
-    }
-
-    setExpenseCloudBackupLoading(true);
-    setExpenseCloudBackupError('');
-    try {
-      const result = await backupTripExpensesToCloud(database, getSupabaseClient(), session.user.id);
-      setExpenseCloudBackupAt(result.backedUpAt);
-      showAlert({
-        title: 'Trip expense backup complete',
-        message: `${result.expensesBackedUp} trip expense record(s) backed up to the separate expense ledger. Cloud-side voids are preserved. Freight collections and driver settlements are separate and are not included in this action.`,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Trip expense backup could not be completed.';
-      setExpenseCloudBackupError(message);
-      showAlert({ title: 'Expense backup paused', message });
-    } finally {
-      setExpenseCloudBackupLoading(false);
-    }
-  }
-
-  async function handleSettlementCloudBackup() {
-    if (!session?.user.id) {
-      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up driver settlements and payments.' });
-      return;
-    }
-
-    setSettlementCloudBackupLoading(true);
-    setSettlementCloudBackupError('');
-    try {
-      const result = await backupDriverSettlementsToCloud(database, getSupabaseClient(), session.user.id);
-      setSettlementCloudBackupAt(result.backedUpAt);
-      showAlert({
-        title: 'Driver settlement backup complete',
-        message: `${result.settlementsBackedUp} driver payment obligation(s) and ${result.paymentsBackedUp} actual payment record(s) backed up. Partial payments remain separate entries. Cloud-side voids are preserved.`,
-      });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Driver settlement backup could not be completed.';
-      setSettlementCloudBackupError(message);
-      showAlert({ title: 'Driver settlement backup paused', message });
-    } finally {
-      setSettlementCloudBackupLoading(false);
-    }
-  }
 
   function startEditingDriver(driver: DriverRecord) {
     setEditingDriverId(driver.id);
@@ -570,106 +411,15 @@ export default function TruckProfileScreen() {
 
             <View style={styles.formCard}>
               <View style={styles.sectionHeading}>
-                <SymbolView name={{ ios: 'icloud.and.arrow.up.fill', android: 'cloud_upload', web: 'cloud_upload' }} tintColor="#315F91" size={20} />
+                <SymbolView name={{ ios: 'icloud.and.arrow.up.fill', android: 'cloud_sync', web: 'cloud_sync' }} tintColor="#315F91" size={20} />
                 <View style={styles.sectionHeadingText}>
-                  <Text style={styles.sectionTitle}>Cloud backup</Text>
-                  <Text style={styles.sectionSubtitle}>Copy this truck and its driver register to your owner account</Text>
+                  <Text style={styles.sectionTitle}>Automatic cloud sync</Text>
+                  <Text style={styles.sectionSubtitle}>Your truck, drivers, trips and financial records sync through your owner workspace</Text>
                 </View>
               </View>
               <Text style={styles.driverProfileHint}>
-                This is a manual, one-way backup. It does not upload trips, collections, expenses or driver payments. Changes made in the web register are not downloaded to this device; conflicting edits pause backup instead of overwriting records.
+                Truck Desk now synchronizes all supported operational records automatically when your workspace is ready, when you return to the app, and as you move through the app. Cloud changes are downloaded to this device; local changes are uploaded when the cloud is caught up. The sync status banner at the bottom of the app shows success, pending changes or errors. Tap it to retry. Keep a separate JSON export as a recovery copy.
               </Text>
-              {cloudBackupAt ? (
-                <Text style={styles.savedText}>Last successful backup: {new Date(cloudBackupAt).toLocaleString()}</Text>
-              ) : (
-                <Text style={styles.unsavedText}>Not backed up to your account yet</Text>
-              )}
-              {cloudBackupError ? <Text style={styles.errorText}>{cloudBackupError}</Text> : null}
-              <Pressable
-                accessibilityRole="button"
-                disabled={cloudBackupLoading || !saved || !session?.user.id}
-                onPress={() => void handleCloudBackup()}
-                style={[styles.saveButton, (cloudBackupLoading || !saved || !session?.user.id) && styles.saveButtonDisabled]}
-              >
-                <Text style={styles.saveButtonText}>{cloudBackupLoading ? 'Backing up…' : cloudBackupAt ? 'Back up latest changes' : 'Back up to cloud'}</Text>
-              </Pressable>
-              {!saved ? <Text style={styles.driverProfileHint}>Save your local changes before backing up.</Text> : null}
-              <View style={{ height: 1, backgroundColor: '#E8EDF2' }} />
-              <Text style={styles.sectionTitle}>Trip records</Text>
-              <Text style={styles.driverProfileHint}>
-                Back up trip details and their original vehicle/driver links. This does not upload freight collections, operating expenses or driver payment records. Complete the truck and driver backup above first.
-              </Text>
-              {tripCloudBackupAt ? (
-                <Text style={styles.savedText}>Last trip backup: {new Date(tripCloudBackupAt).toLocaleString()}</Text>
-              ) : (
-                <Text style={styles.unsavedText}>Trip records not backed up yet</Text>
-              )}
-              {tripCloudBackupError ? <Text style={styles.errorText}>{tripCloudBackupError}</Text> : null}
-              <Pressable
-                accessibilityRole="button"
-                disabled={tripCloudBackupLoading || !session?.user.id}
-                onPress={() => void handleTripCloudBackup()}
-                style={[styles.saveButton, (tripCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
-              >
-                <Text style={styles.saveButtonText}>{tripCloudBackupLoading ? 'Backing up trips…' : tripCloudBackupAt ? 'Back up latest trips' : 'Back up trips to cloud'}</Text>
-              </Pressable>
-              <View style={{ height: 1, backgroundColor: '#E8EDF2' }} />
-              <Text style={styles.sectionTitle}>Freight collections</Text>
-              <Text style={styles.driverProfileHint}>
-                Back up customer cash receipts after backing up the truck, drivers and trip records. Advances and later collections remain separate entries. Cloud-side voids are preserved; this action never deletes or unvoids a receipt. Expenses and driver payments are separate and are not included.
-              </Text>
-              {collectionCloudBackupAt ? (
-                <Text style={styles.savedText}>Last collection backup: {new Date(collectionCloudBackupAt).toLocaleString()}</Text>
-              ) : (
-                <Text style={styles.unsavedText}>Freight collections not backed up yet</Text>
-              )}
-              {collectionCloudBackupError ? <Text style={styles.errorText}>{collectionCloudBackupError}</Text> : null}
-              <Pressable
-                accessibilityRole="button"
-                disabled={collectionCloudBackupLoading || !session?.user.id}
-                onPress={() => void handleCollectionCloudBackup()}
-                style={[styles.saveButton, (collectionCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
-              >
-                <Text style={styles.saveButtonText}>{collectionCloudBackupLoading ? 'Backing up collections…' : collectionCloudBackupAt ? 'Back up latest collections' : 'Back up collections to cloud'}</Text>
-              </Pressable>
-              <View style={{ height: 1, backgroundColor: '#E8EDF2' }} />
-              <Text style={styles.sectionTitle}>Trip expenses</Text>
-              <Text style={styles.driverProfileHint}>
-                Back up diesel, tolls, driver allowance, food, loading/unloading, repairs and other trip costs after backing up the truck, drivers and trips. Expenses stay separate from customer freight collections and driver trip payments. Existing cloud voids are preserved; edits or deletions made locally after backup pause the operation.
-              </Text>
-              {expenseCloudBackupAt ? (
-                <Text style={styles.savedText}>Last expense backup: {new Date(expenseCloudBackupAt).toLocaleString()}</Text>
-              ) : (
-                <Text style={styles.unsavedText}>Trip expenses not backed up yet</Text>
-              )}
-              {expenseCloudBackupError ? <Text style={styles.errorText}>{expenseCloudBackupError}</Text> : null}
-              <Pressable
-                accessibilityRole="button"
-                disabled={expenseCloudBackupLoading || !session?.user.id}
-                onPress={() => void handleExpenseCloudBackup()}
-                style={[styles.saveButton, (expenseCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
-              >
-                <Text style={styles.saveButtonText}>{expenseCloudBackupLoading ? 'Backing up expenses…' : expenseCloudBackupAt ? 'Back up latest expenses' : 'Back up expenses to cloud'}</Text>
-              </Pressable>
-              <View style={{ height: 1, backgroundColor: '#E8EDF2' }} />
-              <Text style={styles.sectionTitle}>Driver settlements and payments</Text>
-              <Text style={styles.driverProfileHint}>
-                Back up the agreed driver payment due first, then each actual payment as a separate entry. Partial payments remain separate and the outstanding balance is not overwritten. Requires the truck, driver register and trip records to be backed up first. Cloud-side voids are preserved; local edits or deletions after backup pause the operation.
-              </Text>
-              {settlementCloudBackupAt ? (
-                <Text style={styles.savedText}>Last driver settlement backup: {new Date(settlementCloudBackupAt).toLocaleString()}</Text>
-              ) : (
-                <Text style={styles.unsavedText}>Driver settlements and payments not backed up yet</Text>
-              )}
-              {settlementCloudBackupError ? <Text style={styles.errorText}>{settlementCloudBackupError}</Text> : null}
-              <Pressable
-                accessibilityRole="button"
-                disabled={settlementCloudBackupLoading || !session?.user.id}
-                onPress={() => void handleSettlementCloudBackup()}
-                style={[styles.saveButton, (settlementCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
-              >
-                <Text style={styles.saveButtonText}>{settlementCloudBackupLoading ? 'Backing up driver settlements…' : settlementCloudBackupAt ? 'Back up latest driver settlements' : 'Back up driver settlements to cloud'}</Text>
-              </Pressable>
             </View>
 
             <View style={styles.footer}>
