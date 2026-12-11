@@ -31,8 +31,8 @@ const TABLE_FOR_ENTITY: Record<Entity, string> = {
   settlement: 'driver_settlements', payment: 'driver_settlement_payments',
 };
 
-function normalizeRegistration(value: string): string {
-  return value.toUpperCase().replace(/[\\s-]+/g, '');
+export function normalizeRegistration(value: string): string {
+  return value.toUpperCase().replace(/[\s-]+/g, '');
 }
 function uuid(): string {
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
@@ -216,11 +216,12 @@ async function applyCloudChange(db: any, workspaceId: string, change: Change): P
 
   if (entity === 'vehicle') {
     await db.runAsync(
-      `INSERT INTO trucks (id, registration_number, nickname, notes, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO trucks (id, registration_number, nickname, notes, created_at, updated_at, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET registration_number=excluded.registration_number,
-         nickname=excluded.nickname, notes=excluded.notes, updated_at=excluded.updated_at`,
-      localId, p.registration_number_display, p.nickname ?? null, p.notes ?? null, p.created_at, p.updated_at,
+         nickname=excluded.nickname, notes=excluded.notes, updated_at=excluded.updated_at,
+         is_active=excluded.is_active`,
+      localId, p.registration_number_display, p.nickname ?? null, p.notes ?? null, p.created_at, p.updated_at, p.archived_at ? 0 : 1,
     );
   } else if (entity === 'driver') {
     await db.runAsync(
@@ -469,7 +470,8 @@ async function uploadLocalRecords(
   for (const r of trucks) await syncLocalRow(database, supabase, workspaceId, deviceId, 'vehicle', r.id, r.updated_at, {
     registration_number_normalized: normalizeRegistration(r.registration_number),
     registration_number_display: r.registration_number, vehicle_category: 'heavy_commercial',
-    nickname: r.nickname, notes: r.notes, created_at: r.created_at, updated_at: r.updated_at,
+    nickname: r.nickname, notes: r.notes, archived_at: r.is_active ? null : r.updated_at,
+    created_at: r.created_at, updated_at: r.updated_at,
   });
 
   const drivers = await database.getAllAsync<any>('SELECT * FROM drivers ORDER BY created_at, id');
