@@ -350,6 +350,20 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       );
     `,
   },
+  {
+    version: 11,
+    name: 'restore reconciliation safety marker',
+    sql: `
+      CREATE TABLE app_safety_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        restore_requires_cloud_reconciliation INTEGER NOT NULL DEFAULT 0
+          CHECK (restore_requires_cloud_reconciliation IN (0, 1))
+      );
+
+      INSERT OR IGNORE INTO app_safety_state (id, restore_requires_cloud_reconciliation)
+      VALUES (1, 0);
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
