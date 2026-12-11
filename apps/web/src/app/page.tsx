@@ -32,7 +32,7 @@ export default async function Home() {
   if (!membership) redirect("/onboarding");
 
   const [{ data: profile }, { count: vehicleCount, error: vehicleError }] = await Promise.all([
-    supabase.from("profiles").select("display_name").eq("clerk_user_id", userId).maybeSingle(),
+    supabase.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
     supabase.from("vehicles").select("id", { count: "exact", head: true })
       .eq("workspace_id", membership.workspace_id).is("archived_at", null),
   ]);
