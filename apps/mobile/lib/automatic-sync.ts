@@ -405,6 +405,50 @@ async function syncLocalRow(
   );
 }
 
+async function restorePendingDeletes(
+  database: Db, supabase: SupabaseClient<Database>, workspaceId: string,
+): Promise<void> {
+  const pending = await database.getAllAsync<any>(
+    "SELECT record_id, entity_type FROM sync_outbox WHERE delivered_at IS NULL AND operation = 'delete' ORDER BY sequence ASC",
+  );
+  const client = supabase as unknown as SupabaseClient<any>;
+  for (const event of pending) {
+    const entity = (Object.keys(OUTBOX_ENTITY) as Entity[]).find((key) => OUTBOX_ENTITY[key] === event.entity_type);
+    if (!entity) continue;
+    const mapping = await mappingForLocal(database, workspaceId, entity, event.record_id);
+    if (!mapping) {
+      await database.runAsync(
+        "UPDATE sync_outbox SET delivered_at = ?, last_error = NULL WHERE entity_type = ? AND record_id = ? AND operation = 'delete' AND delivered_at IS NULL",
+        new Date().toISOString(), event.entity_type, event.record_id,
+      );
+      continue;
+    }
+    const { data: remote, error } = await client.from(TABLE_FOR_ENTITY[entity]).select('*')
+      .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
+    if (error) throw error;
+    if (!remote) {
+      await database.runAsync(
+        "UPDATE sync_outbox SET delivered_at = ?, last_error = NULL WHERE entity_type = ? AND record_id = ? AND operation = 'delete' AND delivered_at IS NULL",
+        new Date().toISOString(), event.entity_type, event.record_id,
+      );
+      continue;
+    }
+    const change: Change = {
+      workspace_id: workspaceId,
+      revision: '0',
+      table_name: TABLE_FOR_ENTITY[entity],
+      record_id: mapping.remote_id,
+      operation: 'UPDATE',
+      payload_json: JSON.stringify(remote),
+    };
+    await database.withExclusiveTransactionAsync(async (tx) => {
+      await tx.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
+      await applyCloudChange(tx, workspaceId, change);
+      await tx.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
+    });
+  }
+}
+
 async function uploadLocalRecords(
   database: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
 ): Promise<void> {
@@ -526,6 +570,7 @@ export async function runAutomaticWorkspaceSync(
   const firstPull = await pullWorkspaceChangesToInbox(database, supabase, workspaceId);
   let downloaded = firstPull.received;
   let applied = await applyPendingChanges(database, workspaceId);
+  await restorePendingDeletes(database, supabase, workspaceId);
   await uploadLocalRecords(database, supabase, workspaceId, state.device_id);
 
   // Read back server-confirmed writes and any edits that won a concurrent race.
@@ -534,9 +579,15 @@ export async function runAutomaticWorkspaceSync(
   applied += await applyPendingChanges(database, workspaceId);
 
   const syncedAt = new Date().toISOString();
-  await database.runAsync(
-    'UPDATE sync_runtime_state SET last_successful_sync_at = ? WHERE id = 1',
-    syncedAt,
-  );
+  const [pendingInbox, pendingOutbox] = await Promise.all([
+    database.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL', workspaceId),
+    database.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM sync_outbox WHERE delivered_at IS NULL'),
+  ]);
+  if ((pendingInbox?.count ?? 0) === 0 && (pendingOutbox?.count ?? 0) === 0) {
+    await database.runAsync(
+      'UPDATE sync_runtime_state SET last_successful_sync_at = ? WHERE id = 1',
+      syncedAt,
+    );
+  }
   return { uploaded: true, downloaded, applied, syncedAt };
 }
