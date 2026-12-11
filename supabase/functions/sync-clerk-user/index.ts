@@ -20,8 +20,8 @@ export default {fetch:withSupabase({auth:"user"},async(request,context)=>{
  try{
   const identity=await getVerifiedClerkIdentity(clerkUserId);
   const {data:userId,error}=await context.supabaseAdmin.rpc("ensure_clerk_profile",{p_clerk_user_id:clerkUserId,p_email:identity.email,p_display_name:identity.displayName});
-  if(error||!userId){console.error("Clerk profile linking failed:",error?.message);return json({error:"Could not link your Clerk account to Truck Desk."},500);}
-  return json({userId});
+  if(error||userId!==clerkUserId){console.error("Clerk profile provisioning failed:",error?.message??"Returned user ID did not match Clerk subject.");return json({error:"Could not provision your Truck Desk profile."},500);}
+  return json({userId:clerkUserId});
  }catch(cause){
   if(cause instanceof IdentityError) return json({error:cause.message},cause.status);
   console.error("Unexpected Clerk identity sync error:",cause);
