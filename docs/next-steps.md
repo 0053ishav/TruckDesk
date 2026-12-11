@@ -25,15 +25,15 @@ pnpm install
 
 In Supabase Dashboard → Truck Desk project → Connect, copy Project URL and Publishable key (starts with `sb_publishable_`). Create `apps/web/.env.local` and `apps/mobile/.env`, using root `.env.example`. Do not paste credentials into chat or commit them.
 
-## 4. Configure and deploy owner authentication
+## 4. Configure and deploy Clerk authentication
 
 Follow [Authentication and first-owner setup](./authentication.md). In short:
-- Review the owner-bootstrap migration.
+- Configure Clerk as a Third-Party Auth provider in Supabase and ensure the Clerk session token contains `role: authenticated`.
+- Set the Clerk publishable key plus Supabase URL/publishable key in the web and mobile environment files.
+- Back up the Supabase database, review and apply the Clerk identity migration, then deploy `sync-clerk-user` and `bootstrap-owner` with JWT verification enabled.
+- Set the server-only Edge Function secrets `CLERK_SECRET_KEY` and `TRUCK_DESK_OWNER_EMAIL`.
+- Configure email/password and Google OAuth providers and redirect URLs in Clerk, not Supabase Auth.
 - Apply the mobile source-key migrations listed below before using the matching Android backup action.
-- Deploy the `bootstrap-owner` Edge Function with JWT verification enabled.
-- Set the server-only Edge Function secret `TRUCK_DESK_OWNER_EMAIL` to the intended first owner's email.
-- Add the web and mobile callback URLs to Supabase Auth URL Configuration.
-- Keep email confirmation enabled and configure SMTP before production use.
 
 Repository-only source-key migrations that must be applied to the existing Supabase project before using each matching backup action:
 
