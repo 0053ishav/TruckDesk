@@ -602,6 +602,39 @@ test('device cannot switch cloud workspaces while local business data exists', a
   }
 });
 
+
+test('local restore is blocked after cloud sync has been bound or queued', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const recordId = '22222222-2222-4222-8222-222222222222';
+  try {
+    await initializeDatabase(database);
+    assert.equal((await getLocalRestoreTargetStatus(database)).canRestore, true);
+
+    await database.runAsync(
+      `INSERT INTO sync_inbox (
+        workspace_id, revision, table_name, record_id, operation,
+        payload_json, change_created_at, received_at
+      ) VALUES (?, '1', 'vehicles', ?, 'INSERT', ?, ?, ?)`,
+      workspaceId,
+      recordId,
+      JSON.stringify({ id: recordId, workspace_id: workspaceId }),
+      '2026-12-11T09:00:00.000Z',
+      '2026-12-11T09:00:00.000Z',
+    );
+    assert.equal((await getLocalRestoreTargetStatus(database)).canRestore, false);
+
+    await database.runAsync('DELETE FROM sync_inbox');
+    await database.runAsync(
+      "UPDATE sync_runtime_state SET sync_workspace_id = ?, last_pull_cursor = '0' WHERE id = 1",
+      workspaceId,
+    );
+    assert.equal((await getLocalRestoreTargetStatus(database)).canRestore, false);
+  } finally {
+    database.close();
+  }
+});
+
 test('local business export is versioned and includes every operational ledger', async () => {
   const database = new NodeSqliteAdapter();
 

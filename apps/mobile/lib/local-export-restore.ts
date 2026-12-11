@@ -162,6 +162,31 @@ export async function getLocalRestoreTargetStatus(
     }
   }
 
+  const syncState = await database.getFirstAsync<{
+    sync_workspace_id: string | null;
+    last_pull_cursor: string | null;
+  }>(
+    'SELECT sync_workspace_id, last_pull_cursor FROM sync_runtime_state WHERE id = 1',
+  );
+  if (syncState?.sync_workspace_id || syncState?.last_pull_cursor) {
+    return {
+      canRestore: false,
+      reason: 'Restore is blocked because this device is already bound to cloud synchronization.',
+    };
+  }
+
+  for (const table of ['sync_outbox', 'sync_inbox']) {
+    const row = await database.getFirstAsync<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM ${table}`,
+    );
+    if ((row?.count ?? 0) !== 0) {
+      return {
+        canRestore: false,
+        reason: 'Restore is blocked because this device already has pending synchronization records.',
+      };
+    }
+  }
+
   const safety = await database.getFirstAsync<{
     restore_requires_cloud_reconciliation: number;
   }>(
