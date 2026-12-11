@@ -41,7 +41,6 @@ function RootLayoutNav() {
   const runSync = useCallback(async () => {
     if (!session || !workspaceId || syncRunning.current) return;
     syncRunning.current = true;
-    setSyncStatus("Syncing cloud records…");
     try {
       await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
       const [pendingOutbox, pendingInbox] = await Promise.all([
