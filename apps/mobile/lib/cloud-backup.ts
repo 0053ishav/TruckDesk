@@ -201,7 +201,13 @@ export async function backupTruckProfileToCloud(
       await saveBackupRecord('vehicle', truck.id, vehicleSourceId, data.id, truck.updated_at, data.updated_at);
     }
   } else if (existingVehicle) {
-    throw new Error('This vehicle is already linked to a different device backup. Multi-device merging is not enabled yet.');
+    const matchesLocal = existingVehicle.registration_number_display === truck.registration_number &&
+      sameNullable(existingVehicle.nickname, truck.nickname) &&
+      sameNullable(existingVehicle.notes, truck.notes);
+    if (!matchesLocal) {
+      throw new Error('The cloud vehicle key exists but its details differ from this device. Backup paused to prevent overwriting either version.');
+    }
+    await saveBackupRecord('vehicle', truck.id, vehicleSourceId, existingVehicle.id, truck.updated_at, existingVehicle.updated_at);
   } else {
     const { data: sameRegistration, error: registrationError } = await supabase
       .from('vehicles')
@@ -280,6 +286,18 @@ export async function backupTruckProfileToCloud(
       if (error || !data) throw friendlyError(error?.message ?? 'driver update failed');
       await saveBackupRecord('driver', driver.id, sourceRecordId, data.id, driver.updated_at, data.updated_at);
     } else {
+      let possibleDuplicateQuery = supabase.from('drivers')
+        .select('id')
+        .eq('workspace_id', workspaceId)
+        .eq('name', driver.name);
+      possibleDuplicateQuery = driver.phone
+        ? possibleDuplicateQuery.eq('phone', driver.phone)
+        : possibleDuplicateQuery.is('phone', null);
+      const { data: possibleDuplicate, error: duplicateError } = await possibleDuplicateQuery.maybeSingle();
+      if (duplicateError) throw friendlyError(duplicateError.message);
+      if (possibleDuplicate) {
+        throw new Error(`A driver matching ${driver.name} already exists in the web register. Review it before backing up to avoid creating a duplicate.`);
+      }
       const { data, error } = await supabase.from('drivers').insert({
         workspace_id: workspaceId,
         source_record_id: sourceRecordId,
