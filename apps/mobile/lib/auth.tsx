@@ -31,9 +31,15 @@ export function AuthProvider({ children }: PropsWithChildren) {
     try {
       const clerkUserId = clerkUser?.id;
       if (!clerkUserId) throw new Error("The signed-in Clerk user ID is unavailable.");
-      const { data: identity, error: identityError } = await getSupabaseClient().functions.invoke("sync-clerk-user");
-      if (identityError) throw identityError;
-      if (identity?.userId !== clerkUserId) throw new Error("Truck Desk returned an unexpected user identity.");
+      const supabase = getSupabaseClient();
+      const { data: profile, error: profileError } = await supabase.from("profiles")
+        .select("id, email").eq("id", clerkUserId).maybeSingle();
+      if (profileError) throw profileError;
+      if (!profile?.email) {
+        const { data: identity, error: identityError } = await supabase.functions.invoke("sync-clerk-user");
+        if (identityError) throw identityError;
+        if (identity?.userId !== clerkUserId) throw new Error("Truck Desk returned an unexpected user identity.");
+      }
       setSession({ user: { id: clerkUserId, email: clerkUser?.primaryEmailAddress?.emailAddress } });
       const { data, error } = await getSupabaseClient().from("workspace_members")
         .select("workspace_id, role").eq("user_id", clerkUserId).limit(1).maybeSingle();
