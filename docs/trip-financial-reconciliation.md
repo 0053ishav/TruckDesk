@@ -60,3 +60,32 @@ recorded_cash_position =
 7. Trip completion does not alter any financial amount or history.
 8. Empty records display zero totals without errors.
 9. Domain tests reject invalid amounts, driver overpayment and safe-integer overflow.
+
+## Physical-device walkthrough
+
+Use a disposable test trip; do not use a real customer's or driver's personal information.
+
+1. Create a trip with agreed freight **₹1,20,000**.
+2. Record two collections: advance **₹30,000**, then subsequent collection **₹40,000**.
+3. Record three operating expenses: diesel **₹20,000**, toll **₹3,000**, and driver allowance **₹1,000**.
+4. Set driver payment due to **₹15,000**.
+5. Record two actual driver payments: **₹5,000** and **₹5,000**.
+6. Close and reopen the trip, then compare every displayed total with the expected values below.
+
+| Reconciliation line | Expected |
+|---|---:|
+| Agreed freight | ₹1,20,000 |
+| Collections received | ₹70,000 |
+| Balance to collect | ₹50,000 |
+| Operating expenses | ₹24,000 |
+| Driver payment due | ₹15,000 |
+| Driver payments made | ₹10,000 |
+| Driver balance due | ₹5,000 |
+| Estimated trip contribution | ₹81,000 |
+| Recorded cash position | ₹36,000 |
+
+The driver allowance remains an operating expense; the separate ₹15,000 settlement is the agreed driver trip payment. Do not merge or double-count them. Actual driver payments reduce recorded cash position, not estimated trip contribution.
+
+For the negative-cash check, use a separate test trip with collections **₹10,000**, expenses **₹20,000**, and actual driver payments **₹5,000**. Recorded cash position must display **−₹15,000**, not zero.
+
+Also verify that completing the trip does not change any reconciliation figure, and that partial driver payments leave the correct driver balance due.
