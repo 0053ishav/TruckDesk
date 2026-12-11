@@ -201,8 +201,10 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
       const table = entity === 'collection' ? 'trip_collections' : entity === 'expense' ? 'trip_expenses' : entity === 'settlement' ? 'driver_settlements' : 'driver_settlement_payments';
       await db.runAsync(`UPDATE ${table} SET voided_at = COALESCE(voided_at, ?), void_reason = COALESCE(void_reason, ?) WHERE id = ?`,
         new Date().toISOString(), 'Removed in cloud; retained locally for financial history.', localId);
+    } else if (entity === 'vehicle') {
+      await db.runAsync('UPDATE trucks SET is_active = 0, updated_at = ? WHERE id = ?', remoteUpdatedAt, localId);
     } else if (entity === 'driver') {
-      await db.runAsync('UPDATE drivers SET is_active = 0 WHERE id = ?', localId);
+      await db.runAsync('UPDATE drivers SET is_active = 0, updated_at = ? WHERE id = ?', remoteUpdatedAt, localId);
     } else if (entity === 'assignment') {
       await db.runAsync('UPDATE truck_driver_assignments SET ended_at = COALESCE(ended_at, ?) WHERE id = ?', p.assigned_to ?? p.assigned_from, localId);
     } else if (entity === 'trip') {
