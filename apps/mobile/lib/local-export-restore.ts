@@ -175,7 +175,7 @@ export async function restoreLocalBusinessData(
     await assertEmptyTarget(transaction);
 
     for (const { exportKey, table, columns } of TABLES) {
-      const rows = payload.data[exportKey] as ExportRow[];
+      const rows = payload.data[exportKey] as unknown as ExportRow[];
       if (rows.length === 0) continue;
       const placeholders = columns.map(() => '?').join(', ');
       const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders})`;
