@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import Link from "next/link";\nimport { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/sign-out-button";
 import { archiveVehicle, assignDriver, createDriver, createVehicle, updateVehicle } from "./actions";
@@ -54,12 +54,12 @@ export default async function VehiclesPage({ searchParams }: PageProps) {
       <div className="mx-auto max-w-6xl">
         <header className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <a href="/" className="text-[11px] font-black tracking-[.2em] text-[#52718e]">TRUCK DESK</a>
+            <Link href="/" className="text-[11px] font-black tracking-[.2em] text-[#52718e]">TRUCK DESK</Link>
             <h1 className="mt-2 text-3xl font-extrabold tracking-tight">Vehicles & drivers</h1>
             <p className="mt-2 text-sm text-[#68798a]">Manage your workspace vehicle register and driver assignments.</p>
           </div>
           <div className="flex items-center gap-4">
-            <a href="/" className="text-sm font-bold text-[#315f91] hover:underline">Dashboard</a>
+            <Link href="/" className="text-sm font-bold text-[#315f91] hover:underline">Dashboard</Link>
             <SignOutButton />
           </div>
         </header>
