@@ -448,12 +448,10 @@ test('version 6 to 7 migration adds trip backup checkpoints without changing sav
 
     assert.equal(version.user_version, 7);
     assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
-    assert.deepEqual(trip, {
-      origin: 'Panipat',
-      destination: 'Delhi',
-      agreed_freight_paise: 125000,
-      status: 'completed',
-    });
+    assert.equal(trip.origin, 'Panipat');
+    assert.equal(trip.destination, 'Delhi');
+    assert.equal(trip.agreed_freight_paise, 125000);
+    assert.equal(trip.status, 'completed');
     assert.equal(backupState.user_id, 'user-1');
     assert.equal(backupState.workspace_id, 'workspace-1');
     assert.equal(backupState.device_id, 'device-1');
