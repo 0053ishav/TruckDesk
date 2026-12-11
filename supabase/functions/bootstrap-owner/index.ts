@@ -1,18 +1,35 @@
 import { withSupabase } from "@supabase/server";
+import { createRemoteJWKSet, jwtVerify } from "npm:jose@^5";
+
+const CLERK_ISSUER = "https://select-vervet-1205.clerk.accounts.dev";
+const CLERK_JWKS = createRemoteJWKSet(new URL(CLERK_ISSUER + "/.well-known/jwks.json"));
 type BootstrapBody={displayName?:unknown;workspaceName?:unknown};
 type ClerkUser={primary_email_address_id?:string|null;email_addresses?:Array<{id:string;email_address:string;verification?:{status?:string}}>} ;
+class IdentityError extends Error { constructor(message:string, readonly status:number){super(message);} }
 function json(body:Record<string,unknown>,status=200){return Response.json(body,{status});}
-export default {fetch:withSupabase({auth:"user"},async(request,context)=>{
- if(request.method!=="POST") return json({error:"Method not allowed."},405);
- const claims=context.userClaims as Record<string,unknown>|null;
- const clerkUserId=typeof claims?.sub==="string"?claims.sub:typeof claims?.id==="string"?claims.id:"";
- if(!clerkUserId) return json({error:"A signed-in owner session is required."},401);
- const allowedOwnerEmail=Deno.env.get("TRUCK_DESK_OWNER_EMAIL")?.trim().toLowerCase();
- const clerkSecret=Deno.env.get("CLERK_SECRET_KEY");
- if(!allowedOwnerEmail||!clerkSecret){console.error("Owner bootstrap requires TRUCK_DESK_OWNER_EMAIL and CLERK_SECRET_KEY secrets.");return json({error:"Owner setup is not configured yet. Ask the administrator to finish setup."},503);}
+async function requireClerkUser(request:Request):Promise<string>{
+ const header=request.headers.get("Authorization")??"";
+ const token=header.match(/^Bearer\s+(.+)$/i)?.[1];
+ if(!token) throw new IdentityError("A signed-in owner session is required.",401);
  try{
+  const {payload}=await jwtVerify(token,CLERK_JWKS,{issuer:CLERK_ISSUER,algorithms:["RS256"]});
+  if(payload.role!=="authenticated"||typeof payload.sub!=="string"||!payload.sub.startsWith("user_")) throw new IdentityError("A valid signed-in owner session is required.",401);
+  return payload.sub;
+ }catch(error){
+  if(error instanceof IdentityError) throw error;
+  console.error("Clerk session JWT verification failed:",error instanceof Error?error.message:"Unknown JWT verification error");
+  throw new IdentityError("Your sign-in session could not be verified. Please sign in again.",401);
+ }
+}
+export default {fetch:withSupabase({auth:"none"},async(request,context)=>{
+ if(request.method!=="POST") return json({error:"Method not allowed."},405);
+ try{
+  const clerkUserId=await requireClerkUser(request);
+  const allowedOwnerEmail=Deno.env.get("TRUCK_DESK_OWNER_EMAIL")?.trim().toLowerCase();
+  const clerkSecret=Deno.env.get("CLERK_SECRET_KEY");
+  if(!allowedOwnerEmail||!clerkSecret){console.error("Owner bootstrap requires TRUCK_DESK_OWNER_EMAIL and CLERK_SECRET_KEY secrets.");return json({error:"Owner setup is not configured yet. Ask the administrator to finish setup."},503);}
   const clerkResponse=await fetch("https://api.clerk.com/v1/users/"+encodeURIComponent(clerkUserId),{headers:{Authorization:"Bearer "+clerkSecret}});
-  if(!clerkResponse.ok) return json({error:"Your Clerk session could not be verified. Sign in again."},401);
+  if(!clerkResponse.ok){console.error("Clerk Backend API rejected owner lookup:",clerkResponse.status);return json({error:"Your Clerk session could not be verified. Sign in again."},401);}
   const clerkUser=await clerkResponse.json() as ClerkUser;
   const primary=clerkUser.email_addresses?.find(item=>item.id===clerkUser.primary_email_address_id);
   if(!primary||primary.verification?.status!=="verified") return json({error:"Verify your email address before creating the owner workspace."},403);
@@ -33,5 +50,9 @@ export default {fetch:withSupabase({auth:"user"},async(request,context)=>{
    return json({error:"Owner workspace setup failed. Please contact support."},500);
   }
   return json({workspaceId});
- }catch(error){console.error("Unexpected owner bootstrap error:",error);return json({error:"Owner workspace setup failed. Please try again."},500);}
+ }catch(error){
+  if(error instanceof IdentityError) return json({error:error.message},error.status);
+  console.error("Unexpected owner workspace bootstrap error:",error);
+  return json({error:"Owner workspace setup failed. Please try again."},500);
+ }
 })};
