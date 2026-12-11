@@ -178,7 +178,7 @@ function buildResult(payload: TruckDeskLocalExport): Omit<LocalRestoreResult, 'r
       driverPayments: sumPaise(data.driverSettlementPayments as ExportRow[], 'amount_paise'),
     },
     cloudBackupPaused: true,
-    cloudReconciliationAvailable: false,
+    cloudReconciliationAvailable: Boolean(payload.sourceDeviceId),
   };
 }
 
@@ -187,6 +187,7 @@ export interface LocalRestorePreview {
   databaseSchemaVersion: number;
   counts: Record<OperationalTable, number>;
   totalsPaise: LocalRestoreResult['totalsPaise'];
+  cloudReconciliationAvailable: boolean;
 }
 
 export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview {
@@ -198,11 +199,12 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
     databaseSchemaVersion: payload.databaseSchemaVersion,
     counts: summary.counts,
     totalsPaise: summary.totalsPaise,
+    cloudReconciliationAvailable: summary.cloudReconciliationAvailable,
   };
 }
 
 /**
- * Restores a validated local export into an empty schema-v11 database.
+ * Restores a validated local export into an empty schema-v12 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
