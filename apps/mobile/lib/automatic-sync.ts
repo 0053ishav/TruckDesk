@@ -109,6 +109,8 @@ async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any
     );
     if (matches.length > 1) throw new Error('More than one local truck matches a cloud registration. Sync paused to avoid merging the wrong truck.');
     if (matches.length === 1) return matches[0].id;
+    const truckCount = await db.getFirstAsync('SELECT COUNT(*) AS count FROM trucks');
+    if ((truckCount?.count ?? 0) === 0) return 'primary-truck';
   } else if (entity === 'driver') {
     const matches = await db.getAllAsync(
       'SELECT id FROM drivers WHERE name = ? AND COALESCE(phone, \'\') = COALESCE(?, \'\')',
@@ -360,8 +362,10 @@ async function syncLocalRow(
 
   if (!remote) {
     if (mapping.last_remote_updated_at) return; // A cloud deletion is authoritative; do not recreate it.
+    const insertFields = { ...cloudPayload };
+    delete insertFields.updated_at; // The server owns the initial version timestamp.
     const insertPayload = {
-      ...cloudPayload,
+      ...insertFields,
       id: mapping.remote_id,
       workspace_id: workspaceId,
       ...(entity === 'assignment' ? {} : { source_record_id: `${deviceId}:${entity}:${localId}` }),
