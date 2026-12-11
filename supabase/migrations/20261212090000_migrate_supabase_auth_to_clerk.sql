@@ -1,9 +1,6 @@
 -- Switch Truck Desk identity from Supabase Auth UUIDs to Clerk subjects.
 -- Internal UUIDs are deliberately preserved so workspace and financial history do not change.
-alter table public.profiles
-  add column if not exists clerk_user_id text,
-  add column if not exists email text;
-alter table public.profiles alter column id set default gen_random_uuid();
+alter table public.profiles add column if not exists email text;
 
 -- Preserve existing Supabase-authenticated owners by carrying their verified account email
 -- into the profile. The first Clerk login can then claim the same internal UUID by email.
@@ -14,8 +11,6 @@ update public.profiles p
    and p.email is null
    and u.email is not null;
 
-create unique index if not exists profiles_clerk_user_id_unique
-  on public.profiles(clerk_user_id) where clerk_user_id is not null;
 create unique index if not exists profiles_email_lower_unique
   on public.profiles(lower(email)) where email is not null;
 
@@ -25,27 +20,21 @@ alter table public.workspaces drop constraint if exists workspaces_created_by_fk
 alter table public.workspace_members drop constraint if exists workspace_members_user_id_fkey;
 alter table public.service_directory drop constraint if exists service_directory_reviewed_by_fkey;
 
-alter table public.workspaces
-  add constraint workspaces_created_by_fkey
-  foreign key (created_by) references public.profiles(id) on delete restrict;
-alter table public.workspace_members
-  add constraint workspace_members_user_id_fkey
-  foreign key (user_id) references public.profiles(id) on delete cascade;
+alter table public.profiles alter column id drop default;
+alter table public.profiles alter column id type text using id::text;
+alter table public.workspaces alter column created_by type text using created_by::text;
+alter table public.workspace_members alter column user_id type text using user_id::text;
+alter table public.service_directory alter column reviewed_by type text using reviewed_by::text;
+alter table public.workspaces add constraint workspaces_created_by_fkey
+  foreign key (created_by) references public.profiles(id) on update cascade on delete restrict;
+alter table public.workspace_members add constraint workspace_members_user_id_fkey
+  foreign key (user_id) references public.profiles(id) on update cascade on delete cascade;
 
 -- Resolve the Clerk JWT subject to Truck Desk's stable internal UUID.
 -- This function is SECURITY DEFINER to avoid RLS recursion while reading profiles.
 create or replace function public.current_user_id()
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select p.id
-    from public.profiles p
-   where p.clerk_user_id = (select auth.jwt() ->> 'sub')
-   limit 1;
-$$;
+returns text language sql stable set search_path = ''
+as $$ select nullif((select auth.jwt() ->> 'sub'), ''); $$;
 revoke all on function public.current_user_id() from public, anon;
 grant execute on function public.current_user_id() to authenticated;
 -- Never allow a client to alter the Clerk subject or verified email mapping.
@@ -54,18 +43,11 @@ grant update (display_name, preferred_language, updated_at) on public.profiles t
 
 -- Only the trusted Edge Functions (service_role) can create or link identities.
 create or replace function public.ensure_clerk_profile(
-  p_clerk_user_id text,
-  p_email text,
-  p_display_name text default null
+  p_clerk_user_id text, p_email text, p_display_name text default null
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
+returns text language plpgsql security definer set search_path = ''
 as $$
-declare
-  v_user_id uuid;
-  v_existing_clerk_id text;
+declare v_user_id text;
 begin
   if p_clerk_user_id is null or p_clerk_user_id !~ '^user_[A-Za-z0-9]+$' then
     raise exception 'A valid Clerk user id is required';
@@ -73,50 +55,29 @@ begin
   if p_email is null or pg_catalog.length(pg_catalog.btrim(p_email)) < 3 then
     raise exception 'A verified Clerk email is required';
   end if;
-
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext(pg_catalog.lower(p_email)));
-
-  select p.id into v_user_id
-    from public.profiles p
-   where p.clerk_user_id = p_clerk_user_id
-   limit 1;
+  select p.id into v_user_id from public.profiles p where p.id = p_clerk_user_id limit 1;
   if v_user_id is not null then
-    update public.profiles
-       set email = pg_catalog.lower(pg_catalog.btrim(p_email)),
-           display_name = coalesce(nullif(pg_catalog.btrim(p_display_name), ''), display_name),
-           updated_at = pg_catalog.now()
-     where id = v_user_id;
-    return v_user_id;
+    update public.profiles set email = pg_catalog.lower(pg_catalog.btrim(p_email)),
+      display_name = coalesce(nullif(pg_catalog.btrim(p_display_name), ''), display_name),
+      updated_at = pg_catalog.now() where id = p_clerk_user_id;
+    return p_clerk_user_id;
   end if;
-
-  select p.id, p.clerk_user_id
-    into v_user_id, v_existing_clerk_id
-    from public.profiles p
+  select p.id into v_user_id from public.profiles p
    where pg_catalog.lower(p.email) = pg_catalog.lower(pg_catalog.btrim(p_email))
-   limit 1
-   for update;
-
+   limit 1 for update;
   if v_user_id is not null then
-    if v_existing_clerk_id is not null and v_existing_clerk_id <> p_clerk_user_id then
-      raise exception 'This email is already linked to another Clerk account';
-    end if;
-    update public.profiles
-       set clerk_user_id = p_clerk_user_id,
-           email = pg_catalog.lower(pg_catalog.btrim(p_email)),
-           display_name = coalesce(nullif(pg_catalog.btrim(p_display_name), ''), display_name),
-           updated_at = pg_catalog.now()
-     where id = v_user_id;
-    return v_user_id;
+    update public.service_directory set reviewed_by = p_clerk_user_id where reviewed_by = v_user_id;
+    update public.profiles set id = p_clerk_user_id,
+      email = pg_catalog.lower(pg_catalog.btrim(p_email)),
+      display_name = coalesce(nullif(pg_catalog.btrim(p_display_name), ''), display_name),
+      updated_at = pg_catalog.now() where id = v_user_id;
+    return p_clerk_user_id;
   end if;
-
-  insert into public.profiles (clerk_user_id, email, display_name)
-  values (
-    p_clerk_user_id,
-    pg_catalog.lower(pg_catalog.btrim(p_email)),
-    nullif(pg_catalog.btrim(coalesce(p_display_name, '')), '')
-  )
-  returning id into v_user_id;
-  return v_user_id;
+  insert into public.profiles (id, email, display_name)
+  values (p_clerk_user_id, pg_catalog.lower(pg_catalog.btrim(p_email)),
+    nullif(pg_catalog.btrim(coalesce(p_display_name, '')), ''));
+  return p_clerk_user_id;
 end;
 $$;
 revoke all on function public.ensure_clerk_profile(text, text, text) from public, anon, authenticated;
@@ -246,7 +207,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_user_id uuid := public.current_user_id();
+  v_user_id text := public.current_user_id();
   v_workspace_id uuid;
   v_current_revision bigint := 0;
   v_after_revision bigint;
@@ -287,21 +248,17 @@ begin
 end;
 $$;
 
--- Bootstrap uses the already-verified Clerk identity mapping, not auth.users.
+-- Bootstrap accepts the verified Clerk ID directly.
+drop function if exists public.bootstrap_owner_workspace(uuid, text, text);
 create or replace function public.bootstrap_owner_workspace(
-  p_user_id uuid,
-  p_display_name text,
-  p_workspace_name text
+  p_user_id text, p_display_name text, p_workspace_name text
 )
-returns uuid
-language plpgsql
-security definer
-set search_path = ''
+returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare v_workspace_id uuid;
 begin
   if p_user_id is null or not exists (
-    select 1 from public.profiles p where p.id = p_user_id and p.clerk_user_id is not null and p.email is not null
+    select 1 from public.profiles p where p.id = p_user_id and p.email is not null
   ) then raise exception 'A verified Clerk profile is required'; end if;
   if p_display_name is null or pg_catalog.length(pg_catalog.btrim(p_display_name)) not between 2 and 120 then
     raise exception 'Display name must contain 2 to 120 characters';
@@ -311,19 +268,15 @@ begin
   end if;
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('truck-desk-first-owner-bootstrap'));
   if exists (select 1 from public.workspaces) then raise exception 'Truck Desk owner workspace already initialized'; end if;
-
   insert into public.profiles (id, display_name)
   values (p_user_id, pg_catalog.btrim(p_display_name))
   on conflict (id) do update set display_name = excluded.display_name, updated_at = pg_catalog.now();
-
   insert into public.workspaces (name, created_by)
-  values (pg_catalog.btrim(p_workspace_name), p_user_id)
-  returning id into v_workspace_id;
-
+  values (pg_catalog.btrim(p_workspace_name), p_user_id) returning id into v_workspace_id;
   insert into public.workspace_members (workspace_id, user_id, role)
   values (v_workspace_id, p_user_id, 'owner');
   return v_workspace_id;
 end;
 $$;
-revoke all on function public.bootstrap_owner_workspace(uuid, text, text) from public, anon, authenticated;
-grant execute on function public.bootstrap_owner_workspace(uuid, text, text) to service_role;
+revoke all on function public.bootstrap_owner_workspace(text, text, text) from public, anon, authenticated;
+grant execute on function public.bootstrap_owner_workspace(text, text, text) to service_role;
