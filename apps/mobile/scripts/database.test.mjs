@@ -13,6 +13,7 @@ import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts'
 import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
 import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
 import { validateTruckDeskLocalExport } from '../lib/local-export-validation.ts';
+import { assertCloudBackupAllowed, CLOUD_RECONCILIATION_TOKEN } from '../lib/cloud-backup-safety.ts';
 import { getLocalRestoreTargetStatus, inspectLocalBusinessExport, restoreLocalBusinessData } from '../lib/local-export-restore.ts';
 
 import {
@@ -220,6 +221,26 @@ test('truck profile and trip cloud backups are idempotent and keep local records
     assert.equal(localTrips.length, 1);
     assert.equal(localTrips[0].id, tripId);
     assert.equal(localTrips[0].agreedFreightPaise, 12500000);
+  } finally {
+    database.close();
+  }
+});
+
+test('restore cloud lock can only be bypassed by the reconciliation capability and is not cleared by it', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await database.runAsync(
+      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1, restore_source_device_id = ? WHERE id = 1',
+      'source-device-1',
+    );
+    await assert.rejects(assertCloudBackupAllowed(database), /Cloud backup is paused/);
+    await assert.doesNotReject(assertCloudBackupAllowed(database, CLOUD_RECONCILIATION_TOKEN));
+    const state = await database.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(state.restore_requires_cloud_reconciliation, 1);
+    assert.equal(state.restore_source_device_id, 'source-device-1');
   } finally {
     database.close();
   }
@@ -539,7 +560,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 11);
+    assert.equal(version.user_version, 12);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
