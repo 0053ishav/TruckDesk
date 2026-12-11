@@ -78,8 +78,9 @@ export async function backupTruckProfileToCloud(
   database: SQLiteDatabase,
   supabase: SupabaseClient<Database>,
   userId: string,
+  reconciliationToken?: symbol,
 ): Promise<CloudProfileBackupResult> {
-  await assertCloudBackupAllowed(database);
+  await assertCloudBackupAllowed(database, reconciliationToken);
   const { data: membership, error: membershipError } = await supabase
     .from('workspace_members')
     .select('workspace_id, role')
