@@ -1,6 +1,6 @@
 # Guarded local restore — safety design
 
-**Status:** Atomic restore engine implemented and covered by SQLite tests. No file picker, import UI or owner-confirmation screen is enabled yet.
+**Status:** Atomic restore engine and native restore workflow implemented. The workflow is owner-only, validates and previews the file before confirmation, and rechecks owner membership before writing. CI and physical-device verification are still required.
 
 ## Objective
 
@@ -98,8 +98,9 @@ A simple “sign in with the same email” check is not sufficient because the e
 1. Complete: pure preflight validation for the entire schema-v11 export, with unit tests and no SQLite/Supabase side effects.
 2. Complete: migration 11 adds a durable restore marker; all five cloud backup entry points fail closed while it is set.
 3. Complete: atomic restore into an empty database inserts all eight tables in dependency order, verifies row counts and foreign keys, calculates reconciliation totals, and sets the cloud-backup marker in the same transaction.
-4. Next: add a file picker and owner confirmation/review screen. Require an authenticated owner and verified workspace before enabling the UI; do not claim export provenance is cryptographically verified.
-5. Later: implement cloud reconciliation as a separate milestone. Do not weaken the restore gate to make backup buttons appear functional.
+4. Complete: add the native Expo file picker and a review/confirmation screen. The screen requires an authenticated session, an owner role in the active workspace, and a second Supabase owner check immediately before restore. The workspace ID is never read from the import file.
+5. Next: complete CI and physical Android verification, including file selection, cancellation, invalid JSON, owner denial, successful restore and restart persistence.
+6. Later: implement cloud reconciliation as a separate milestone. Do not weaken the restore gate to make backup buttons appear functional.
 
 ## Acceptance criteria
 
@@ -110,7 +111,7 @@ A simple “sign in with the same email” check is not sufficient because the e
 - Re-running restore against the now non-empty database is rejected; no duplicates are created.
 - A restored database cannot run any cloud backup action until explicit reconciliation has completed.
 - No cloud checkpoint or account/workspace identity is imported from the file.
-- The owner sees the restored counts and financial totals and understands that cloud backup remains paused.
+- The owner sees the selected file's record counts and financial totals before confirmation, then sees the restored result and cloud-backup pause after success.
 
 ## Explicitly out of scope
 
