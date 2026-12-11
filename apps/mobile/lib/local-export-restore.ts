@@ -104,6 +104,27 @@ function sumPaise(rows: ExportRow[], key: string): number {
   }, 0);
 }
 
+export interface CloudReconciliationStatus {
+  required: boolean;
+  available: boolean;
+}
+
+export async function getCloudReconciliationStatus(
+  database: SQLiteDatabase,
+): Promise<CloudReconciliationStatus> {
+  const safety = await database.getFirstAsync<{
+    restore_requires_cloud_reconciliation: number;
+    restore_source_device_id: string | null;
+  }>(
+    'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+  );
+  const required = safety?.restore_requires_cloud_reconciliation === 1;
+  return {
+    required,
+    available: required && Boolean(safety?.restore_source_device_id),
+  };
+}
+
 export interface LocalRestoreTargetStatus {
   canRestore: boolean;
   reason: string | null;
