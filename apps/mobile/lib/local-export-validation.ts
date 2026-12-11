@@ -131,13 +131,15 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     if (!['in_progress', 'completed', 'cancelled'].includes(row.status as string)) fail(`trips[${i}].status is invalid.`);
   });
   collections.forEach((row, i) => {
-    validateCommon(row, `tripCollections[${i}]`, { text: ['trip_id'], nullableText: ['note'], timestamps: ['collected_at', 'created_at', 'updated_at'] });
+    validateCommon(row, `tripCollections[${i}]`, { text: ['trip_id'], nullableText: ['note'], timestamps: ['created_at', 'updated_at'] });
+    date(row.collected_at, `tripCollections[${i}].collected_at`);
     money(row.amount_paise, `tripCollections[${i}].amount_paise`, false);
     if (!tripIds.has(row.trip_id as string)) fail(`tripCollections[${i}] references a missing trip.`);
     if (!['advance', 'subsequent'].includes(row.collection_type as string)) fail(`tripCollections[${i}].collection_type is invalid.`);
   });
   expenses.forEach((row, i) => {
-    validateCommon(row, `tripExpenses[${i}]`, { text: ['trip_id'], nullableText: ['note'], timestamps: ['incurred_at', 'created_at', 'updated_at'] });
+    validateCommon(row, `tripExpenses[${i}]`, { text: ['trip_id'], nullableText: ['note'], timestamps: ['created_at', 'updated_at'] });
+    date(row.incurred_at, `tripExpenses[${i}].incurred_at`);
     money(row.amount_paise, `tripExpenses[${i}].amount_paise`, false);
     if (!tripIds.has(row.trip_id as string)) fail(`tripExpenses[${i}] references a missing trip.`);
     if (!['diesel', 'toll', 'driver_allowance', 'food', 'loading_unloading', 'repair_maintenance', 'other'].includes(row.category as string)) fail(`tripExpenses[${i}].category is invalid.`);
@@ -151,7 +153,8 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
   });
   const paymentTotals = new Map<string, number>();
   payments.forEach((row, i) => {
-    validateCommon(row, `driverSettlementPayments[${i}]`, { text: ['settlement_id'], nullableText: ['note'], timestamps: ['paid_at', 'created_at'] });
+    validateCommon(row, `driverSettlementPayments[${i}]`, { text: ['settlement_id'], nullableText: ['note'], timestamps: ['created_at'] });
+    date(row.paid_at, `driverSettlementPayments[${i}].paid_at`);
     money(row.amount_paise, `driverSettlementPayments[${i}].amount_paise`, false);
     if (!settlementIds.has(row.settlement_id as string)) fail(`driverSettlementPayments[${i}] references a missing settlement.`);
     const next = (paymentTotals.get(row.settlement_id as string) ?? 0) + (row.amount_paise as number);
