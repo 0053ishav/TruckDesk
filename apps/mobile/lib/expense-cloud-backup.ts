@@ -211,6 +211,20 @@ export async function backupTripExpensesToCloud(
       continue;
     }
 
+    const { data: possibleDuplicate, error: duplicateError } = await supabase
+      .from('expenses')
+      .select('id, source_record_id')
+      .eq('workspace_id', state.workspace_id)
+      .eq('trip_id', remoteTripId)
+      .eq('category', expense.category)
+      .eq('amount_paise', expense.amount_paise)
+      .eq('expense_date', expense.incurred_at.slice(0, 10))
+      .maybeSingle();
+    if (duplicateError) throw expenseBackupError(duplicateError.message);
+    if (possibleDuplicate) {
+      throw new Error('A cloud expense already matches this trip, category, amount and date. Review the expense ledger before retrying; no duplicate expense was created.');
+    }
+
     const { data, error } = await supabase.from('expenses').insert({
       workspace_id: state.workspace_id,
       trip_id: remoteTripId,
