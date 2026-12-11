@@ -1,5 +1,5 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider, useSQLiteContext } from 'expo-sqlite';
 import { useCallback, useEffect, useRef } from 'react';
@@ -47,6 +47,7 @@ export default function RootLayout() {
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
+  const pathname = usePathname();
   const { session, isLoading, hasWorkspace, isConfigured, workspaceId } = useAuth();
   const database = useSQLiteContext();
   const syncRunning = useRef(false);
@@ -68,7 +69,7 @@ function RootLayoutNav() {
       if (state === 'active') void runSync();
     });
     return () => subscription.remove();
-  }, [runSync]);
+  }, [runSync, pathname]);
 
   const authLoading = !isConfigured || isLoading || (!!session && hasWorkspace === null);
 
