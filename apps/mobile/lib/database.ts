@@ -1250,3 +1250,83 @@ export async function getDashboardSummary(
     recentActivity,
   };
 }
+
+
+export interface TruckDeskLocalExport {
+  format: 'truck-desk-local-export';
+  formatVersion: 1;
+  exportedAt: string;
+  databaseSchemaVersion: number;
+  moneyUnit: 'INR paise';
+  source: 'local-device-sqlite';
+  data: {
+    trucks: Record<string, unknown>[];
+    drivers: Record<string, unknown>[];
+    truckDriverAssignments: Record<string, unknown>[];
+    trips: Record<string, unknown>[];
+    tripCollections: Record<string, unknown>[];
+    tripExpenses: Record<string, unknown>[];
+    driverSettlements: Record<string, unknown>[];
+    driverSettlementPayments: Record<string, unknown>[];
+  };
+}
+
+/**
+ * Export every operational business table from the local SQLite database.
+ * Device/account-specific cloud backup checkpoints are deliberately excluded.
+ * This is an export only; it does not upload, restore, or mutate any records.
+ */
+export async function exportLocalBusinessData(
+  database: SQLiteDatabase,
+): Promise<TruckDeskLocalExport> {
+  let databaseSchemaVersion = 0;
+  let data: TruckDeskLocalExport['data'] | null = null;
+
+  await database.withTransactionAsync(async () => {
+    const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+    databaseSchemaVersion = version?.user_version ?? 0;
+
+    const [
+      trucks,
+      drivers,
+      truckDriverAssignments,
+      trips,
+      tripCollections,
+      tripExpenses,
+      driverSettlements,
+      driverSettlementPayments,
+    ] = await Promise.all([
+      database.getAllAsync<Record<string, unknown>>('SELECT * FROM trucks ORDER BY created_at, id'),
+      database.getAllAsync<Record<string, unknown>>('SELECT * FROM drivers ORDER BY created_at, id'),
+      database.getAllAsync<Record<string, unknown>>('SELECT * FROM truck_driver_assignments ORDER BY assigned_at, id'),
+      database.getAllAsync<Record<string, unknown>>('SELECT * FROM trips ORDER BY trip_date, created_at, id'),
+      database.getAllAsync<Record<string, unknown>>('SELECT * FROM trip_collections ORDER BY collected_at, created_at, id'),
+      database.getAllAsync<Record<string, unknown>>('SELECT * FROM trip_expenses ORDER BY incurred_at, created_at, id'),
+      database.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlements ORDER BY created_at, id'),
+      database.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlement_payments ORDER BY paid_at, created_at, id'),
+    ]);
+
+    data = {
+      trucks,
+      drivers,
+      truckDriverAssignments,
+      trips,
+      tripCollections,
+      tripExpenses,
+      driverSettlements,
+      driverSettlementPayments,
+    };
+  });
+
+  if (!data) throw new Error('Could not create a consistent local data export.');
+
+  return {
+    format: 'truck-desk-local-export',
+    formatVersion: 1,
+    exportedAt: new Date().toISOString(),
+    databaseSchemaVersion,
+    moneyUnit: 'INR paise',
+    source: 'local-device-sqlite',
+    data,
+  };
+}
