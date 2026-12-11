@@ -257,6 +257,31 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         ON drivers(is_active, name COLLATE NOCASE);
     `,
   },
+  {
+    version: 6,
+    name: 'account-bound cloud profile backup state',
+    sql: `
+      CREATE TABLE cloud_backup_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        user_id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        last_backup_at TEXT
+      );
+
+      CREATE TABLE cloud_backup_records (
+        entity_type TEXT NOT NULL CHECK (entity_type IN ('vehicle', 'driver')),
+        local_id TEXT NOT NULL,
+        source_record_id TEXT NOT NULL,
+        remote_id TEXT NOT NULL,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_updated_at TEXT NOT NULL,
+        PRIMARY KEY (entity_type, local_id),
+        UNIQUE (source_record_id),
+        UNIQUE (entity_type, remote_id)
+      );
+    `,
+  },
 ] as const;
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
