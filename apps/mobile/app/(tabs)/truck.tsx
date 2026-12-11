@@ -141,10 +141,10 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>DATA & PRIVACY</Text>
-        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Your records are stored locally on this device" value="LOCAL" />
+        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Operational records stay on this device; truck and driver profile can be backed up manually" value="LOCAL + BACKUP" />
         <View style={styles.warningCard}>
-          <Text style={styles.warningTitle}>Backup is not available yet</Text>
-          <Text style={styles.warningText}>Records are not synced or backed up to an account. Keep another copy of important business records. Cloud backup and restore must be added before this app is used as the only record system.</Text>
+          <Text style={styles.warningTitle}>Trip records are not backed up</Text>
+          <Text style={styles.warningText}>You can manually back up the truck and driver register from Truck profile. Trips, collections, expenses and driver payments remain only on this device. Keep another copy of important business records.</Text>
         </View>
         <View style={styles.privacyCard}>
           <Text style={styles.privacyTitle}>Keep sensitive documents out</Text>
