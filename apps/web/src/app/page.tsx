@@ -1,8 +1,8 @@
-import Link from "next/link";\nimport { redirect } from "next/navigation";
+import Link from "next/link";
+import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/sign-out-button";
 
-export const dynamic = "force-dynamic";
 
 export default async function Home() {
   const supabase = await createClient();
