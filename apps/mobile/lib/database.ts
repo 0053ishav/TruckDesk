@@ -1284,8 +1284,8 @@ export async function exportLocalBusinessData(
     data?: TruckDeskLocalExport['data'];
   } = { databaseSchemaVersion: 0 };
 
-  await database.withTransactionAsync(async () => {
-    const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    const version = await transaction.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
     snapshot.databaseSchemaVersion = version?.user_version ?? 0;
 
     const [
@@ -1298,14 +1298,14 @@ export async function exportLocalBusinessData(
       driverSettlements,
       driverSettlementPayments,
     ] = await Promise.all([
-      database.getAllAsync<Record<string, unknown>>('SELECT * FROM trucks ORDER BY created_at, id'),
-      database.getAllAsync<Record<string, unknown>>('SELECT * FROM drivers ORDER BY created_at, id'),
-      database.getAllAsync<Record<string, unknown>>('SELECT * FROM truck_driver_assignments ORDER BY assigned_at, id'),
-      database.getAllAsync<Record<string, unknown>>('SELECT * FROM trips ORDER BY trip_date, created_at, id'),
-      database.getAllAsync<Record<string, unknown>>('SELECT * FROM trip_collections ORDER BY collected_at, created_at, id'),
-      database.getAllAsync<Record<string, unknown>>('SELECT * FROM trip_expenses ORDER BY incurred_at, created_at, id'),
-      database.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlements ORDER BY created_at, id'),
-      database.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlement_payments ORDER BY paid_at, created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM trucks ORDER BY created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM drivers ORDER BY created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM truck_driver_assignments ORDER BY assigned_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM trips ORDER BY trip_date, created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM trip_collections ORDER BY collected_at, created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM trip_expenses ORDER BY incurred_at, created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlements ORDER BY created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlement_payments ORDER BY paid_at, created_at, id'),
     ]);
 
     snapshot.data = {
