@@ -43,6 +43,30 @@ export function validateTripFinancialInput(
     errors.push("Driver payment must be a non-negative integer amount in paise.");
   }
 
+  const driverPayments = input.driverPayments ?? [];
+  driverPayments.forEach((payment, index) => {
+    if (!isPositiveSafePaise(payment.amountPaise)) {
+      errors.push(`Driver payment ${index + 1} must be a positive safe integer amount in paise.`);
+    }
+  });
+  const validDriverPayments = driverPayments
+    .map((payment) => payment.amountPaise)
+    .filter(isPositiveSafePaise);
+  if (
+    validDriverPayments.length === driverPayments.length &&
+    !sumIsSafe(validDriverPayments)
+  ) {
+    errors.push("Total driver payments exceed the safe integer range in paise.");
+  }
+  if (
+    isNonNegativeSafePaise(driverPaymentDuePaise) &&
+    validDriverPayments.length === driverPayments.length &&
+    sumIsSafe(validDriverPayments) &&
+    validDriverPayments.reduce((total, amount) => total + amount, 0) > driverPaymentDuePaise
+  ) {
+    errors.push("Actual driver payments cannot exceed the agreed driver payment due.");
+  }
+
   input.collections.forEach((collection, index) => {
     if (!isPositiveSafePaise(collection.amountPaise)) {
       errors.push(`Collection ${index + 1} must be a positive safe integer amount in paise.`);
@@ -92,6 +116,26 @@ export function validateTripFinancialInput(
       driverPaymentDuePaise;
     if (!Number.isSafeInteger(contribution)) {
       errors.push("Trip contribution exceeds the safe integer range in paise.");
+    }
+  }
+
+  const validCollections = input.collections
+    .map((collection) => collection.amountPaise)
+    .filter(isPositiveSafePaise);
+  if (
+    validCollections.length === input.collections.length &&
+    validExpenseAmounts.length === input.expenses.length &&
+    validDriverPayments.length === driverPayments.length &&
+    sumIsSafe(validCollections) &&
+    sumIsSafe(validExpenseAmounts) &&
+    sumIsSafe(validDriverPayments)
+  ) {
+    const cashPosition =
+      validCollections.reduce((total, amount) => total + amount, 0) -
+      validExpenseAmounts.reduce((total, amount) => total + amount, 0) -
+      validDriverPayments.reduce((total, amount) => total + amount, 0);
+    if (!Number.isSafeInteger(cashPosition)) {
+      errors.push("Recorded cash position exceeds the safe integer range in paise.");
     }
   }
 
