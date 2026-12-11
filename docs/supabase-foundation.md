@@ -62,7 +62,7 @@ Apply these only through a reviewed migration workflow. Do not run a cloud reset
 
 ## Authentication and first-owner setup
 
-Clerk is the identity provider; Supabase Auth is not used. The Clerk JWT subject is the user ID stored in profiles and workspace_members. A trusted Edge Function verifies the Clerk primary email and links any legacy Supabase profile by verified email, preserving workspace membership through cascading foreign keys. First-owner bootstrap is a separate trusted Edge Function protected by a server-side email allowlist. The bootstrap RPC is not executable by anon/authenticated clients.
+Clerk is the only application identity provider; no Supabase Auth accounts are created or used. The Clerk JWT subject is stored directly as the user ID in profiles and workspace_members. A trusted Edge Function verifies the signed-in Clerk user and provisions a profile with that same ID; there is no legacy-account lookup or email-based linking. First-owner bootstrap is a separate trusted Edge Function protected by a server-side email allowlist. The bootstrap RPC is not executable by anon/authenticated clients.
 
 See [Authentication and first-owner setup](./authentication.md) for deployment steps. Keep email confirmation enabled and configure SMTP before production use.
 
