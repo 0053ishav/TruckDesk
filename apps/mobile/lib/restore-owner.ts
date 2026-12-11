@@ -1,6 +1,6 @@
 import { getSupabaseClient } from "@/lib/supabase";
 /**
- * RLS resolves the signed-in Clerk subject to the internal Truck Desk UUID.
+ * RLS compares the signed-in Clerk subject directly with workspace membership.
  * The workspace ID is never read from the import file.
  */
 export async function verifyCurrentOwnerWorkspace(expectedWorkspaceId: string): Promise<void> {
