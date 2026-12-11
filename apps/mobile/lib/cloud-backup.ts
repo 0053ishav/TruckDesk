@@ -168,7 +168,7 @@ export async function backupTruckProfileToCloud(
   const previousVehicle = await getPreviousRecord('vehicle', truck.id);
   const { data: existingVehicle, error: existingVehicleError } = await supabase
     .from('vehicles')
-    .select('id, source_record_id, updated_at, nickname, notes')
+    .select('id, source_record_id, updated_at, nickname, notes, registration_number_display')
     .eq('workspace_id', workspaceId)
     .eq('source_record_id', vehicleSourceId)
     .maybeSingle();
@@ -232,8 +232,6 @@ export async function backupTruckProfileToCloud(
   const vehicleLink = await getPreviousRecord('vehicle', truck.id);
   if (!vehicleLink) throw new Error('The vehicle backup could not be confirmed.');
 
-  let activeDriversBackedUp = 0;
-  let archivedDriversBackedUp = 0;
 
   for (const driver of drivers) {
     const sourceRecordId = `${deviceId}:driver:${driver.id}`;
@@ -250,7 +248,16 @@ export async function backupTruckProfileToCloud(
       throw new Error(`Cloud record for driver ${driver.name} is missing. Backup paused to avoid creating a duplicate.`);
     }
     if (remote && !previous) {
-      throw new Error(`Driver ${driver.name} is linked to another device backup. Multi-device merging is not enabled yet.`);
+      const matchesLocal = remote.name === driver.name &&
+        sameNullable(remote.phone, driver.phone) &&
+        sameNullable(remote.notes, driver.notes) &&
+        Boolean(remote.archived_at) === (driver.is_active === 0);
+      if (!matchesLocal) {
+        throw new Error(`The cloud record for driver ${driver.name} differs from this device. Backup paused to prevent overwriting either version.`);
+      }
+      // Recover safely if the cloud insert succeeded but the local mapping write did not.
+      await saveBackupRecord('driver', driver.id, sourceRecordId, remote.id, driver.updated_at, remote.updated_at);
+      continue;
     }
 
     if (remote && previous) {
@@ -286,14 +293,11 @@ export async function backupTruckProfileToCloud(
       if (error || !data) throw friendlyError(error?.message ?? 'driver insert failed');
       await saveBackupRecord('driver', driver.id, sourceRecordId, data.id, driver.updated_at, data.updated_at);
     }
-
-    if (driver.is_active) activeDriversBackedUp += 1;
-    else archivedDriversBackedUp += 1;
   }
 
   // Count already-backed-up drivers too, so the result describes the whole register.
-  const backedUpDrivers = await database.getAllAsync<{ entity_type: string; local_id: string }>(
-    `SELECT entity_type, local_id FROM cloud_backup_records WHERE entity_type = 'driver'`,
+  const backedUpDrivers = await database.getFirstAsync<{ count: number }>(
+    `SELECT COUNT(*) AS count FROM cloud_backup_records WHERE entity_type = 'driver'`,
   );
   const backedUpAt = new Date().toISOString();
   await database.runAsync(
@@ -303,8 +307,8 @@ export async function backupTruckProfileToCloud(
 
   return {
     vehicleBackedUp: true,
-    driversBackedUp: backedUpDrivers.length,
-    archivedDriversBackedUp,
+    driversBackedUp: backedUpDrivers?.count ?? 0,
+    archivedDriversBackedUp: drivers.filter((driver) => driver.is_active === 0).length,
     backedUpAt,
   };
 }
