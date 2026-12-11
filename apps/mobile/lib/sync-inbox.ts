@@ -186,8 +186,8 @@ async function bindWorkspace(database: SQLiteDatabase, workspaceId: string): Pro
 
 /**
  * Fetches the next server-ordered workspace change page into a durable local
- * inbox. It deliberately does not mutate operational tables; applying changes
- * requires the entity/relationship mapper and revision policy in the next stage.
+ * inbox. Operational rows are applied by automatic-sync.ts with workspace-scoped
+ * identity mapping, dependency ordering, and the cloud-wins version policy.
  */
 export async function pullWorkspaceChangesToInbox(
   database: SQLiteDatabase,
