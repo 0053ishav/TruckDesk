@@ -1,0 +1,3 @@
+-- Remote migration 20261210191003_fix_workspace_rls_policy_scope.
+-- Corrected, fully qualified tenant predicates are already present in the squashed baseline.
+-- Intentional no-op to preserve deployed remote migration history.

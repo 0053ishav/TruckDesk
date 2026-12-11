@@ -1,0 +1,9 @@
+project_id = "truck-desk"
+
+# The handlers verify Clerk session JWTs with Clerk's JWKS before doing any work.
+# Bypass the gateway verifier, which rejects this RS256 third-party JWT.
+[functions.bootstrap-owner]
+verify_jwt = false
+
+[functions.sync-clerk-user]
+verify_jwt = false

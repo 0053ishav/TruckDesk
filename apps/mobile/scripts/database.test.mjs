@@ -7,9 +7,23 @@ import test from 'node:test';
 
 import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts';
 import { formatRupeeInput } from '../lib/money-input.ts';
+import { backupTruckProfileToCloud } from '../lib/cloud-backup.ts';
+import { applyCloudChange, normalizeRegistration } from '../lib/automatic-sync.ts';
+import { backupTripsToCloud } from '../lib/trip-cloud-backup.ts';
+import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts';
+import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
+import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
+import { validateTruckDeskLocalExport } from '../lib/local-export-validation.ts';
+import { assertCloudBackupAllowed, CLOUD_RECONCILIATION_TOKEN } from '../lib/cloud-backup-safety.ts';
+import { listPendingCloudChanges, markCloudChangesApplied, pullWorkspaceChangesToInbox, recordCloudChangeApplyFailure } from '../lib/sync-inbox.ts';
+import { getCloudReconciliationStatus, getLocalRestoreTargetStatus, inspectLocalBusinessExport, restoreLocalBusinessData } from '../lib/local-export-restore.ts';
 
 import {
   DATABASE_MIGRATIONS,
+  listPendingSyncChanges,
+  markSyncChangesDelivered,
+  recordSyncChangeFailure,
+  setSyncOutboxSuppressed,
   getDashboardSummary,
   createTripExpense,
   createDriverSettlementPayment,
@@ -27,6 +41,7 @@ import {
   createTripCollection,
   listTripCollections,
   getTruckDriverProfile,
+  exportLocalBusinessData,
   initializeDatabase,
   listTrips,
   listDrivers,
@@ -54,6 +69,10 @@ class NodeSqliteAdapter {
     return this.database.prepare(sql).run(...params);
   }
 
+  async withExclusiveTransactionAsync(callback) {
+    return this.withTransactionAsync(() => callback(this));
+  }
+
   async withTransactionAsync(callback) {
     this.database.exec('BEGIN');
     try {
@@ -70,6 +89,88 @@ class NodeSqliteAdapter {
   }
 }
 
+class FakeSupabaseQuery {
+  constructor(client, table) {
+    this.client = client;
+    this.table = table;
+    this.filters = [];
+    this.pendingInsert = null;
+  }
+
+  select() { return this; }
+
+  eq(column, value) {
+    this.filters.push([column, value]);
+    return this;
+  }
+
+  is(column, value) {
+    this.filters.push([column, value]);
+    return this;
+  }
+
+  limit() { return this; }
+
+  insert(values) {
+    this.pendingInsert = values;
+    return this;
+  }
+
+  matchingRows() {
+    return this.client.tables[this.table].filter((row) =>
+      this.filters.every(([column, value]) => row[column] === value),
+    );
+  }
+
+  async maybeSingle() {
+    return { data: this.matchingRows()[0] ?? null, error: null };
+  }
+
+  then(resolve, reject) {
+    return Promise.resolve({ data: this.matchingRows(), error: null }).then(resolve, reject);
+  }
+
+  async single() {
+    const prefix = {
+      trip_collections: 'collection',
+      expenses: 'expense',
+      driver_settlements: 'settlement',
+      driver_settlement_payments: 'payment',
+      vehicles: 'vehicle',
+      drivers: 'driver',
+      trips: 'trip',
+    }[this.table] ?? 'record';
+    const row = {
+      ...this.pendingInsert,
+      id: `remote-${prefix}-${this.client.tables[this.table].length + 1}`,
+      created_at: this.pendingInsert.created_at ?? '2026-12-07T12:00:00.000Z',
+      voided_at: null,
+      void_reason: null,
+    };
+    this.client.tables[this.table].push(row);
+    return { data: row, error: null };
+  }
+}
+
+class FakeSupabase {
+  constructor(userId, workspaceId) {
+    this.tables = {
+      workspace_members: [{ user_id: userId, workspace_id: workspaceId, role: 'owner' }],
+      vehicles: [],
+      drivers: [],
+      trips: [],
+      trip_collections: [],
+      expenses: [],
+      driver_settlements: [],
+      driver_settlement_payments: [],
+    };
+  }
+
+  from(table) {
+    return new FakeSupabaseQuery(this, table);
+  }
+}
+
 async function seedTruckAndDriver(database) {
   await saveTruckDriverProfile(database, {
     registrationNumber: 'HR 00 AB 1234',
@@ -80,6 +181,651 @@ async function seedTruckAndDriver(database) {
     driverNotes: '',
   });
 }
+
+test('truck profile and trip cloud backups are idempotent and keep local records intact', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-10',
+      agreedFreightPaise: 12500000,
+      notes: 'Initial cloud backup test',
+    });
+
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    const profileResult = await backupTruckProfileToCloud(database, supabase, 'owner-1');
+    assert.equal(profileResult.vehicleBackedUp, true);
+    assert.equal(profileResult.driversBackedUp, 1);
+    assert.equal(supabase.tables.vehicles.length, 1);
+    assert.equal(supabase.tables.drivers.length, 1);
+
+    const firstTripBackup = await backupTripsToCloud(database, supabase, 'owner-1');
+    assert.equal(firstTripBackup.tripsBackedUp, 1);
+    assert.equal(supabase.tables.trips.length, 1);
+    assert.equal(supabase.tables.trips[0].origin, 'Panipat');
+    assert.equal(supabase.tables.trips[0].destination, 'Mumbai');
+    assert.equal(supabase.tables.trips[0].agreed_freight_paise, 12500000);
+
+    const secondProfileBackup = await backupTruckProfileToCloud(database, supabase, 'owner-1');
+    const secondTripBackup = await backupTripsToCloud(database, supabase, 'owner-1');
+    assert.equal(secondProfileBackup.vehicleBackedUp, true);
+    assert.equal(secondProfileBackup.driversBackedUp, 1);
+    assert.equal(secondTripBackup.tripsBackedUp, 1);
+    assert.equal(supabase.tables.vehicles.length, 1);
+    assert.equal(supabase.tables.drivers.length, 1);
+    assert.equal(supabase.tables.trips.length, 1);
+
+    const localTrips = await listTrips(database);
+    assert.equal(localTrips.length, 1);
+    assert.equal(localTrips[0].id, tripId);
+    assert.equal(localTrips[0].agreedFreightPaise, 12500000);
+  } finally {
+    database.close();
+  }
+});
+
+test('restore cloud lock can only be bypassed by the reconciliation capability and is not cleared by it', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await database.runAsync(
+      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1, restore_source_device_id = ? WHERE id = 1',
+      'source-device-1',
+    );
+    await assert.rejects(assertCloudBackupAllowed(database), /Cloud backup is paused/);
+    await assert.doesNotReject(assertCloudBackupAllowed(database, CLOUD_RECONCILIATION_TOKEN));
+    const state = await database.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(state.restore_requires_cloud_reconciliation, 1);
+    assert.equal(state.restore_source_device_id, 'source-device-1');
+  } finally {
+    database.close();
+  }
+});
+
+test('cloud backup blocks likely web-created duplicates across trips and financial ledgers', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-10',
+      agreedFreightPaise: 1000000,
+      notes: 'Duplicate guard',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-10',
+      note: 'Advance',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000,
+      category: 'diesel',
+      expenseDate: '2026-12-10',
+      note: 'Diesel',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 200000,
+      note: 'Driver due',
+    });
+
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    await backupTruckProfileToCloud(database, supabase, 'owner-1');
+    const vehicleId = supabase.tables.vehicles[0].id;
+    const driverId = supabase.tables.drivers[0].id;
+
+    supabase.tables.trips.push({
+      id: 'web-trip-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      vehicle_id: vehicleId,
+      driver_id: driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      start_date: '2026-12-10',
+      agreed_freight_paise: 1000000,
+    });
+    await assert.rejects(
+      backupTripsToCloud(database, supabase, 'owner-1'),
+      /same vehicle, driver, route, date and freight/,
+    );
+    assert.equal(supabase.tables.trips.length, 1);
+    supabase.tables.trips.pop();
+
+    await backupTripsToCloud(database, supabase, 'owner-1');
+    const remoteTripId = supabase.tables.trips[0].id;
+
+    supabase.tables.trip_collections.push({
+      id: 'web-collection-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      trip_id: remoteTripId,
+      collection_type: 'advance',
+      amount_paise: 250000,
+      collection_date: '2026-12-10',
+    });
+    await assert.rejects(
+      backupTripCollectionsToCloud(database, supabase, 'owner-1'),
+      /already matches this trip, amount, type and date/,
+    );
+    assert.equal(supabase.tables.trip_collections.length, 1);
+    supabase.tables.trip_collections.pop();
+
+    supabase.tables.expenses.push({
+      id: 'web-expense-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      trip_id: remoteTripId,
+      category: 'diesel',
+      amount_paise: 50000,
+      expense_date: '2026-12-10',
+    });
+    await assert.rejects(
+      backupTripExpensesToCloud(database, supabase, 'owner-1'),
+      /already matches this trip, category, amount and date/,
+    );
+    assert.equal(supabase.tables.expenses.length, 1);
+    supabase.tables.expenses.pop();
+
+    supabase.tables.driver_settlements.push({
+      id: 'web-settlement-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      trip_id: remoteTripId,
+      driver_id: driverId,
+      amount_due_paise: 200000,
+    });
+    await assert.rejects(
+      backupDriverSettlementsToCloud(database, supabase, 'owner-1'),
+      /already exists for this trip in the cloud/,
+    );
+    assert.equal(supabase.tables.driver_settlements.length, 1);
+    supabase.tables.driver_settlements.pop();
+
+    await backupDriverSettlementsToCloud(database, supabase, 'owner-1');
+    const remoteSettlementId = supabase.tables.driver_settlements[0].id;
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 25000,
+      paidDate: '2026-12-11',
+      note: 'Part payment',
+    });
+    supabase.tables.driver_settlement_payments.push({
+      id: 'web-payment-duplicate',
+      workspace_id: 'workspace-1',
+      source_record_id: null,
+      settlement_id: remoteSettlementId,
+      amount_paise: 25000,
+      payment_date: '2026-12-11',
+      voided_at: null,
+    });
+    await assert.rejects(
+      backupDriverSettlementsToCloud(database, supabase, 'owner-1'),
+      /already matches this settlement, amount and date/,
+    );
+    assert.equal(supabase.tables.driver_settlement_payments.length, 1);
+    assert.ok(collectionId);
+    assert.ok(expenseId);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('local sync outbox durably captures inserts, updates and financial voids', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 16);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-11',
+      agreedFreightPaise: 500000,
+      notes: 'Outbox test',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 25000,
+      category: 'diesel',
+      expenseDate: '2026-12-11',
+      note: 'Fuel',
+    });
+    await updateTripExpense(database, expenseId, {
+      amountPaise: 30000,
+      category: 'diesel',
+      expenseDate: '2026-12-11',
+      note: 'Fuel correction',
+    });
+    await deleteTripExpense(database, expenseId);
+
+    const pending = await listPendingSyncChanges(database, 500);
+    const entities = new Set(pending.map((change) => change.entity_type));
+    for (const entity of ['truck', 'driver', 'truck_driver_assignment', 'trip', 'trip_expense']) {
+      assert.ok(entities.has(entity), `missing ${entity} event`);
+    }
+
+    const expenseEvents = pending.filter((change) => change.entity_type === 'trip_expense');
+    assert.deepEqual(expenseEvents.map((change) => change.operation), ['insert', 'update', 'update']);
+    assert.equal(JSON.parse(expenseEvents[0].payload_json).amount_paise, 25000);
+    assert.equal(JSON.parse(expenseEvents[1].payload_json).amount_paise, 30000);
+    assert.equal(JSON.parse(expenseEvents[2].payload_json).id, expenseId);
+    assert.ok(JSON.parse(expenseEvents[2].payload_json).voided_at);
+    assert.equal((await listTripExpenses(database, tripId)).length, 0);
+
+    const firstEventId = pending[0].event_id;
+    await recordSyncChangeFailure(database, firstEventId, 'temporary network error');
+    const retried = await listPendingSyncChanges(database, 500);
+    assert.equal(retried.find((change) => change.event_id === firstEventId).attempts, 1);
+    assert.equal(retried.find((change) => change.event_id === firstEventId).last_error, 'temporary network error');
+
+    await markSyncChangesDelivered(database, [firstEventId]);
+    assert.equal((await listPendingSyncChanges(database, 500)).some((change) => change.event_id === firstEventId), false);
+
+    const beforeSuppressedWrite = (await listPendingSyncChanges(database, 500)).length;
+    await setSyncOutboxSuppressed(database, true);
+    await database.runAsync("UPDATE trips SET notes = 'cloud refresh' WHERE id = ?", tripId);
+    await setSyncOutboxSuppressed(database, false);
+    assert.equal((await listPendingSyncChanges(database, 500)).length, beforeSuppressedWrite);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('cloud change pages are validated and durably inboxed before the cursor advances', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const vehicleId = '22222222-2222-4222-8222-222222222222';
+  const tripId = '33333333-3333-4333-8333-333333333333';
+  const payload = (id, extra = {}) => ({
+    id,
+    workspace_id: workspaceId,
+    created_at: '2026-12-11T09:00:00.000Z',
+    updated_at: '2026-12-11T09:00:00.000Z',
+    ...extra,
+  });
+  const pages = [
+    {
+      data: {
+        workspace_id: workspaceId,
+        next_cursor: '2',
+        changes: [
+          {
+            revision: '1',
+            table_name: 'vehicles',
+            record_id: vehicleId,
+            operation: 'INSERT',
+            payload: payload(vehicleId, { registration_number_display: 'HR00AB1234' }),
+            created_at: '2026-12-11T09:00:00.000Z',
+          },
+          {
+            revision: '2',
+            table_name: 'trips',
+            record_id: tripId,
+            operation: 'INSERT',
+            payload: payload(tripId, { origin: 'Panipat', destination: 'Delhi' }),
+            created_at: '2026-12-11T09:01:00.000Z',
+          },
+        ],
+      },
+      error: null,
+    },
+    {
+      data: { workspace_id: workspaceId, next_cursor: '2', changes: [] },
+      error: null,
+    },
+  ];
+  const calls = [];
+  const supabase = {
+    rpc: async (name, args) => {
+      calls.push({ name, args });
+      return pages.shift();
+    },
+  };
+
+  try {
+    await initializeDatabase(database);
+    const first = await pullWorkspaceChangesToInbox(database, supabase, workspaceId, 2);
+    assert.deepEqual(first, { received: 2, cursor: '2', workspaceId });
+    assert.equal(calls[0].name, 'pull_workspace_changes');
+    assert.equal(calls[0].args.p_workspace_id, workspaceId);
+    assert.equal(calls[0].args.p_after_revision, '0');
+    assert.equal(calls[0].args.p_limit, 2);
+
+    const pending = await listPendingCloudChanges(database, workspaceId);
+    assert.equal(pending.length, 2);
+    assert.equal(pending[0].revision, '1');
+    assert.equal(pending[0].table_name, 'vehicles');
+    assert.equal(JSON.parse(pending[1].payload_json).origin, 'Panipat');
+
+    const second = await pullWorkspaceChangesToInbox(database, supabase, workspaceId, 2);
+    assert.equal(second.received, 0);
+    assert.equal(calls[1].args.p_after_revision, '2');
+    const runtime = await database.getFirstAsync(
+      'SELECT sync_workspace_id, last_pull_cursor FROM sync_runtime_state WHERE id = 1',
+    );
+    assert.equal(runtime.sync_workspace_id, workspaceId);
+    assert.equal(runtime.last_pull_cursor, '2');
+
+    await recordCloudChangeApplyFailure(database, workspaceId, '1', 'parent not applied yet');
+    const failed = await listPendingCloudChanges(database, workspaceId);
+    assert.equal(failed[0].last_error, 'parent not applied yet');
+    await markCloudChangesApplied(database, workspaceId, ['1', '2']);
+    assert.equal((await listPendingCloudChanges(database, workspaceId)).length, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test('cloud pull rejects foreign-workspace payloads without advancing the cursor', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const otherWorkspaceId = '99999999-9999-4999-8999-999999999999';
+  const recordId = '22222222-2222-4222-8222-222222222222';
+  const supabase = {
+    rpc: async () => ({
+      data: {
+        workspace_id: workspaceId,
+        next_cursor: '1',
+        changes: [{
+          revision: '1',
+          table_name: 'vehicles',
+          record_id: recordId,
+          operation: 'INSERT',
+          payload: {
+            id: recordId,
+            workspace_id: otherWorkspaceId,
+            created_at: '2026-12-11T09:00:00.000Z',
+          },
+          created_at: '2026-12-11T09:00:00.000Z',
+        }],
+      },
+      error: null,
+    }),
+  };
+  try {
+    await initializeDatabase(database);
+    await assert.rejects(
+      pullWorkspaceChangesToInbox(database, supabase, workspaceId),
+      /outside the expected workspace/,
+    );
+    const runtime = await database.getFirstAsync(
+      'SELECT last_pull_cursor FROM sync_runtime_state WHERE id = 1',
+    );
+    assert.equal(runtime.last_pull_cursor, '0');
+    assert.equal((await listPendingCloudChanges(database, workspaceId)).length, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test('device cannot switch cloud workspaces while local business data exists', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceA = '11111111-1111-4111-8111-111111111111';
+  const workspaceB = '99999999-9999-4999-8999-999999999999';
+  const supabase = {
+    rpc: async (_name, args) => ({
+      data: { workspace_id: args.p_after_revision ? workspaceA : workspaceA, next_cursor: '0', changes: [] },
+      error: null,
+    }),
+  };
+  try {
+    await initializeDatabase(database);
+    await pullWorkspaceChangesToInbox(database, supabase, workspaceA);
+    await seedTruckAndDriver(database);
+    await assert.rejects(
+      pullWorkspaceChangesToInbox(database, supabase, workspaceB),
+      /business records from another workspace/,
+    );
+    const runtime = await database.getFirstAsync(
+      'SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1',
+    );
+    assert.equal(runtime.sync_workspace_id, workspaceA);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('local restore is blocked after cloud sync has been bound or queued', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const recordId = '22222222-2222-4222-8222-222222222222';
+  try {
+    await initializeDatabase(database);
+    assert.equal((await getLocalRestoreTargetStatus(database)).canRestore, true);
+
+    await database.runAsync(
+      `INSERT INTO sync_inbox (
+        workspace_id, revision, table_name, record_id, operation,
+        payload_json, change_created_at, received_at
+      ) VALUES (?, '1', 'vehicles', ?, 'INSERT', ?, ?, ?)`,
+      workspaceId,
+      recordId,
+      JSON.stringify({ id: recordId, workspace_id: workspaceId }),
+      '2026-12-11T09:00:00.000Z',
+      '2026-12-11T09:00:00.000Z',
+    );
+    assert.equal((await getLocalRestoreTargetStatus(database)).canRestore, false);
+
+    await database.runAsync('DELETE FROM sync_inbox');
+    await database.runAsync(
+      "UPDATE sync_runtime_state SET sync_workspace_id = ?, last_pull_cursor = '0' WHERE id = 1",
+      workspaceId,
+    );
+    assert.equal((await getLocalRestoreTargetStatus(database)).canRestore, false);
+  } finally {
+    database.close();
+  }
+});
+
+test('local business export is versioned and includes every operational ledger', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-10',
+      agreedFreightPaise: 12500000,
+      notes: 'Export test',
+    });
+    await createTripCollection(database, tripId, {
+      amountPaise: 2500000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-10',
+      note: 'Advance',
+    });
+    await createTripExpense(database, tripId, {
+      amountPaise: 500000,
+      category: 'diesel',
+      expenseDate: '2026-12-10',
+      note: 'Diesel',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 1500000,
+      note: 'Trip settlement',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000,
+      paidDate: '2026-12-10',
+      note: 'Partial payment',
+    });
+
+    await database.runAsync(
+      'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
+      'owner-1', 'workspace-1', 'source-device-1',
+    );
+    const exported = await exportLocalBusinessData(database);
+    assert.equal(exported.format, 'truck-desk-local-export');
+    assert.equal(exported.formatVersion, 2);
+    assert.equal(exported.databaseSchemaVersion, 16);
+    assert.equal(exported.moneyUnit, 'INR paise');
+    assert.equal(exported.source, 'local-device-sqlite');
+    assert.equal(exported.sourceDeviceId, 'source-device-1');
+    assert.ok(Number.isNaN(Date.parse(exported.exportedAt)) === false);
+    assert.equal(exported.data.trucks.length, 1);
+    assert.equal(exported.data.trucks[0].is_active, 1);
+    assert.equal(exported.data.drivers.length, 1);
+    assert.equal(exported.data.truckDriverAssignments.length, 1);
+    assert.equal(exported.data.trips[0].agreed_freight_paise, 12500000);
+    assert.equal(exported.data.tripCollections[0].amount_paise, 2500000);
+    assert.equal(exported.data.tripExpenses[0].amount_paise, 500000);
+    assert.equal(exported.data.driverSettlements[0].amount_due_paise, 1500000);
+    assert.equal(exported.data.driverSettlementPayments[0].amount_paise, 300000);
+    assert.equal('cloud_backup_state' in exported.data, false);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('local export validator rejects unsupported versions, unknown fields, duplicate IDs and broken references', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-11',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+    const valid = await exportLocalBusinessData(database);
+    assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
+
+    const unsupported = structuredClone(valid);
+    unsupported.databaseSchemaVersion = 17;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 12 or newer/);
+
+    const legacy = structuredClone(valid);
+    legacy.formatVersion = 1;
+    legacy.databaseSchemaVersion = 11;
+    delete legacy.sourceDeviceId;
+    for (const row of legacy.data.trucks) delete row.is_active;
+    for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
+      for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; }
+    }
+    assert.doesNotThrow(() => validateTruckDeskLocalExport(legacy));
+
+    const invalidDeviceId = structuredClone(valid);
+    invalidDeviceId.sourceDeviceId = 'invalid device id';
+    assert.throws(() => validateTruckDeskLocalExport(invalidDeviceId), /sourceDeviceId/);
+
+    const unknownField = structuredClone(valid);
+    unknownField.data.trucks[0].unrecognized = true;
+    assert.throws(() => validateTruckDeskLocalExport(unknownField), /unsupported field/);
+
+    const duplicateId = structuredClone(valid);
+    duplicateId.data.trucks.push({ ...duplicateId.data.trucks[0] });
+    assert.throws(() => validateTruckDeskLocalExport(duplicateId), /duplicate id/);
+
+    const brokenReference = structuredClone(valid);
+    brokenReference.data.trips[0].truck_id = 'missing-truck';
+    assert.throws(() => validateTruckDeskLocalExport(brokenReference), /missing truck or driver/);
+    assert.ok(tripId);
+  } finally {
+    database.close();
+  }
+});
+
+test('local export validator rejects unsafe money and driver payments above settlement due', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-11',
+      agreedFreightPaise: 100000,
+      notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 1000, note: '' });
+    const valid = await exportLocalBusinessData(database);
+    const invalidMoney = structuredClone(valid);
+    invalidMoney.data.trips[0].agreed_freight_paise = 1.5;
+    assert.throws(() => validateTruckDeskLocalExport(invalidMoney), /safe integer/);
+
+    const overpaid = structuredClone(valid);
+    overpaid.data.driverSettlementPayments.push({
+      id: 'overpayment',
+      settlement_id: settlementId,
+      amount_paise: 1001,
+      paid_at: '2026-12-11',
+      note: null,
+      created_at: '2026-12-11T10:00:00.000Z',
+      voided_at: null,
+      void_reason: null,
+    });
+    assert.throws(() => validateTruckDeskLocalExport(overpaid), /payments exceed the due amount/);
+  } finally {
+    database.close();
+  }
+});
+
+test('restored-data marker fails closed across every cloud backup entry point', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    const initial = await database.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(initial.restore_requires_cloud_reconciliation, 0);
+    await database.runAsync(
+      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1 WHERE id = 1',
+    );
+
+    const fakeSupabase = {};
+    const backupActions = [
+      backupTruckProfileToCloud,
+      backupTripsToCloud,
+      backupTripCollectionsToCloud,
+      backupTripExpensesToCloud,
+      backupDriverSettlementsToCloud,
+    ];
+    for (const backup of backupActions) {
+      await assert.rejects(
+        backup(database, fakeSupabase, 'test-user'),
+        /Cloud backup is paused because this device contains restored data/,
+      );
+    }
+  } finally {
+    database.close();
+  }
+});
 
 test('rupee amount input uses Indian comma grouping and preserves paise entry', () => {
   assert.equal(formatRupeeInput('45000'), '45,000');
@@ -99,7 +845,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 5);
+    assert.equal(version.user_version, 16);
 
     await seedTruckAndDriver(database);
 
@@ -213,7 +959,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 5);
+    assert.equal(version.user_version, 16);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -370,6 +1116,608 @@ test('driver creation requires a name and trip creation rejects unknown driver I
       }),
       /Choose a driver saved in the truck profile/,
     );
+  } finally {
+    database.close();
+  }
+});
+
+test('version 5 to 10 migrations add account-bound backup metadata without changing operational records', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    for (const migration of DATABASE_MIGRATIONS.filter((item) => item.version <= 5)) {
+      await database.execAsync(migration.sql);
+    }
+    await database.execAsync('PRAGMA user_version = 5;');
+    await seedTruckAndDriver(database);
+    const profileBefore = await getTruckDriverProfile(database);
+    assert.ok(profileBefore);
+
+    await initializeDatabase(database);
+
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const stateTable = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_backup_state'",
+    );
+    const recordsTable = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_backup_records'",
+    );
+    const profileAfter = await getTruckDriverProfile(database);
+
+    assert.equal(version.user_version, 16);
+    assert.equal(stateTable.name, 'cloud_backup_state');
+    assert.equal(recordsTable.name, 'cloud_backup_records');
+    assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
+    assert.equal(profileAfter.driverName, profileBefore.driverName);
+    assert.equal(await database.getFirstAsync('SELECT COUNT(*) AS count FROM cloud_backup_state').then((row) => row.count), 0);
+  } finally {
+    database.close();
+  }
+});
+
+test('version 6 to 10 migrations add trip and collection backup checkpoints without changing saved records', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    for (const migration of DATABASE_MIGRATIONS.filter((item) => item.version <= 6)) {
+      await database.execAsync(migration.sql);
+    }
+    await database.execAsync('PRAGMA user_version = 6;');
+    await seedTruckAndDriver(database);
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'trip-before-cloud-backup', 'primary-truck', 'primary-driver',
+      'Panipat', 'Delhi', '2026-12-07', 125000, 'completed',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T09:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id, last_backup_at)
+       VALUES (1, 'user-1', 'workspace-1', 'device-1', '2026-12-07T10:00:00.000Z')`,
+    );
+
+    await initializeDatabase(database);
+
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const checkpointTable = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_trip_backup_records'",
+    );
+    const trip = await database.getFirstAsync(
+      'SELECT origin, destination, agreed_freight_paise, status FROM trips WHERE id = ?',
+      'trip-before-cloud-backup',
+    );
+    const backupState = await database.getFirstAsync(
+      'SELECT user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
+    );
+
+    assert.equal(version.user_version, 16);
+    assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
+    assert.equal(trip.origin, 'Panipat');
+    assert.equal(trip.destination, 'Delhi');
+    assert.equal(trip.agreed_freight_paise, 125000);
+    assert.equal(trip.status, 'completed');
+    assert.equal(backupState.user_id, 'user-1');
+    assert.equal(backupState.workspace_id, 'workspace-1');
+    assert.equal(backupState.device_id, 'device-1');
+    assert.equal(backupState.last_backup_at, '2026-12-07T10:00:00.000Z');
+    assert.equal(backupState.last_trip_backup_at, null);
+  } finally {
+    database.close();
+  }
+});
+
+test('version 7 to 10 migration adds collection backup checkpoints without changing saved collections', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    for (const migration of DATABASE_MIGRATIONS.filter((item) => item.version <= 7)) {
+      await database.execAsync(migration.sql);
+    }
+    await database.execAsync('PRAGMA user_version = 7;');
+    await seedTruckAndDriver(database);
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      'trip-collection-backup', 'primary-truck', 'primary-driver',
+      'Panipat', 'Delhi', '2026-12-07', 125000, 'completed',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T09:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO trip_collections (
+        id, trip_id, amount_paise, collection_type, collected_at, note, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      'collection-before-cloud-backup', 'trip-collection-backup', 25000,
+      'advance', '2026-12-07', 'Customer advance',
+      '2026-12-07T09:00:00.000Z', '2026-12-07T09:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at)
+       VALUES (1, 'user-1', 'workspace-1', 'device-1', '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z')`,
+    );
+
+    await initializeDatabase(database);
+
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const checkpointTable = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_trip_collection_backup_records'",
+    );
+    const collection = await database.getFirstAsync(
+      'SELECT trip_id, amount_paise, collection_type, collected_at, note FROM trip_collections WHERE id = ?',
+      'collection-before-cloud-backup',
+    );
+    const backupState = await database.getFirstAsync(
+      'SELECT last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
+    );
+
+    assert.equal(version.user_version, 16);
+    assert.equal(checkpointTable.name, 'cloud_trip_collection_backup_records');
+    assert.equal(collection.trip_id, 'trip-collection-backup');
+    assert.equal(collection.amount_paise, 25000);
+    assert.equal(collection.collection_type, 'advance');
+    assert.equal(collection.collected_at, '2026-12-07');
+    assert.equal(collection.note, 'Customer advance');
+    assert.equal(backupState.last_trip_backup_at, '2026-12-07T10:30:00.000Z');
+    assert.equal(backupState.last_collection_backup_at, null);
+  } finally {
+    database.close();
+  }
+});
+
+test('freight collection cloud backup is idempotent and preserves cloud voids', async () => {
+  const database = new NodeSqliteAdapter();
+  const userId = 'owner-user';
+  const workspaceId = 'owner-workspace';
+  const supabase = new FakeSupabase(userId, workspaceId);
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 25000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-07',
+      note: 'Customer advance',
+    });
+    const trip = await database.getFirstAsync(
+      'SELECT updated_at FROM trips WHERE id = ?', tripId,
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at
+      ) VALUES (1, ?, ?, ?, ?, ?)`,
+      userId, workspaceId, 'device-1',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_backup_records (
+        trip_id, source_record_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      tripId, 'device-1:trip:local-trip', 'remote-trip-1',
+      trip.updated_at, '2026-12-07T10:00:00.000Z',
+    );
+
+    const first = await backupTripCollectionsToCloud(database, supabase, userId);
+    assert.equal(first.collectionsBackedUp, 1);
+    assert.equal(supabase.tables.trip_collections.length, 1);
+    assert.equal(supabase.tables.trip_collections[0].trip_id, 'remote-trip-1');
+    assert.equal(supabase.tables.trip_collections[0].amount_paise, 25000);
+    assert.equal(supabase.tables.trip_collections[0].collection_type, 'advance');
+    assert.equal(supabase.tables.trip_collections[0].collection_date, '2026-12-07');
+    assert.equal(supabase.tables.trip_collections[0].notes, 'Customer advance');
+
+    const second = await backupTripCollectionsToCloud(database, supabase, userId);
+    assert.equal(second.collectionsBackedUp, 1);
+    assert.equal(supabase.tables.trip_collections.length, 1);
+
+    supabase.tables.trip_collections[0].voided_at = '2026-12-08T10:00:00.000Z';
+    supabase.tables.trip_collections[0].void_reason = 'Duplicate receipt entered';
+    const third = await backupTripCollectionsToCloud(database, supabase, userId);
+    assert.equal(third.collectionsBackedUp, 1);
+    assert.equal(supabase.tables.trip_collections.length, 1);
+    assert.equal(supabase.tables.trip_collections[0].voided_at, '2026-12-08T10:00:00.000Z');
+    assert.equal(supabase.tables.trip_collections[0].void_reason, 'Duplicate receipt entered');
+
+    await database.runAsync(
+      'UPDATE trip_collections SET amount_paise = ?, updated_at = ? WHERE id = ?',
+      30000, '2026-12-09T10:00:00.000Z', collectionId,
+    );
+    await assert.rejects(
+      backupTripCollectionsToCloud(database, supabase, userId),
+      /different details/,
+    );
+    assert.equal(supabase.tables.trip_collections.length, 1);
+  } finally {
+    database.close();
+  }
+});
+
+test('trip expense cloud backup is idempotent, keeps voids, and pauses after local edits', async () => {
+  const database = new NodeSqliteAdapter();
+  const userId = 'owner-user';
+  const workspaceId = 'owner-workspace';
+  const supabase = new FakeSupabase(userId, workspaceId);
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 500000,
+      category: 'diesel',
+      expenseDate: '2026-12-07',
+      note: 'Fuel at highway pump',
+    });
+    const trip = await database.getFirstAsync(
+      'SELECT updated_at FROM trips WHERE id = ?', tripId,
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at
+      ) VALUES (1, ?, ?, ?, ?, ?)`,
+      userId, workspaceId, 'device-1',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_records (
+        entity_type, local_id, source_record_id, remote_id,
+        last_local_updated_at, last_remote_updated_at
+      ) VALUES ('vehicle', 'primary-truck', 'device-1:vehicle:primary-truck',
+        'remote-vehicle-1', ?, ?)`,
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_backup_records (
+        trip_id, source_record_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      tripId, 'device-1:trip:local-trip', 'remote-trip-1',
+      trip.updated_at, '2026-12-07T10:00:00.000Z',
+    );
+
+    const first = await backupTripExpensesToCloud(database, supabase, userId);
+    assert.equal(first.expensesBackedUp, 1);
+    assert.equal(supabase.tables.expenses.length, 1);
+    assert.equal(supabase.tables.expenses[0].trip_id, 'remote-trip-1');
+    assert.equal(supabase.tables.expenses[0].vehicle_id, 'remote-vehicle-1');
+    assert.equal(supabase.tables.expenses[0].amount_paise, 500000);
+    assert.equal(supabase.tables.expenses[0].category, 'diesel');
+    assert.equal(supabase.tables.expenses[0].expense_date, '2026-12-07');
+    assert.equal(supabase.tables.expenses[0].notes, 'Fuel at highway pump');
+
+    const second = await backupTripExpensesToCloud(database, supabase, userId);
+    assert.equal(second.expensesBackedUp, 1);
+    assert.equal(supabase.tables.expenses.length, 1);
+
+    supabase.tables.expenses[0].voided_at = '2026-12-08T10:00:00.000Z';
+    supabase.tables.expenses[0].void_reason = 'Receipt entered twice';
+    const third = await backupTripExpensesToCloud(database, supabase, userId);
+    assert.equal(third.expensesBackedUp, 1);
+    assert.equal(supabase.tables.expenses.length, 1);
+    assert.equal(supabase.tables.expenses[0].voided_at, '2026-12-08T10:00:00.000Z');
+    assert.equal(supabase.tables.expenses[0].void_reason, 'Receipt entered twice');
+
+    await updateTripExpense(database, expenseId, {
+      amountPaise: 550000,
+      category: 'diesel',
+      expenseDate: '2026-12-07',
+      note: 'Corrected fuel total',
+    });
+    await assert.rejects(
+      backupTripExpensesToCloud(database, supabase, userId),
+      /different details/,
+    );
+    assert.equal(supabase.tables.expenses.length, 1);
+  } finally {
+    database.close();
+  }
+});
+
+test('trip expense cloud backup pauses if a previously backed-up expense is deleted locally', async () => {
+  const database = new NodeSqliteAdapter();
+  const userId = 'owner-user';
+  const workspaceId = 'owner-workspace';
+  const supabase = new FakeSupabase(userId, workspaceId);
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const trip = await database.getFirstAsync(
+      'SELECT updated_at FROM trips WHERE id = ?', tripId,
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at
+      ) VALUES (1, ?, ?, ?, ?, ?)`,
+      userId, workspaceId, 'device-1',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_records (
+        entity_type, local_id, source_record_id, remote_id,
+        last_local_updated_at, last_remote_updated_at
+      ) VALUES ('vehicle', 'primary-truck', 'device-1:vehicle:primary-truck',
+        'remote-vehicle-1', ?, ?)`,
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_backup_records (
+        trip_id, source_record_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      tripId, 'device-1:trip:local-trip', 'remote-trip-1',
+      trip.updated_at, '2026-12-07T10:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_expense_backup_records (
+        expense_id, source_record_id, remote_id, last_local_updated_at, last_remote_created_at
+      ) VALUES ('deleted-expense', 'device-1:trip_expense:deleted-expense',
+        'remote-expense-1', '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z')`,
+    );
+
+    await assert.rejects(
+      backupTripExpensesToCloud(database, supabase, userId),
+      /deleted on this device/,
+    );
+    assert.equal(supabase.tables.expenses.length, 0);
+  } finally {
+    database.close();
+  }
+});
+
+test('version 8 to 10 migrations preserve driver settlements and payments and add backup checkpoints', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    for (const migration of DATABASE_MIGRATIONS.filter((item) => item.version <= 8)) {
+      await database.execAsync(migration.sql);
+    }
+    await database.execAsync('PRAGMA user_version = 8;');
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000,
+      note: 'Agreed driver payment',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000,
+      paidDate: '2026-12-07',
+      note: 'First partial payment',
+    });
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at
+      ) VALUES (1, 'user-1', 'workspace-1', 'device-1', '2026-12-07T10:00:00.000Z')`,
+    );
+
+    await initializeDatabase(database);
+
+    const version = await database.getFirstAsync('PRAGMA user_version');
+    const state = await database.getFirstAsync(
+      'SELECT last_expense_backup_at, last_driver_settlement_backup_at FROM cloud_backup_state WHERE id = 1',
+    );
+    const settlement = await database.getFirstAsync(
+      'SELECT amount_due_paise, note FROM driver_settlements WHERE id = ?', settlementId,
+    );
+    const payment = await database.getFirstAsync(
+      'SELECT amount_paise, paid_at, note FROM driver_settlement_payments WHERE settlement_id = ?',
+      settlementId,
+    );
+    const settlementCheckpoints = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_backup_records'",
+    );
+    const paymentCheckpoints = await database.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
+    );
+
+    assert.equal(version.user_version, 16);
+    assert.equal(state.last_expense_backup_at, null);
+    assert.equal(state.last_driver_settlement_backup_at, null);
+    assert.equal(settlement.amount_due_paise, 800000);
+    assert.equal(settlement.note, 'Agreed driver payment');
+    assert.equal(payment.amount_paise, 300000);
+    assert.equal(payment.paid_at, '2026-12-07');
+    assert.equal(payment.note, 'First partial payment');
+    assert.equal(settlementCheckpoints.name, 'cloud_driver_settlement_backup_records');
+    assert.equal(paymentCheckpoints.name, 'cloud_driver_settlement_payment_backup_records');
+  } finally {
+    database.close();
+  }
+});
+
+test('driver settlement cloud backup keeps due and partial payments separate, is idempotent, and preserves cloud voids', async () => {
+  const database = new NodeSqliteAdapter();
+  const userId = 'owner-user';
+  const workspaceId = 'owner-workspace';
+  const supabase = new FakeSupabase(userId, workspaceId);
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000,
+      note: 'Agreed driver trip payment',
+    });
+    const firstPaymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000,
+      paidDate: '2026-12-07',
+      note: 'Advance paid',
+    });
+    await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 200000,
+      paidDate: '2026-12-08',
+      note: 'Second part payment',
+    });
+    const trip = await database.getFirstAsync(
+      'SELECT updated_at FROM trips WHERE id = ?', tripId,
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at
+      ) VALUES (1, ?, ?, ?, ?, ?)`,
+      userId, workspaceId, 'device-1',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_records (
+        entity_type, local_id, source_record_id, remote_id,
+        last_local_updated_at, last_remote_updated_at
+      ) VALUES
+        ('vehicle', 'primary-truck', 'device-1:vehicle:primary-truck', 'remote-vehicle-1', ?, ?),
+        ('driver', 'primary-driver', 'device-1:driver:primary-driver', 'remote-driver-1', ?, ?)`,
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_backup_records (
+        trip_id, source_record_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      tripId, 'device-1:trip:local-trip', 'remote-trip-1',
+      trip.updated_at, '2026-12-07T10:00:00.000Z',
+    );
+
+    const first = await backupDriverSettlementsToCloud(database, supabase, userId);
+    assert.equal(first.settlementsBackedUp, 1);
+    assert.equal(first.paymentsBackedUp, 2);
+    assert.equal(supabase.tables.driver_settlements.length, 1);
+    assert.equal(supabase.tables.driver_settlement_payments.length, 2);
+    const remoteSettlement = supabase.tables.driver_settlements[0];
+    assert.equal(remoteSettlement.trip_id, 'remote-trip-1');
+    assert.equal(remoteSettlement.driver_id, 'remote-driver-1');
+    assert.equal(remoteSettlement.amount_due_paise, 800000);
+    assert.equal(remoteSettlement.notes, 'Agreed driver trip payment');
+    assert.deepEqual(
+      supabase.tables.driver_settlement_payments.map((payment) => payment.amount_paise).sort((a, b) => a - b),
+      [200000, 300000],
+    );
+    assert.equal(
+      supabase.tables.driver_settlement_payments.find((payment) => payment.notes === 'Advance paid').settlement_id,
+      remoteSettlement.id,
+    );
+
+    const second = await backupDriverSettlementsToCloud(database, supabase, userId);
+    assert.equal(second.settlementsBackedUp, 1);
+    assert.equal(second.paymentsBackedUp, 2);
+    assert.equal(supabase.tables.driver_settlements.length, 1);
+    assert.equal(supabase.tables.driver_settlement_payments.length, 2);
+
+    const remoteFirstPayment = supabase.tables.driver_settlement_payments.find(
+      (payment) => payment.source_record_id.endsWith(firstPaymentId),
+    );
+    remoteFirstPayment.voided_at = '2026-12-09T10:00:00.000Z';
+    remoteFirstPayment.void_reason = 'Duplicate payment entry';
+    const third = await backupDriverSettlementsToCloud(database, supabase, userId);
+    assert.equal(third.paymentsBackedUp, 2);
+    assert.equal(remoteFirstPayment.voided_at, '2026-12-09T10:00:00.000Z');
+    assert.equal(remoteFirstPayment.void_reason, 'Duplicate payment entry');
+  } finally {
+    database.close();
+  }
+});
+
+test('driver settlement cloud backup pauses after local settlement edits or payment deletions', async () => {
+  const database = new NodeSqliteAdapter();
+  const userId = 'owner-user';
+  const workspaceId = 'owner-workspace';
+  const supabase = new FakeSupabase(userId, workspaceId);
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-07',
+      agreedFreightPaise: 125000,
+      notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000,
+      note: 'Agreed driver trip payment',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 300000,
+      paidDate: '2026-12-07',
+      note: 'Advance paid',
+    });
+    const trip = await database.getFirstAsync(
+      'SELECT updated_at FROM trips WHERE id = ?', tripId,
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_state (
+        id, user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at
+      ) VALUES (1, ?, ?, ?, ?, ?)`,
+      userId, workspaceId, 'device-1',
+      '2026-12-07T10:00:00.000Z', '2026-12-07T10:30:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_backup_records (
+        entity_type, local_id, source_record_id, remote_id,
+        last_local_updated_at, last_remote_updated_at
+      ) VALUES
+        ('vehicle', 'primary-truck', 'device-1:vehicle:primary-truck', 'remote-vehicle-1', ?, ?),
+        ('driver', 'primary-driver', 'device-1:driver:primary-driver', 'remote-driver-1', ?, ?)`,
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+      '2026-12-07T08:00:00.000Z', '2026-12-07T08:00:00.000Z',
+    );
+    await database.runAsync(
+      `INSERT INTO cloud_trip_backup_records (
+        trip_id, source_record_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, ?, ?, ?, ?)`,
+      tripId, 'device-1:trip:local-trip', 'remote-trip-1',
+      trip.updated_at, '2026-12-07T10:00:00.000Z',
+    );
+
+    await backupDriverSettlementsToCloud(database, supabase, userId);
+    await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 800000,
+      note: 'Corrected agreement note',
+    });
+    await assert.rejects(
+      backupDriverSettlementsToCloud(database, supabase, userId),
+      /different details/,
+    );
+
+    await database.runAsync('DELETE FROM driver_settlement_payments WHERE id = ?', paymentId);
+    await assert.rejects(
+      backupDriverSettlementsToCloud(database, supabase, userId),
+      /deleted on this device/,
+    );
+    assert.equal(supabase.tables.driver_settlement_payments.length, 1);
   } finally {
     database.close();
   }
@@ -758,7 +2106,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 5);
+    assert.equal(version.user_version, 16);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -881,6 +2229,40 @@ test('driver settlement tracks agreed due, partial payments, and outstanding bal
   }
 });
 
+test('voided settlement history remains stored and a replacement settlement can be created', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const tripId = await createTrip(database, {
+      origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-07',
+      agreedFreightPaise: 1000000, notes: '',
+    });
+    const oldId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 500000, note: 'Original obligation',
+    });
+    await database.runAsync(
+      'UPDATE driver_settlements SET voided_at = ?, void_reason = ? WHERE id = ?',
+      '2026-12-08T10:00:00.000Z', 'Corrected obligation', oldId,
+    );
+    const replacementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 600000, note: 'Corrected obligation',
+    });
+    assert.notEqual(replacementId, oldId);
+    const rows = await database.getAllAsync(
+      'SELECT id, voided_at FROM driver_settlements WHERE trip_id = ? ORDER BY created_at, id',
+      tripId,
+    );
+    assert.equal(rows.length, 2);
+    assert.ok(rows.find((row) => row.id === oldId).voided_at);
+    const active = await listDriverSettlements(database);
+    assert.equal(active.length, 1);
+    assert.equal(active[0].id, replacementId);
+  } finally {
+    database.close();
+  }
+});
+
 test('driver settlement rejects invalid amounts, invalid dates, missing records, and overpayment', async () => {
   const database = new NodeSqliteAdapter();
   try {
@@ -953,7 +2335,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 5);
+    assert.equal(version.user_version, 16);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
@@ -1040,6 +2422,318 @@ test('dashboard returns zero totals and empty activity when no trips exist', asy
     assert.equal(summary.outstandingFreightPaise, 0);
     assert.equal(summary.currentTrip, null);
     assert.deepEqual(summary.recentActivity, []);
+  } finally {
+    database.close();
+  }
+});
+
+
+async function createCompleteRestoreFixture() {
+  const source = new NodeSqliteAdapter();
+  await initializeDatabase(source);
+  await seedTruckAndDriver(source);
+  await source.runAsync(
+    'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
+    'owner-1', 'workspace-1', 'source-device-restore',
+  );
+  const profile = await getTruckDriverProfile(source);
+  const tripId = await createTrip(source, {
+    driverId: profile.driverId,
+    origin: 'Panipat',
+    destination: 'Mumbai',
+    tripDate: '2026-12-10',
+    agreedFreightPaise: 12500000,
+    notes: 'Atomic restore fixture',
+  });
+  await createTripCollection(source, tripId, {
+    amountPaise: 2500000,
+    collectionType: 'advance',
+    collectionDate: '2026-12-10',
+    note: 'Advance',
+  });
+  await createTripExpense(source, tripId, {
+    amountPaise: 500000,
+    category: 'diesel',
+    expenseDate: '2026-12-10',
+    note: 'Diesel',
+  });
+  const settlementId = await saveDriverSettlement(source, tripId, {
+    amountDuePaise: 1500000,
+    note: 'Driver due',
+  });
+  await createDriverSettlementPayment(source, settlementId, {
+    amountPaise: 300000,
+    paidDate: '2026-12-10',
+    note: 'Part payment',
+  });
+  return { source, payload: await exportLocalBusinessData(source), tripId };
+}
+
+test('atomic restore preserves operational records and pauses cloud backup in the same commit', async () => {
+  const { source, payload, tripId } = await createCompleteRestoreFixture();
+  payload.data.trucks[0].is_active = 0;
+  const target = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(target);
+    const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
+    assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
+    const preview = inspectLocalBusinessExport(payload);
+    assert.equal(preview.databaseSchemaVersion, 16);
+    assert.equal(preview.counts.trips, 1);
+    assert.equal(preview.totalsPaise.collections, 2500000);
+
+    const result = await restoreLocalBusinessData(target, payload);
+    const queuedRestoreEvents = await target.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    assert.equal(queuedRestoreEvents.count, 0);
+    const targetAfterRestore = await getLocalRestoreTargetStatus(target);
+    assert.equal(targetAfterRestore.canRestore, false);
+    assert.match(targetAfterRestore.reason, /only when all local business tables are empty/);
+
+    assert.deepEqual(result.counts, {
+      trucks: 1,
+      drivers: 1,
+      truck_driver_assignments: 1,
+      trips: 1,
+      trip_collections: 1,
+      trip_expenses: 1,
+      driver_settlements: 1,
+      driver_settlement_payments: 1,
+    });
+    assert.deepEqual(result.totalsPaise, {
+      agreedFreight: 12500000,
+      collections: 2500000,
+      expenses: 500000,
+      driverDue: 1500000,
+      driverPayments: 300000,
+    });
+    assert.equal(result.cloudBackupPaused, true);
+    assert.equal(result.cloudReconciliationAvailable, true);
+
+    const restoredTruck = await target.getFirstAsync("SELECT is_active FROM trucks WHERE id = 'primary-truck'");
+    assert.equal(restoredTruck.is_active, 0);
+    assert.equal(await getTruckDriverProfile(target), null);
+
+    const restoredTrip = await target.getFirstAsync(
+      'SELECT id, origin, destination, agreed_freight_paise FROM trips WHERE id = ?',
+      tripId,
+    );
+    assert.equal(restoredTrip.id, tripId);
+    assert.equal(restoredTrip.origin, 'Panipat');
+    assert.equal(restoredTrip.agreed_freight_paise, 12500000);
+
+    const safety = await target.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(safety.restore_requires_cloud_reconciliation, 1);
+    assert.equal(safety.restore_source_device_id, 'source-device-restore');
+    assert.deepEqual(await getCloudReconciliationStatus(target), { required: true, available: true });
+
+    await assert.rejects(
+      restoreLocalBusinessData(target, payload),
+      /only when all local business tables are empty/,
+    );
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
+test('legacy schema-v11 exports restore locally but cannot auto-reconcile without device provenance', async () => {
+  const { source, payload } = await createCompleteRestoreFixture();
+  const legacy = structuredClone(payload);
+  legacy.formatVersion = 1;
+  legacy.databaseSchemaVersion = 11;
+  delete legacy.sourceDeviceId;
+  for (const row of legacy.data.trucks) delete row.is_active;
+  for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
+    for (const row of legacy.data[key]) {
+      delete row.voided_at;
+      delete row.void_reason;
+    }
+  }
+  const target = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(target);
+    const result = await restoreLocalBusinessData(target, legacy);
+    assert.equal(result.cloudBackupPaused, true);
+    assert.equal(result.cloudReconciliationAvailable, false);
+    const safety = await target.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(safety.restore_requires_cloud_reconciliation, 1);
+    assert.equal(safety.restore_source_device_id, null);
+    assert.deepEqual(await getCloudReconciliationStatus(target), { required: true, available: false });
+    await assert.rejects(assertCloudBackupAllowed(target), /Cloud backup is paused/);
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
+test('atomic restore rolls back every table and the safety marker after an injected insert failure', async () => {
+  const { source, payload } = await createCompleteRestoreFixture();
+  const target = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(target);
+    const failingDatabase = {
+      withExclusiveTransactionAsync: (callback) => target.withExclusiveTransactionAsync((transaction) =>
+        callback({
+          getFirstAsync: transaction.getFirstAsync.bind(transaction),
+          getAllAsync: transaction.getAllAsync.bind(transaction),
+          runAsync: async (sql, ...params) => {
+            if (sql.startsWith('INSERT INTO trip_expenses')) {
+              throw new Error('injected restore write failure');
+            }
+            return transaction.runAsync(sql, ...params);
+          },
+        }),
+      ),
+    };
+
+    await assert.rejects(
+      restoreLocalBusinessData(failingDatabase, payload),
+      /injected restore write failure/,
+    );
+
+    for (const table of [
+      'trucks', 'drivers', 'truck_driver_assignments', 'trips',
+      'trip_collections', 'trip_expenses', 'driver_settlements',
+      'driver_settlement_payments',
+    ]) {
+      const row = await target.getFirstAsync(`SELECT COUNT(*) AS count FROM ${table}`);
+      assert.equal(row.count, 0, `${table} should be empty after rollback`);
+    }
+    const safety = await target.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(safety.restore_requires_cloud_reconciliation, 0);
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
+test('restore refuses a non-empty target and pre-existing cloud checkpoint state without mutation', async () => {
+  const { source, payload } = await createCompleteRestoreFixture();
+  const target = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(target);
+    await seedTruckAndDriver(target);
+    await assert.rejects(
+      restoreLocalBusinessData(target, payload),
+      /only when all local business tables are empty/,
+    );
+    const truckCount = await target.getFirstAsync('SELECT COUNT(*) AS count FROM trucks');
+    assert.equal(truckCount.count, 1);
+
+    const cleanTarget = new NodeSqliteAdapter();
+    try {
+      await initializeDatabase(cleanTarget);
+      await cleanTarget.runAsync(
+        'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
+        'owner', 'workspace', 'device',
+      );
+      await assert.rejects(
+        restoreLocalBusinessData(cleanTarget, payload),
+        /cloud backup checkpoints/,
+      );
+      const tripCount = await cleanTarget.getFirstAsync('SELECT COUNT(*) AS count FROM trips');
+      assert.equal(tripCount.count, 0);
+    } finally {
+      cleanTarget.close();
+    }
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
+
+test('registration normalization removes all whitespace and hyphens consistently', () => {
+  assert.equal(normalizeRegistration('hr 55-ab 1234'), 'HR55AB1234');
+  assert.equal(normalizeRegistration(' HR-55  AB-1234 '), 'HR55AB1234');
+  assert.equal(normalizeRegistration('HR\t55-AB 1234'), 'HR55AB1234');
+});
+
+test('cloud vehicle archive and restore state is mirrored locally and included in the sync outbox', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = 'workspace-archive-test';
+  const base = {
+    workspace_id: workspaceId,
+    id: 'remote-vehicle-1',
+    registration_number_normalized: 'HR55AB1234',
+    registration_number_display: 'HR 55 AB 1234',
+    nickname: 'Main truck',
+    notes: null,
+    created_at: '2026-12-11T08:00:00.000Z',
+    updated_at: '2026-12-11T08:00:00.000Z',
+    archived_at: '2026-12-11T09:00:00.000Z',
+  };
+
+  try {
+    await initializeDatabase(database);
+    await database.runAsync(
+      `INSERT INTO trucks (id, registration_number, created_at, updated_at)
+       VALUES ('primary-truck', ?, ?, ?)`,
+      'HR\t55-AB 1234', '2026-12-11T07:00:00.000Z', '2026-12-11T07:00:00.000Z',
+    );
+    await database.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
+    await applyCloudChange(database, workspaceId, {
+      workspace_id: workspaceId,
+      revision: '1',
+      table_name: 'vehicles',
+      record_id: base.id,
+      operation: 'INSERT',
+      payload_json: JSON.stringify(base),
+    });
+    let truck = await database.getFirstAsync(
+      "SELECT id, registration_number, is_active FROM trucks WHERE id = 'primary-truck'",
+    );
+    assert.equal(truck.id, 'primary-truck');
+    assert.equal(truck.registration_number, 'HR 55 AB 1234');
+    assert.equal(truck.is_active, 0);
+    assert.equal(await getTruckDriverProfile(database), null);
+
+    const restored = { ...base, archived_at: null, updated_at: '2026-12-11T10:00:00.000Z' };
+    await applyCloudChange(database, workspaceId, {
+      workspace_id: workspaceId,
+      revision: '2',
+      table_name: 'vehicles',
+      record_id: base.id,
+      operation: 'UPDATE',
+      payload_json: JSON.stringify(restored),
+    });
+    truck = await database.getFirstAsync(
+      "SELECT id, registration_number, is_active FROM trucks WHERE id = 'primary-truck'",
+    );
+    assert.equal(truck.is_active, 1);
+    assert.ok(await getTruckDriverProfile(database));
+
+    await database.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
+    await database.runAsync(
+      "UPDATE trucks SET is_active = 0, updated_at = ? WHERE id = 'primary-truck'",
+      '2026-12-11T11:00:00.000Z',
+    );
+    const event = await database.getFirstAsync(
+      "SELECT payload_json FROM sync_outbox WHERE entity_type = 'truck' ORDER BY sequence DESC LIMIT 1",
+    );
+    assert.equal(JSON.parse(event.payload_json).is_active, 0);
+
+    await database.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
+    const deleted = { ...restored, updated_at: '2026-12-11T12:00:00.000Z' };
+    await applyCloudChange(database, workspaceId, {
+      workspace_id: workspaceId,
+      revision: '3',
+      table_name: 'vehicles',
+      record_id: base.id,
+      operation: 'DELETE',
+      payload_json: JSON.stringify(deleted),
+    });
+    truck = await database.getFirstAsync(
+      "SELECT is_active, updated_at FROM trucks WHERE id = 'primary-truck'",
+    );
+    assert.equal(truck.is_active, 0);
+    assert.equal(truck.updated_at, deleted.updated_at);
   } finally {
     database.close();
   }

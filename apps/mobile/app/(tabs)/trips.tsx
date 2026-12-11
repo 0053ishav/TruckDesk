@@ -152,6 +152,9 @@ export function TripCard({
       category: item.category,
     })),
     driverPaymentDuePaise: settlement?.amountDuePaise ?? 0,
+    driverPayments: settlementPayments.map((item) => ({
+      amountPaise: item.amountPaise,
+    })),
   });
   const totalCollectedPaise = financialResult.valid
     ? financialResult.summary.totalCollectedPaise
@@ -375,21 +378,50 @@ export function TripCard({
       ) : null}
       {financialResult.valid ? (
         <View style={styles.tripEconomicsCard}>
-          <Text style={styles.tripEconomicsHeading}>TRIP ECONOMICS · ESTIMATE</Text>
+          <Text style={styles.tripEconomicsHeading}>TRIP FINANCIAL RECONCILIATION</Text>
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsLabel}>Agreed freight</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(trip.agreedFreightPaise)}</Text>
+          </View>
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsLabel}>Collections received</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalCollectedPaise)}</Text>
+          </View>
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsLabel}>Balance to collect</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.remainingFreightPaise)}</Text>
+          </View>
+          <View style={styles.tripEconomicsDivider} />
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsLabel}>Operating expenses</Text>
             <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalOperatingExpensesPaise)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsLabel}>Agreed driver payment</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.driverPaymentDuePaise)}</Text>
+            <Text style={styles.tripEconomicsLabel}>Driver payment due</Text>
+            <Text style={styles.tripEconomicsValue}>{settlement ? formatMoney(financialResult.summary.driverPaymentDuePaise) : 'Not recorded'}</Text>
+          </View>
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsLabel}>Driver payments made</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalDriverPaidPaise)}</Text>
+          </View>
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsLabel}>Driver balance due</Text>
+            <Text style={styles.tripEconomicsValue}>{settlement ? formatMoney(financialResult.summary.remainingDriverPaymentPaise) : 'Not recorded'}</Text>
           </View>
           <View style={styles.tripEconomicsDivider} />
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsContributionLabel}>Estimated trip contribution</Text>
-            <Text style={styles.tripEconomicsContributionValue}>{formatMoney(financialResult.summary.tripContributionPaise)}</Text>
+            {settlement ? (
+              <Text style={styles.tripEconomicsContributionValue}>{formatMoney(financialResult.summary.tripContributionPaise)}</Text>
+            ) : (
+              <Text style={styles.tripEconomicsValue}>Set driver payment due</Text>
+            )}
           </View>
-          <Text style={styles.tripEconomicsNote}>Agreed freight minus recorded operating expenses and agreed driver payment. This is not net profit and does not mean the freight has been collected.</Text>
+          <View style={styles.tripEconomicsRow}>
+            <Text style={styles.tripEconomicsContributionLabel}>Recorded cash position</Text>
+            <Text style={[styles.tripEconomicsContributionValue, financialResult.summary.recordedCashPositionPaise < 0 && styles.financialErrorValue]}>{formatMoney(financialResult.summary.recordedCashPositionPaise)}</Text>
+          </View>
+          <Text style={styles.tripEconomicsNote}>Contribution is shown only after the agreed driver payment due is recorded. It uses agreed freight minus operating expenses and the full driver obligation. Recorded cash position uses collections received minus recorded expenses and actual driver payments. Neither figure is net business profit.</Text>
         </View>
       ) : (
         <Text style={styles.financialError}>Trip financial summary unavailable: {financialResult.errors.join(' ')}</Text>
@@ -706,6 +738,7 @@ const styles = StyleSheet.create({
   tripEconomicsContributionValue: { color: '#1D6A4B', fontSize: 14, fontWeight: '900' },
   tripEconomicsNote: { color: '#8290A3', fontSize: 9, lineHeight: 14 },
   financialError: { color: '#A52D2D', fontSize: 10, lineHeight: 15 },
+  financialErrorValue: { color: '#A52D2D' },
   collectionSummary: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, paddingVertical: 4, backgroundColor: '#F6F9FC', borderRadius: 12, padding: 11 },
   financialSummaryMetric: { flex: 1, gap: 3 },
   collectionTotal: { color: '#1D6A4B', fontSize: 16, fontWeight: '900', marginTop: 3 },

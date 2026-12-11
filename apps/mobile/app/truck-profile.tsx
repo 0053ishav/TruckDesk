@@ -91,7 +91,6 @@ export default function TruckProfileScreen() {
   const [editingDriver, setEditingDriver] = useState(emptyNewDriver);
   const [savingDriverEdit, setSavingDriverEdit] = useState(false);
   const [loadError, setLoadError] = useState('');
-
   useFocusEffect(
     useCallback(() => {
       let active = true;
@@ -408,6 +407,19 @@ export default function TruckProfileScreen() {
                   {!form.registrationNumber.trim() ? <Text style={styles.driverProfileHint}>Save the truck profile before adding another driver.</Text> : null}
                 </View>
               ) : null}
+            </View>
+
+            <View style={styles.formCard}>
+              <View style={styles.sectionHeading}>
+                <SymbolView name={{ ios: 'icloud.and.arrow.up.fill', android: 'cloud_sync', web: 'cloud_sync' }} tintColor="#315F91" size={20} />
+                <View style={styles.sectionHeadingText}>
+                  <Text style={styles.sectionTitle}>Automatic cloud sync</Text>
+                  <Text style={styles.sectionSubtitle}>Your truck, drivers, trips and financial records sync through your owner workspace</Text>
+                </View>
+              </View>
+              <Text style={styles.driverProfileHint}>
+                Truck Desk now synchronizes all supported operational records automatically when your workspace is ready, when you return to the app, and as you move through the app. Cloud changes are downloaded to this device; local changes are uploaded when the cloud is caught up. The sync status banner at the bottom of the app shows success, pending changes or errors. Tap it to retry. Keep a separate JSON export as a recovery copy.
+              </Text>
             </View>
 
             <View style={styles.footer}>

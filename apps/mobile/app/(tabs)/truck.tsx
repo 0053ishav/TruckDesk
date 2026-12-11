@@ -1,10 +1,12 @@
 import { useCallback, useState, type ComponentProps } from 'react';
 import { useFocusEffect, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
+import { Directory } from 'expo-file-system';
 
-import { getTruckDriverProfile } from '@/lib/database';
+import { exportLocalBusinessData, getTruckDriverProfile } from '@/lib/database';
+import { useAuth } from '@/lib/auth';
 
 type ProfileSummary = {
   registrationNumber: string;
@@ -40,9 +42,43 @@ function SettingsRow({
 
 export default function TruckScreen() {
   const database = useSQLiteContext();
+  const { session, signOut, isWorkspaceOwner } = useAuth();
+  const [signOutError, setSignOutError] = useState('');
+  const [exportLoading, setExportLoading] = useState(false);
+  const [exportError, setExportError] = useState('');
+  const [exportSuccess, setExportSuccess] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+
+  async function handleExportData() {
+    setExportLoading(true);
+    setExportError('');
+    setExportSuccess('');
+    try {
+      const exportData = await exportLocalBusinessData(database);
+      const json = JSON.stringify(exportData, null, 2);
+      if (Platform.OS === 'android') {
+        const directory = await Directory.pickDirectoryAsync();
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const fileName = `truck-desk-export-${timestamp}.json`;
+        const file = directory.createFile(fileName, 'application/json');
+        await file.write(json);
+        setExportSuccess(`Saved ${fileName} to your selected folder. You can select this file in Restore business records.`);
+      } else {
+        await Share.share({
+          title: 'Truck Desk local data export',
+          message: json,
+        });
+        setExportSuccess('The JSON export was shared as text. Save it as a .json file before using Restore business records.');
+      }
+    } catch (error) {
+      if (error instanceof Error && /cancelled|canceled|picker_cancelled/i.test(error.message)) return;
+      setExportError(error instanceof Error ? error.message : 'Could not prepare the local data export.');
+    } finally {
+      setExportLoading(false);
+    }
+  }
 
   useFocusEffect(
     useCallback(() => {
@@ -138,15 +174,69 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>DATA & PRIVACY</Text>
-        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Your records are stored locally on this device" value="LOCAL" />
+        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Local SQLite is primary; automatic workspace sync is enabled" value="LOCAL + CLOUD" />
+        <View style={styles.exportCard}>
+          <Text style={styles.exportTitle}>Export your business records</Text>
+          <Text style={styles.exportText}>Prepare a versioned JSON export of the truck, driver register, assignment history, trips, collections, expenses and driver payments stored on this device.</Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={exportLoading}
+            onPress={() => { void handleExportData(); }}
+            style={({ pressed }) => [styles.exportButton, (pressed || exportLoading) && styles.pressed]}
+          >
+            {exportLoading ? <ActivityIndicator color="#FFFFFF" size="small" /> : <SymbolView name={{ ios: 'square.and.arrow.up', android: 'ios_share', web: 'share' }} tintColor="#FFFFFF" size={16} />}
+            <Text style={styles.exportButtonText}>{exportLoading ? 'Preparing export…' : 'Create JSON export'}</Text>
+          </Pressable>
+          {exportError ? <Text style={styles.errorText}>{exportError}</Text> : null}
+          {exportSuccess ? <Text style={styles.exportSuccess}>{exportSuccess}</Text> : null}
+          <Text style={styles.exportFootnote}>{Platform.OS === 'android'
+            ? 'On Android, choose a trusted folder to save a .json file. Keep the file private; it contains driver contact details and financial records.'
+            : 'On this platform, the export is shared as JSON text. Save the complete text as a .json file before restoring it.'}</Text>
+        </View>
+        <View style={styles.exportCard}>
+          <Text style={styles.exportTitle}>Restore business records</Text>
+          <Text style={styles.exportText}>Recover a Truck Desk JSON export onto an empty device. Restore is restricted to the verified workspace owner and pauses cloud backup until reconciliation.</Text>
+          {isWorkspaceOwner === true ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/local-restore')}
+              style={({ pressed }) => [styles.exportButton, pressed && styles.pressed]}
+            >
+              <SymbolView name={{ ios: 'arrow.down.doc', android: 'file_download', web: 'file_download' }} tintColor="#FFFFFF" size={16} />
+              <Text style={styles.exportButtonText}>Open restore workflow</Text>
+            </Pressable>
+          ) : (
+            <Text style={styles.exportFootnote}>
+              {isWorkspaceOwner === false ? 'Restore is available to the workspace owner only.' : 'Checking workspace owner access…'}
+            </Text>
+          )}
+        </View>
         <View style={styles.warningCard}>
-          <Text style={styles.warningTitle}>Backup is not available yet</Text>
-          <Text style={styles.warningText}>Records are not synced or backed up to an account. Keep another copy of important business records. Cloud backup and restore must be added before this app is used as the only record system.</Text>
+          <Text style={styles.warningTitle}>Automatic cloud sync</Text>
+          <Text style={styles.warningText}>Truck Desk automatically synchronizes supported vehicle, driver, assignment, trip and financial records with your owner workspace. Check the sync status banner for pending changes or errors, and tap it to retry. Automatic sync is not a replacement for a separate recovery export; keep your JSON export safe.</Text>
         </View>
         <View style={styles.privacyCard}>
           <Text style={styles.privacyTitle}>Keep sensitive documents out</Text>
           <Text style={styles.privacyText}>Do not enter Aadhaar details, licence images, passwords or other identity documents in this prototype.</Text>
         </View>
+      </View>
+
+      <View style={styles.settingsGroup}>
+        <Text style={styles.groupTitle}>ACCOUNT</Text>
+        <Text style={styles.accountEmail}>{session?.user.email ?? 'Signed-in owner'}</Text>
+        {signOutError ? <Text style={styles.errorText}>{signOutError}</Text> : null}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setSignOutError('');
+            void signOut().catch((error: unknown) => {
+              setSignOutError(error instanceof Error ? error.message : 'Could not sign out.');
+            });
+          }}
+          style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.signOutButtonText}>Sign out of Truck Desk</Text>
+        </Pressable>
       </View>
 
       <View style={styles.settingsGroup}>
@@ -199,6 +289,13 @@ const styles = StyleSheet.create({
   rowContent: { flex: 1, gap: 3 },
   rowTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
   rowValue: { color: '#718096', fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
+  exportCard: { backgroundColor: '#F7F9FC', borderColor: '#DCE5EF', borderWidth: 1, borderRadius: 12, padding: 12, gap: 8, marginTop: 9 },
+  exportTitle: { color: '#24364D', fontSize: 12, fontWeight: '900' },
+  exportText: { color: '#718096', fontSize: 10, lineHeight: 16 },
+  exportButton: { minHeight: 42, backgroundColor: '#244C75', borderRadius: 10, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  exportButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900' },
+  exportFootnote: { color: '#8793A2', fontSize: 9, lineHeight: 14 },
+  exportSuccess: { color: '#23734F', fontSize: 10, lineHeight: 16, fontWeight: '700' },
   warningCard: { backgroundColor: '#FFF6E8', borderColor: '#F2D7A8', borderWidth: 1, borderRadius: 12, padding: 12, gap: 5, marginTop: 9 },
   warningTitle: { color: '#80551B', fontSize: 11, fontWeight: '900' },
   warningText: { color: '#805F32', fontSize: 10, lineHeight: 16 },
@@ -206,4 +303,7 @@ const styles = StyleSheet.create({
   privacyTitle: { color: '#24364D', fontSize: 11, fontWeight: '900' },
   privacyText: { color: '#7D8999', fontSize: 10, lineHeight: 16 },
   aboutNote: { color: '#7D8999', fontSize: 10, lineHeight: 16, paddingTop: 9 },
+  accountEmail: { color: '#24364D', fontSize: 12, fontWeight: '700', paddingVertical: 10 },
+  signOutButton: { minHeight: 44, borderWidth: 1, borderColor: '#E4B9B5', borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  signOutButtonText: { color: '#A52D2D', fontSize: 11, fontWeight: '900' },
 });
