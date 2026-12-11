@@ -522,7 +522,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         WHERE settlement_id = OLD.id AND voided_at IS NULL
       ), 0))
     BEGIN
-      SELECT RAISE(ABORT, 'driver settlement due cannot be below active payments already recorded');
+      SELECT RAISE(ABORT, 'driver settlement due cannot be below payments already recorded');
     END;
 
     DROP TRIGGER IF EXISTS trg_driver_settlement_payments_amount_insert;
@@ -539,7 +539,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         WHERE id = NEW.settlement_id AND voided_at IS NULL
       ), -1))
     BEGIN
-      SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed active amount due');
+      SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed amount due');
     END;
 
     DROP TRIGGER IF EXISTS trg_driver_settlement_payments_amount_update;
@@ -567,10 +567,10 @@ const SYNC_OUTBOX_TABLES = [
   { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
   { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
-  { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at'] },
-  { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at'] },
-  { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at'] },
-  { table: 'driver_settlement_payments', entity: 'driver_settlement_payment', columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at'] },
+  { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
+  { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
+  { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
+  { table: 'driver_settlement_payments', entity: 'driver_settlement_payment', columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'] },
 ] as const;
 
 async function installSyncOutboxTriggers(database: SQLiteDatabase): Promise<void> {
@@ -1033,9 +1033,15 @@ function isValidCalendarDate(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+async function supportsFinancialVoidFields(database: SQLiteDatabase): Promise<boolean> {
+  const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  return (version?.user_version ?? 0) >= 15;
+}
+
 export async function listTripCollections(
   database: SQLiteDatabase,
 ): Promise<TripCollectionRecord[]> {
+  const hasVoids = await supportsFinancialVoidFields(database);
   return database.getAllAsync<TripCollectionRecord>(`
     SELECT
       id,
@@ -1047,7 +1053,7 @@ export async function listTripCollections(
       created_at AS createdAt,
       updated_at AS updatedAt
     FROM trip_collections
-    WHERE voided_at IS NULL
+    ${hasVoids ? 'WHERE voided_at IS NULL' : ''}
     ORDER BY collected_at DESC, created_at DESC
   `);
 }
@@ -1146,6 +1152,7 @@ export async function listTripExpenses(
   database: SQLiteDatabase,
   tripId?: string,
 ): Promise<TripExpenseRecord[]> {
+  const hasVoids = await supportsFinancialVoidFields(database);
   const sql = `
     SELECT
       id,
@@ -1157,7 +1164,7 @@ export async function listTripExpenses(
       created_at AS createdAt,
       updated_at AS updatedAt
     FROM trip_expenses
-    WHERE voided_at IS NULL ${tripId ? 'AND trip_id = ?' : ''}
+    ${hasVoids ? 'WHERE voided_at IS NULL' : 'WHERE 1 = 1'} ${tripId ? 'AND trip_id = ?' : ''}
     ORDER BY incurred_at DESC, created_at DESC
   `;
   return tripId
@@ -1205,11 +1212,12 @@ export async function updateTripExpense(
   input: TripExpenseInput,
 ): Promise<void> {
   validateTripExpenseInput(input);
+  const hasVoids = await supportsFinancialVoidFields(database);
   const now = new Date().toISOString();
   const result = await database.runAsync(
     `UPDATE trip_expenses
      SET amount_paise = ?, category = ?, incurred_at = ?, note = ?, updated_at = ?
-     WHERE id = ?`,
+     WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     input.amountPaise,
     input.category,
     input.expenseDate.trim(),
@@ -1226,13 +1234,16 @@ export async function deleteTripExpense(
   database: SQLiteDatabase,
   expenseId: string,
 ): Promise<void> {
-  const result = await database.runAsync(
-    'UPDATE trip_expenses SET voided_at = ?, void_reason = ?, updated_at = ? WHERE id = ? AND voided_at IS NULL',
-    new Date().toISOString(),
-    'Removed on this device; retained for financial history.',
-    new Date().toISOString(),
-    expenseId,
-  );
+  const hasVoids = await supportsFinancialVoidFields(database);
+  const result = hasVoids
+    ? await database.runAsync(
+        'UPDATE trip_expenses SET voided_at = ?, void_reason = ?, updated_at = ? WHERE id = ? AND voided_at IS NULL',
+        new Date().toISOString(),
+        'Removed on this device; retained for financial history.',
+        new Date().toISOString(),
+        expenseId,
+      )
+    : await database.runAsync('DELETE FROM trip_expenses WHERE id = ?', expenseId);
   if (result.changes === 0) {
     throw new Error('Expense not found. Refresh the expense list and try again.');
   }
@@ -1273,6 +1284,7 @@ export interface DriverSettlementPaymentInput {
 export async function listDriverSettlements(
   database: SQLiteDatabase,
 ): Promise<DriverSettlementRecord[]> {
+  const hasVoids = await supportsFinancialVoidFields(database);
   return database.getAllAsync<DriverSettlementRecord>(`
     SELECT
       s.id,
@@ -1284,8 +1296,8 @@ export async function listDriverSettlements(
       s.created_at AS createdAt,
       s.updated_at AS updatedAt
     FROM driver_settlements s
-    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id AND p.voided_at IS NULL
-    WHERE s.voided_at IS NULL
+    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id ${hasVoids ? 'AND p.voided_at IS NULL' : ''}
+    ${hasVoids ? 'WHERE s.voided_at IS NULL' : ''}
     GROUP BY s.id
     ORDER BY s.created_at DESC
   `);
@@ -1295,6 +1307,7 @@ export async function listDriverSettlementPayments(
   database: SQLiteDatabase,
   settlementId?: string,
 ): Promise<DriverSettlementPaymentRecord[]> {
+  const hasVoids = await supportsFinancialVoidFields(database);
   const sql = `
     SELECT
       id,
@@ -1304,7 +1317,7 @@ export async function listDriverSettlementPayments(
       note,
       created_at AS createdAt
     FROM driver_settlement_payments
-    WHERE voided_at IS NULL ${settlementId ? 'AND settlement_id = ?' : ''}
+    ${hasVoids ? 'WHERE voided_at IS NULL' : 'WHERE 1 = 1'} ${settlementId ? 'AND settlement_id = ?' : ''}
     ORDER BY paid_at DESC, created_at DESC
   `;
   return settlementId
@@ -1321,8 +1334,9 @@ export async function saveDriverSettlement(
     throw new Error('Enter a valid driver payment due in rupees.');
   }
   await assertTripExists(database, tripId);
+  const hasVoids = await supportsFinancialVoidFields(database);
   const existing = await database.getFirstAsync<{ id: string }>(
-    'SELECT id FROM driver_settlements WHERE trip_id = ? AND voided_at IS NULL',
+    `SELECT id FROM driver_settlements WHERE trip_id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     tripId,
   );
   const now = new Date().toISOString();
@@ -1364,14 +1378,15 @@ export async function createDriverSettlementPayment(
   if (!isValidCalendarDate(paidDate)) {
     throw new Error('Enter a valid driver payment date.');
   }
+  const hasVoids = await supportsFinancialVoidFields(database);
   const settlement = await database.getFirstAsync<{ id: string; amountDuePaise: number }>(
-    'SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ? AND voided_at IS NULL',
+    `SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     settlementId,
   );
   if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
 
   const paid = await database.getFirstAsync<{ total: number }>(
-    'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? AND voided_at IS NULL',
+    `SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     settlementId,
   );
   const outstanding = settlement.amountDuePaise - (paid?.total ?? 0);
