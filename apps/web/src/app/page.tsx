@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { auth } from "@clerk/nextjs/server";
 import { SignOutButton } from "@/components/sign-out-button";
 
 
 export const instant = false;
 
 export default async function Home() {
+  const { userId } = await auth();
+  if (!userId) redirect("/login");
   const supabase = await createClient();
-  const { data, error: claimsError } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-  if (claimsError || !claims?.sub) redirect("/login");
 
   const { data: membership, error: membershipError } = await supabase
     .from("workspace_members")
@@ -23,7 +23,7 @@ export default async function Home() {
       <main className="flex min-h-screen items-center justify-center bg-[#f4f7fa] px-6 text-[#142b40]">
         <section className="max-w-lg rounded-2xl border border-[#e1e8ef] bg-white p-8">
           <h1 className="text-xl font-extrabold">We could not load your workspace.</h1>
-          <p className="mt-3 text-sm leading-6 text-[#68798a]">Your session is active, but workspace access could not be checked. Try refreshing. If the problem continues, contact support.</p>
+          <p className="mt-3 text-sm leading-6 text-[#68798a]">Your Clerk session is active, but workspace access could not be checked. Try refreshing. If the problem continues, contact support.</p>
         </section>
       </main>
     );
@@ -32,7 +32,7 @@ export default async function Home() {
   if (!membership) redirect("/onboarding");
 
   const [{ data: profile }, { count: vehicleCount, error: vehicleError }] = await Promise.all([
-    supabase.from("profiles").select("display_name").eq("id", claims.sub).maybeSingle(),
+    supabase.from("profiles").select("display_name").eq("clerk_user_id", userId).maybeSingle(),
     supabase.from("vehicles").select("id", { count: "exact", head: true })
       .eq("workspace_id", membership.workspace_id).is("archived_at", null),
   ]);

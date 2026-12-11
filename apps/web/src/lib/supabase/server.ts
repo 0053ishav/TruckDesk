@@ -1,22 +1,16 @@
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { auth } from "@clerk/nextjs/server";
 import type { Database } from "@truck-desk/domain";
-
+import { env } from "@/lib/env";
+/** Server client using Clerk's session token and resolving the internal Truck Desk profile. */
 export async function createClient() {
-  const cookieStore = await cookies();
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-  if (!url || !key) throw new Error("Missing NEXT_PUBLIC_SUPABASE_URL or NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY.");
-  return createServerClient<Database>(url, key, {
-    cookies: {
-      getAll() { return cookieStore.getAll(); },
-      setAll(cookiesToSet) {
-        try {
-          cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options));
-        } catch {
-          // Server Components cannot write cookies; the Next.js proxy refreshes sessions.
-        }
-      },
-    },
+  const { userId, getToken } = await auth();
+  const supabase = createSupabaseClient<Database>(env.supabaseUrl, env.supabasePublishableKey, {
+    accessToken: async () => getToken(),
   });
+  if (userId) {
+    const { error } = await supabase.functions.invoke("sync-clerk-user");
+    if (error) throw new Error("Could not link your Clerk identity to Truck Desk: " + error.message);
+  }
+  return supabase;
 }

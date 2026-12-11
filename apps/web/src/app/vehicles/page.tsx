@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { auth } from "@clerk/nextjs/server";
 import { SignOutButton } from "@/components/sign-out-button";
 import { archiveVehicle, assignDriver, createDriver, createVehicle, updateVehicle } from "./actions";
 
@@ -11,10 +12,9 @@ export const instant = false;
 
 export default async function VehiclesPage({ searchParams }: PageProps) {
   const { notice, error: actionError } = await searchParams;
+  const { userId } = await auth();
+  if (!userId) redirect("/login");
   const supabase = await createClient();
-  const { data, error: claimsError } = await supabase.auth.getClaims();
-  const claims = data?.claims;
-  if (claimsError || !claims?.sub) redirect("/login");
 
   const { data: membership, error: membershipError } = await supabase
     .from("workspace_members")

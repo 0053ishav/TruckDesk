@@ -1,20 +1,13 @@
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { useAuth } from "@/lib/auth";
-
 export default function LoadingScreen() {
   const { isConfigured, workspaceError, refreshWorkspace } = useAuth();
-  return (
-    <View style={styles.screen}>
-      <Text style={styles.brand}>TRUCK DESK</Text>
-      {!isConfigured ? (
-        <Text style={styles.message}>Supabase is not configured. Add the mobile project URL and publishable key to apps/mobile/.env, then restart Expo.</Text>
-      ) : workspaceError ? (
-        <><Text style={styles.message}>{workspaceError}</Text><Pressable onPress={() => void refreshWorkspace()} style={styles.retry}><Text style={styles.retryText}>Retry workspace check</Text></Pressable></>
-      ) : (
-        <><ActivityIndicator size="large" color="#173B5E" /><Text style={styles.message}>Securing your session…</Text></>
-      )}
-    </View>
-  );
+  return <View style={styles.screen}>
+    <Text style={styles.brand}>TRUCK DESK</Text>
+    {!isConfigured ? <Text style={styles.message}>Clerk or Supabase is not configured. Check apps/mobile/.env and restart Expo.</Text>
+      : workspaceError ? <><Text style={styles.message}>{workspaceError}</Text><Pressable onPress={() => void refreshWorkspace()} style={styles.retry}><Text style={styles.retryText}>Retry connection</Text></Pressable></>
+      : <><ActivityIndicator size="large" color="#173B5E" /><Text style={styles.message}>Securing your Truck Desk session…</Text></>}
+  </View>;
 }
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#F4F7FA", alignItems: "center", justifyContent: "center", padding: 28 },

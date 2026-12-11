@@ -2,3 +2,6 @@ project_id = "truck-desk"
 
 [functions.bootstrap-owner]
 verify_jwt = true
+
+[functions.sync-clerk-user]
+verify_jwt = true
