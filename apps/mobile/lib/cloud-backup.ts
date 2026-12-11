@@ -289,7 +289,8 @@ export async function backupTruckProfileToCloud(
       let possibleDuplicateQuery = supabase.from('drivers')
         .select('id')
         .eq('workspace_id', workspaceId)
-        .eq('name', driver.name);
+        .eq('name', driver.name)
+        .is('source_record_id', null);
       possibleDuplicateQuery = driver.phone
         ? possibleDuplicateQuery.eq('phone', driver.phone)
         : possibleDuplicateQuery.is('phone', null);
