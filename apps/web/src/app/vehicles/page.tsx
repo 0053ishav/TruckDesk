@@ -10,7 +10,7 @@ type PageProps = { searchParams: Promise<{ notice?: string; error?: string }> };
 export default async function VehiclesPage({ searchParams }: PageProps) {
   const { notice, error: actionError } = await searchParams;
   const supabase = await createClient();
-  const { data: { claims }, error: claimsError } = await supabase.auth.getClaims();
+  const { data: claims, error: claimsError } = await supabase.auth.getClaims();
   if (claimsError || !claims?.sub) redirect("/login");
 
   const { data: membership, error: membershipError } = await supabase
