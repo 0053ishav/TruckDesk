@@ -182,7 +182,7 @@ async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any
   return p.id;
 }
 
-async function applyCloudChange(db: any, workspaceId: string, change: Change): Promise<void> {
+export async function applyCloudChange(db: any, workspaceId: string, change: Change): Promise<void> {
   const entity = ENTITY_BY_TABLE[change.table_name];
   if (!entity) throw new Error('Cloud sync returned an unsupported table.');
   const p = assertPayload(JSON.parse(change.payload_json));
