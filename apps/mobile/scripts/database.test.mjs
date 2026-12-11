@@ -18,6 +18,10 @@ import { getCloudReconciliationStatus, getLocalRestoreTargetStatus, inspectLocal
 
 import {
   DATABASE_MIGRATIONS,
+  listPendingSyncChanges,
+  markSyncChangesDelivered,
+  recordSyncChangeFailure,
+  setSyncOutboxSuppressed,
   getDashboardSummary,
   createTripExpense,
   createDriverSettlementPayment,
@@ -374,6 +378,69 @@ test('cloud backup blocks likely web-created duplicates across trips and financi
     assert.equal(supabase.tables.driver_settlement_payments.length, 1);
     assert.ok(collectionId);
     assert.ok(expenseId);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('local sync outbox durably captures inserts, updates and deletes', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 13);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-11',
+      agreedFreightPaise: 500000,
+      notes: 'Outbox test',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 25000,
+      category: 'diesel',
+      expenseDate: '2026-12-11',
+      note: 'Fuel',
+    });
+    await updateTripExpense(database, expenseId, {
+      amountPaise: 30000,
+      category: 'diesel',
+      expenseDate: '2026-12-11',
+      note: 'Fuel correction',
+    });
+    await deleteTripExpense(database, expenseId);
+
+    const pending = await listPendingSyncChanges(database, 500);
+    const entities = new Set(pending.map((change) => change.entity_type));
+    for (const entity of ['truck', 'driver', 'truck_driver_assignment', 'trip', 'trip_expense']) {
+      assert.ok(entities.has(entity), `missing ${entity} event`);
+    }
+
+    const expenseEvents = pending.filter((change) => change.entity_type === 'trip_expense');
+    assert.deepEqual(expenseEvents.map((change) => change.operation), ['insert', 'update', 'delete']);
+    assert.equal(JSON.parse(expenseEvents[0].payload_json).amount_paise, 25000);
+    assert.equal(JSON.parse(expenseEvents[1].payload_json).amount_paise, 30000);
+    assert.equal(JSON.parse(expenseEvents[2].payload_json).id, expenseId);
+
+    const firstEventId = pending[0].event_id;
+    await recordSyncChangeFailure(database, firstEventId, 'temporary network error');
+    const retried = await listPendingSyncChanges(database, 500);
+    assert.equal(retried.find((change) => change.event_id === firstEventId).attempts, 1);
+    assert.equal(retried.find((change) => change.event_id === firstEventId).last_error, 'temporary network error');
+
+    await markSyncChangesDelivered(database, [firstEventId]);
+    assert.equal((await listPendingSyncChanges(database, 500)).some((change) => change.event_id === firstEventId), false);
+
+    const beforeSuppressedWrite = (await listPendingSyncChanges(database, 500)).length;
+    await setSyncOutboxSuppressed(database, true);
+    await database.runAsync("UPDATE trips SET notes = 'cloud refresh' WHERE id = ?", tripId);
+    await setSyncOutboxSuppressed(database, false);
+    assert.equal((await listPendingSyncChanges(database, 500)).length, beforeSuppressedWrite);
   } finally {
     database.close();
   }
