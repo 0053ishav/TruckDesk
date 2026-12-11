@@ -132,4 +132,15 @@ describe("validateTripFinancialInput", () => {
     expect(overflow).toContain("Total driver payments exceed the safe integer range in paise.");
   });
 
+  it("rejects recorded cash position arithmetic outside the safe integer range", () => {
+    const errors = validateTripFinancialInput({
+      freightAmountPaise: 0,
+      collections: [],
+      expenses: [{ amountPaise: Number.MAX_SAFE_INTEGER, category: "diesel" }],
+      driverPaymentDuePaise: 0,
+      driverPayments: [{ amountPaise: 1 }],
+    });
+    expect(errors).toContain("Recorded cash position exceeds the safe integer range in paise.");
+  });
+
 });
