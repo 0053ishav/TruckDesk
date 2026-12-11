@@ -1,16 +1,7 @@
--- Switch Truck Desk identity from Supabase Auth UUIDs to Clerk subjects.
--- Clerk IDs become the user identity; legacy UUIDs are re-keyed safely on verified first login.
+-- Truck Desk is a development project with no Supabase Auth accounts to migrate.
+-- Clerk user IDs are the only application user IDs. This migration removes the old
+-- auth.users foreign key and changes user identity columns from UUID to Clerk text IDs.
 alter table public.profiles add column if not exists email text;
-
--- Preserve existing Supabase-authenticated owners by carrying their verified account email
--- into the profile. A verified Clerk login can then re-key that profile by email, cascading workspace links.
-update public.profiles p
-   set email = u.email
-  from auth.users u
- where u.id = p.id
-   and p.email is null
-   and u.email is not null;
-
 create unique index if not exists profiles_email_lower_unique
   on public.profiles(lower(email)) where email is not null;
 
@@ -40,7 +31,7 @@ grant execute on function public.current_user_id() to authenticated;
 revoke insert, update on public.profiles from authenticated;
 grant update (display_name, preferred_language, updated_at) on public.profiles to authenticated;
 
--- Only trusted Edge Functions (service_role) can provision profiles or link legacy accounts.
+-- Only the trusted Clerk profile-provisioning Edge Function (service_role) can create profiles.
 create or replace function public.ensure_clerk_profile(
   p_clerk_user_id text, p_email text, p_display_name text default null
 )
@@ -49,34 +40,25 @@ as $$
 declare v_user_id text;
 begin
   if p_clerk_user_id is null or p_clerk_user_id !~ '^user_[A-Za-z0-9]+$' then
-    raise exception 'A valid Clerk user id is required';
+    raise exception 'A valid Clerk user ID is required';
   end if;
   if p_email is null or pg_catalog.length(pg_catalog.btrim(p_email)) < 3 then
     raise exception 'A verified Clerk email is required';
   end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext(pg_catalog.lower(p_email)));
-  select p.id into v_user_id from public.profiles p where p.id = p_clerk_user_id limit 1;
-  if v_user_id is not null then
-    update public.profiles set email = pg_catalog.lower(pg_catalog.btrim(p_email)),
-      display_name = coalesce(nullif(pg_catalog.btrim(p_display_name), ''), display_name),
-      updated_at = pg_catalog.now() where id = p_clerk_user_id;
-    return p_clerk_user_id;
-  end if;
-  select p.id into v_user_id from public.profiles p
-   where pg_catalog.lower(p.email) = pg_catalog.lower(pg_catalog.btrim(p_email))
-   limit 1 for update;
-  if v_user_id is not null then
-    update public.service_directory set reviewed_by = p_clerk_user_id where reviewed_by = v_user_id;
-    update public.profiles set id = p_clerk_user_id,
-      email = pg_catalog.lower(pg_catalog.btrim(p_email)),
-      display_name = coalesce(nullif(pg_catalog.btrim(p_display_name), ''), display_name),
-      updated_at = pg_catalog.now() where id = v_user_id;
-    return p_clerk_user_id;
-  end if;
+
   insert into public.profiles (id, email, display_name)
-  values (p_clerk_user_id, pg_catalog.lower(pg_catalog.btrim(p_email)),
-    nullif(pg_catalog.btrim(coalesce(p_display_name, '')), ''));
-  return p_clerk_user_id;
+  values (
+    p_clerk_user_id,
+    pg_catalog.lower(pg_catalog.btrim(p_email)),
+    nullif(pg_catalog.btrim(coalesce(p_display_name, '')), '')
+  )
+  on conflict (id) do update
+    set email = excluded.email,
+        display_name = coalesce(excluded.display_name, public.profiles.display_name),
+        updated_at = pg_catalog.now()
+  returning id into v_user_id;
+
+  return v_user_id;
 end;
 $$;
 revoke all on function public.ensure_clerk_profile(text, text, text) from public, anon, authenticated;
@@ -84,12 +66,9 @@ grant execute on function public.ensure_clerk_profile(text, text, text) to servi
 
 -- Rebuild the policies so no user-facing policy casts a Clerk string subject to UUID.
 drop policy if exists profiles_select_own on public.profiles;
-drop policy if exists profiles_insert_own on public.profiles;
 drop policy if exists profiles_update_own on public.profiles;
 create policy profiles_select_own on public.profiles
   for select to authenticated using (id = (select public.current_user_id()));
-create policy profiles_insert_own on public.profiles
-  for insert to authenticated with check (id = (select public.current_user_id()));
 create policy profiles_update_own on public.profiles
   for update to authenticated using (id = (select public.current_user_id()))
   with check (id = (select public.current_user_id()));
@@ -194,7 +173,7 @@ begin
   end loop;
 end $$;
 
--- Change feed authorization now resolves the Clerk subject to the internal UUID.
+-- Change feed authorization uses the Clerk subject as the Truck Desk user ID.
 create or replace function public.pull_workspace_changes(
   p_workspace_id uuid,
   p_after_revision text default '0',
