@@ -103,33 +103,61 @@ function sumPaise(rows: ExportRow[], key: string): number {
   }, 0);
 }
 
-async function assertEmptyTarget(transaction: SQLiteDatabase): Promise<void> {
+export interface LocalRestoreTargetStatus {
+  canRestore: boolean;
+  reason: string | null;
+}
+
+export async function getLocalRestoreTargetStatus(
+  database: SQLiteDatabase,
+): Promise<LocalRestoreTargetStatus> {
+  const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if (version?.user_version !== 11) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 11.' };
+  }
+
   for (const { table } of TABLES) {
-    const row = await transaction.getFirstAsync<{ count: number }>(
+    const row = await database.getFirstAsync<{ count: number }>(
       `SELECT COUNT(*) AS count FROM ${table}`,
     );
     if ((row?.count ?? 0) !== 0) {
-      throw new Error('Restore is allowed only when all local business tables are empty.');
+      return {
+        canRestore: false,
+        reason: 'Restore is allowed only when all local business tables are empty.',
+      };
     }
   }
 
   for (const table of CLOUD_CHECKPOINT_TABLES) {
-    const row = await transaction.getFirstAsync<{ count: number }>(
+    const row = await database.getFirstAsync<{ count: number }>(
       `SELECT COUNT(*) AS count FROM ${table}`,
     );
     if ((row?.count ?? 0) !== 0) {
-      throw new Error('Restore is blocked because this device already has cloud backup checkpoints.');
+      return {
+        canRestore: false,
+        reason: 'Restore is blocked because this device already has cloud backup checkpoints.',
+      };
     }
   }
 
-  const safety = await transaction.getFirstAsync<{
+  const safety = await database.getFirstAsync<{
     restore_requires_cloud_reconciliation: number;
   }>(
     'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
   );
   if (!safety || safety.restore_requires_cloud_reconciliation !== 0) {
-    throw new Error('Restore is blocked because the local restore safety state is not clean.');
+    return {
+      canRestore: false,
+      reason: 'Restore is blocked because the local restore safety state is not clean.',
+    };
   }
+
+  return { canRestore: true, reason: null };
+}
+
+async function assertEmptyTarget(transaction: SQLiteDatabase): Promise<void> {
+  const status = await getLocalRestoreTargetStatus(transaction);
+  if (!status.canRestore) throw new Error(status.reason ?? 'Restore target is not available.');
 }
 
 function buildResult(payload: TruckDeskLocalExport): Omit<LocalRestoreResult, 'restoredAt'> {
@@ -149,6 +177,25 @@ function buildResult(payload: TruckDeskLocalExport): Omit<LocalRestoreResult, 'r
       driverPayments: sumPaise(data.driverSettlementPayments as ExportRow[], 'amount_paise'),
     },
     cloudBackupPaused: true,
+  };
+}
+
+export interface LocalRestorePreview {
+  exportedAt: string;
+  databaseSchemaVersion: number;
+  counts: Record<OperationalTable, number>;
+  totalsPaise: LocalRestoreResult['totalsPaise'];
+}
+
+export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview {
+  validateTruckDeskLocalExport(value);
+  const payload = value as TruckDeskLocalExport;
+  const summary = buildResult(payload);
+  return {
+    exportedAt: payload.exportedAt,
+    databaseSchemaVersion: payload.databaseSchemaVersion,
+    counts: summary.counts,
+    totalsPaise: summary.totalsPaise,
   };
 }
 
