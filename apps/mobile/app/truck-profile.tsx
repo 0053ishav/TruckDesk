@@ -19,6 +19,7 @@ import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAuth } from '@/lib/auth';
 import { getSupabaseClient } from '@/lib/supabase';
 import { backupTruckProfileToCloud } from '@/lib/cloud-backup';
+import { backupTripsToCloud } from '@/lib/trip-cloud-backup';
 import {
   archiveDriver,
   createDriver,
@@ -98,6 +99,9 @@ export default function TruckProfileScreen() {
   const [cloudBackupLoading, setCloudBackupLoading] = useState(false);
   const [cloudBackupAt, setCloudBackupAt] = useState<string | null>(null);
   const [cloudBackupError, setCloudBackupError] = useState('');
+  const [tripCloudBackupLoading, setTripCloudBackupLoading] = useState(false);
+  const [tripCloudBackupAt, setTripCloudBackupAt] = useState<string | null>(null);
+  const [tripCloudBackupError, setTripCloudBackupError] = useState('');
 
   useFocusEffect(
     useCallback(() => {
@@ -107,13 +111,14 @@ export default function TruckProfileScreen() {
         getTruckDriverProfile(database),
         listDrivers(database),
         database.getFirstAsync<{ last_backup_at: string | null }>(
-          'SELECT last_backup_at FROM cloud_backup_state WHERE id = 1',
+          'SELECT last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
         ),
       ])
         .then(([profile, driverRecords, backupState]) => {
           if (!active) return;
           setDrivers(driverRecords);
           setCloudBackupAt(backupState?.last_backup_at ?? null);
+          setTripCloudBackupAt(backupState?.last_trip_backup_at ?? null);
           if (profile) {
             setForm({
               registrationNumber: profile.registrationNumber,
@@ -239,6 +244,30 @@ export default function TruckProfileScreen() {
       showAlert({ title: 'Cloud backup paused', message });
     } finally {
       setCloudBackupLoading(false);
+    }
+  }
+
+  async function handleTripCloudBackup() {
+    if (!session?.user.id) {
+      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up trips.' });
+      return;
+    }
+
+    setTripCloudBackupLoading(true);
+    setTripCloudBackupError('');
+    try {
+      const result = await backupTripsToCloud(database, getSupabaseClient(), session.user.id);
+      setTripCloudBackupAt(result.backedUpAt);
+      showAlert({
+        title: 'Trip backup complete',
+        message: `${result.tripsBackedUp} trip record(s) backed up. Collections, expenses and driver settlements remain local-only in this phase.`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Trip backup could not be completed.';
+      setTripCloudBackupError(message);
+      showAlert({ title: 'Trip backup paused', message });
+    } finally {
+      setTripCloudBackupLoading(false);
     }
   }
 
@@ -478,6 +507,25 @@ export default function TruckProfileScreen() {
                 <Text style={styles.saveButtonText}>{cloudBackupLoading ? 'Backing up…' : cloudBackupAt ? 'Back up latest changes' : 'Back up to cloud'}</Text>
               </Pressable>
               {!saved ? <Text style={styles.driverProfileHint}>Save your local changes before backing up.</Text> : null}
+              <View style={{ height: 1, backgroundColor: '#E8EDF2' }} />
+              <Text style={styles.sectionTitle}>Trip records</Text>
+              <Text style={styles.driverProfileHint}>
+                Back up trip details and their original vehicle/driver links. This does not upload freight collections, operating expenses or driver payment records. Complete the truck and driver backup above first.
+              </Text>
+              {tripCloudBackupAt ? (
+                <Text style={styles.savedText}>Last trip backup: {new Date(tripCloudBackupAt).toLocaleString()}</Text>
+              ) : (
+                <Text style={styles.unsavedText}>Trip records not backed up yet</Text>
+              )}
+              {tripCloudBackupError ? <Text style={styles.errorText}>{tripCloudBackupError}</Text> : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={tripCloudBackupLoading || !session?.user.id}
+                onPress={() => void handleTripCloudBackup()}
+                style={[styles.saveButton, (tripCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
+              >
+                <Text style={styles.saveButtonText}>{tripCloudBackupLoading ? 'Backing up trips…' : tripCloudBackupAt ? 'Back up latest trips' : 'Back up trips to cloud'}</Text>
+              </Pressable>
             </View>
 
             <View style={styles.footer}>
