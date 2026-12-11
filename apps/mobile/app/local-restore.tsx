@@ -159,7 +159,7 @@ export default function LocalRestoreScreen() {
   function confirmRestore() {
     Alert.alert(
       'Restore these business records?',
-      'This writes the selected export into an empty local database. It cannot merge with existing records. After a successful restore, every cloud backup action will remain paused until a separate reconciliation process is completed.',
+      'This export has no cryptographic proof of origin. Confirm that it belongs to this business workspace. It will be written only to an empty local database; it cannot merge with existing records. After a successful restore, every cloud backup action will remain paused until a separate reconciliation process is completed.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -188,7 +188,7 @@ export default function LocalRestoreScreen() {
       <View style={styles.warningCard}>
         <Text style={styles.warningTitle}>Read before continuing</Text>
         <Text style={styles.warningText}>
-          Restore does not merge or overwrite. All local business tables must be empty. A successful restore pauses cloud backup to prevent duplicate vehicles, trips and financial entries. Your restored records remain local-only until cloud reconciliation is implemented.
+          Restore does not merge or overwrite. All local business tables must be empty. The export does not prove which workspace created it; only restore a file that belongs to this business. A successful restore pauses cloud backup to prevent duplicate vehicles, trips and financial entries. Your restored records remain local-only until cloud reconciliation is implemented.
         </Text>
       </View>
 
@@ -202,6 +202,7 @@ export default function LocalRestoreScreen() {
       ) : (
         <View style={styles.card}>
           <Text style={styles.cardTitle}>1. Check this device</Text>
+          <Text style={styles.metaText}>Owner access verified for {session?.user.email ?? 'the signed-in account'}.</Text>
           {targetLoading ? (
             <View style={styles.inlineLoading}>
               <ActivityIndicator color="#315F91" />
