@@ -1,6 +1,6 @@
 # Local business data export
 
-**Status:** Version 1 JSON-text export is available from Android Settings → Data & Privacy.
+**Status:** Version 1 JSON export is available from Android Settings → Data & Privacy. Android saves a `.json` file into a folder selected through the system folder picker; other platforms currently share JSON text.
 
 ## Purpose
 
@@ -32,9 +32,11 @@ The JSON object includes:
 
 Device/account-specific cloud backup checkpoints are intentionally excluded.
 
-## Current Android handoff
+## Current handoff
 
-The app opens the native share sheet with the JSON as text. The owner chooses a destination. Truck Desk cannot verify that the receiving app saved the entire text, and this is not yet a downloadable attachment/file workflow.
+On Android, the owner selects a destination folder through the system folder picker and Truck Desk writes a timestamped `.json` file there. The restore screen can select that file later. The owner should choose a trusted folder and keep the file private.
+
+On iOS and web, the current handoff still shares JSON text. Save the complete text as a `.json` file before using the restore screen. Truck Desk cannot verify that the receiving app saved the entire text.
 
 The owner should choose a trusted destination and avoid public chats or shared groups. The export can contain truck registration, driver phone numbers, notes and financial records.
 
@@ -43,7 +45,8 @@ The owner should choose a trusted destination and avoid public chats or shared g
 - Export is a read-only snapshot, not an import or restore feature.
 - No checksum or signature is currently generated.
 - There is no automated scheduled export.
-- The native share sheet may be unsuitable for very large datasets.
+- Export serializes all local rows in memory; very large datasets may be slow or memory-intensive.
+- On iOS and web, a file-based export handoff is still pending.
 - Export does not replace the staged, manual, one-way cloud backup.
 - The cloud backup is also partial and does not yet support restoring to a replacement device.
 - Keep the original app/device data intact until a tested restore process exists.
