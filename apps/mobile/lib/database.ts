@@ -463,6 +463,50 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     ALTER TABLE driver_settlements ADD COLUMN void_reason TEXT;
     ALTER TABLE driver_settlement_payments ADD COLUMN voided_at TEXT;
     ALTER TABLE driver_settlement_payments ADD COLUMN void_reason TEXT;
+    DROP TRIGGER IF EXISTS trg_driver_settlements_due_update;
+    CREATE TRIGGER trg_driver_settlements_due_update
+    BEFORE UPDATE OF amount_due_paise ON driver_settlements
+    WHEN typeof(NEW.amount_due_paise) != 'integer'
+      OR NEW.amount_due_paise < 0
+      OR NEW.amount_due_paise < COALESCE((
+        SELECT SUM(amount_paise) FROM driver_settlement_payments
+        WHERE settlement_id = OLD.id AND voided_at IS NULL
+      ), 0)
+    BEGIN
+      SELECT RAISE(ABORT, 'driver settlement due cannot be below active payments already recorded');
+    END;
+
+    DROP TRIGGER IF EXISTS trg_driver_settlement_payments_amount_insert;
+    CREATE TRIGGER trg_driver_settlement_payments_amount_insert
+    BEFORE INSERT ON driver_settlement_payments
+    WHEN typeof(NEW.amount_paise) != 'integer'
+      OR NEW.amount_paise <= 0
+      OR COALESCE((
+        SELECT SUM(amount_paise) FROM driver_settlement_payments
+        WHERE settlement_id = NEW.settlement_id AND voided_at IS NULL
+      ), 0) + NEW.amount_paise > COALESCE((
+        SELECT amount_due_paise FROM driver_settlements
+        WHERE id = NEW.settlement_id AND voided_at IS NULL
+      ), -1)
+    BEGIN
+      SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed active amount due');
+    END;
+
+    DROP TRIGGER IF EXISTS trg_driver_settlement_payments_amount_update;
+    CREATE TRIGGER trg_driver_settlement_payments_amount_update
+    BEFORE UPDATE OF amount_paise, settlement_id ON driver_settlement_payments
+    WHEN typeof(NEW.amount_paise) != 'integer'
+      OR NEW.amount_paise <= 0
+      OR COALESCE((
+        SELECT SUM(amount_paise) FROM driver_settlement_payments
+        WHERE settlement_id = NEW.settlement_id AND id != OLD.id AND voided_at IS NULL
+      ), 0) + NEW.amount_paise > COALESCE((
+        SELECT amount_due_paise FROM driver_settlements
+        WHERE id = NEW.settlement_id AND voided_at IS NULL
+      ), -1)
+    BEGIN
+      SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed active amount due');
+    END;
   `,
 },
 ] as const;
@@ -1227,7 +1271,7 @@ export async function saveDriverSettlement(
   }
   await assertTripExists(database, tripId);
   const existing = await database.getFirstAsync<{ id: string }>(
-    'SELECT id FROM driver_settlements WHERE trip_id = ?',
+    'SELECT id FROM driver_settlements WHERE trip_id = ? AND voided_at IS NULL',
     tripId,
   );
   const now = new Date().toISOString();
