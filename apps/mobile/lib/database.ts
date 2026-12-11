@@ -1314,7 +1314,7 @@ export async function createDriverSettlementPayment(
     throw new Error('Enter a valid driver payment date.');
   }
   const settlement = await database.getFirstAsync<{ id: string; amountDuePaise: number }>(
-    'SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ?',
+    'SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ? AND voided_at IS NULL',
     settlementId,
   );
   if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
