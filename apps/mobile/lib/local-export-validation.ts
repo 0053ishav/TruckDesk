@@ -86,7 +86,7 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
   exactKeys(value, ['format', 'formatVersion', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
   if (value.format !== 'truck-desk-local-export') fail('unknown export format.');
   if (value.formatVersion !== 1) fail('unsupported export format version.');
-  if (value.databaseSchemaVersion !== 10) fail('only database schema version 10 is currently supported.');
+  if (value.databaseSchemaVersion !== 11) fail('only database schema version 11 is currently supported.');
   if (value.moneyUnit !== 'INR paise' || value.source !== 'local-device-sqlite') fail('export metadata is not supported.');
   timestamp(value.exportedAt, 'exportedAt');
   if (!isObject(value.data)) fail('data must be an object.');
