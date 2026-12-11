@@ -51,3 +51,8 @@ The owner should choose a trusted destination and avoid public chats or shared g
 ## Verification
 
 Automated SQLite tests verify that the export includes all eight operational tables, preserves paise values, includes assignment history, reports the schema version and excludes private cloud checkpoint tables.
+
+
+## Restore validation and cloud safety
+
+The app now includes a strict, side-effect-free validator for the version 1 export envelope and current database schema version 11. It rejects unknown fields, unsupported versions, duplicate IDs, broken references, invalid paise values and driver payments above their settlement due. No restore/import UI or database write path is enabled yet. A durable local safety marker is present; all five cloud backup entry points stop before cloud access when restored data requires reconciliation.
