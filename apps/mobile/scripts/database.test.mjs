@@ -390,7 +390,7 @@ test('local sync outbox durably captures inserts, updates and financial voids', 
   const database = new NodeSqliteAdapter();
   try {
     await initializeDatabase(database);
-    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 15);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 16);
     await seedTruckAndDriver(database);
     const profile = await getTruckDriverProfile(database);
     assert.ok(profile);
