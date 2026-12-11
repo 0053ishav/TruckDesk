@@ -7,6 +7,8 @@ type AuthContextValue = {
   session: Session | null;
   isLoading: boolean;
   hasWorkspace: boolean | null;
+  workspaceId: string | null;
+  isWorkspaceOwner: boolean | null;
   isConfigured: boolean;
   workspaceError: string | null;
   refreshWorkspace: () => Promise<void>;
@@ -16,6 +18,8 @@ type AuthContextValue = {
 type WorkspaceCheck = {
   userId: string;
   hasWorkspace: boolean;
+  workspaceId: string | null;
+  role: string | null;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -66,14 +70,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setWorkspaceError(null);
     const { data, error } = await getSupabaseClient()
       .from("workspace_members")
-      .select("workspace_id")
+      .select("workspace_id, role")
       .limit(1)
       .maybeSingle();
     if (error) {
       setWorkspaceError(error.message);
       return;
     }
-    setWorkspaceCheck({ userId: session.user.id, hasWorkspace: Boolean(data) });
+    setWorkspaceCheck({
+      userId: session.user.id,
+      hasWorkspace: Boolean(data),
+      workspaceId: data?.workspace_id ?? null,
+      role: data?.role ?? null,
+    });
   }, [session]);
 
   useEffect(() => {
@@ -89,13 +98,22 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (error) throw error;
   }, [isConfigured]);
 
-  const hasWorkspace = session && workspaceCheck?.userId === session.user.id
-    ? workspaceCheck.hasWorkspace
+  const currentWorkspaceCheck = session && workspaceCheck?.userId === session.user.id
+    ? workspaceCheck
+    : null;
+  const hasWorkspace = currentWorkspaceCheck?.hasWorkspace ?? (session ? null : false);
+  const workspaceId = currentWorkspaceCheck?.workspaceId ?? null;
+  const isWorkspaceOwner = currentWorkspaceCheck
+    ? currentWorkspaceCheck.hasWorkspace && currentWorkspaceCheck.role === "owner"
     : null;
 
   const value = useMemo(() => ({
-    session, isLoading, hasWorkspace, isConfigured, workspaceError, refreshWorkspace, signOut,
-  }), [session, isLoading, hasWorkspace, isConfigured, workspaceError, refreshWorkspace, signOut]);
+    session, isLoading, hasWorkspace, workspaceId, isWorkspaceOwner,
+    isConfigured, workspaceError, refreshWorkspace, signOut,
+  }), [
+    session, isLoading, hasWorkspace, workspaceId, isWorkspaceOwner,
+    isConfigured, workspaceError, refreshWorkspace, signOut,
+  ]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
