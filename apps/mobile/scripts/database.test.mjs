@@ -2641,6 +2641,7 @@ test('restore refuses a non-empty target and pre-existing cloud checkpoint state
 test('registration normalization removes all whitespace and hyphens consistently', () => {
   assert.equal(normalizeRegistration('hr 55-ab 1234'), 'HR55AB1234');
   assert.equal(normalizeRegistration(' HR-55  AB-1234 '), 'HR55AB1234');
+  assert.equal(normalizeRegistration('HR\\t55-AB 1234'), 'HR55AB1234');
 });
 
 test('cloud vehicle archive and restore state is mirrored locally and included in the sync outbox', async () => {
@@ -2660,6 +2661,11 @@ test('cloud vehicle archive and restore state is mirrored locally and included i
 
   try {
     await initializeDatabase(database);
+    await database.runAsync(
+      `INSERT INTO trucks (id, registration_number, created_at, updated_at)
+       VALUES ('primary-truck', ?, ?, ?)`,
+      'HR\\t55-AB 1234', '2026-12-11T07:00:00.000Z', '2026-12-11T07:00:00.000Z',
+    );
     await database.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
     await applyCloudChange(database, workspaceId, {
       workspace_id: workspaceId,
