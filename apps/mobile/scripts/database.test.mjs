@@ -7,6 +7,8 @@ import test from 'node:test';
 
 import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts';
 import { formatRupeeInput } from '../lib/money-input.ts';
+import { backupTruckProfileToCloud } from '../lib/cloud-backup.ts';
+import { backupTripsToCloud } from '../lib/trip-cloud-backup.ts';
 import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts';
 import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
 import { backupDriverSettlementsToCloud } from '../lib/driver-settlement-cloud-backup.ts';
@@ -93,6 +95,8 @@ class FakeSupabaseQuery {
     return this;
   }
 
+  limit() { return this; }
+
   insert(values) {
     this.pendingInsert = values;
     return this;
@@ -118,6 +122,9 @@ class FakeSupabaseQuery {
       expenses: 'expense',
       driver_settlements: 'settlement',
       driver_settlement_payments: 'payment',
+      vehicles: 'vehicle',
+      drivers: 'driver',
+      trips: 'trip',
     }[this.table] ?? 'record';
     const row = {
       ...this.pendingInsert,
@@ -135,6 +142,9 @@ class FakeSupabase {
   constructor(userId, workspaceId) {
     this.tables = {
       workspace_members: [{ user_id: userId, workspace_id: workspaceId, role: 'owner' }],
+      vehicles: [],
+      drivers: [],
+      trips: [],
       trip_collections: [],
       expenses: [],
       driver_settlements: [],
@@ -157,6 +167,56 @@ async function seedTruckAndDriver(database) {
     driverNotes: '',
   });
 }
+
+test('truck profile and trip cloud backups are idempotent and keep local records intact', async () => {
+  const database = new NodeSqliteAdapter();
+
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Mumbai',
+      tripDate: '2026-12-10',
+      agreedFreightPaise: 12500000,
+      notes: 'Initial cloud backup test',
+    });
+
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    const profileResult = await backupTruckProfileToCloud(database, supabase, 'owner-1');
+    assert.equal(profileResult.vehicleBackedUp, true);
+    assert.equal(profileResult.driversBackedUp, 1);
+    assert.equal(supabase.tables.vehicles.length, 1);
+    assert.equal(supabase.tables.drivers.length, 1);
+
+    const firstTripBackup = await backupTripsToCloud(database, supabase, 'owner-1');
+    assert.equal(firstTripBackup.tripsBackedUp, 1);
+    assert.equal(supabase.tables.trips.length, 1);
+    assert.equal(supabase.tables.trips[0].origin, 'Panipat');
+    assert.equal(supabase.tables.trips[0].destination, 'Mumbai');
+    assert.equal(supabase.tables.trips[0].agreed_freight_paise, 12500000);
+
+    const secondProfileBackup = await backupTruckProfileToCloud(database, supabase, 'owner-1');
+    const secondTripBackup = await backupTripsToCloud(database, supabase, 'owner-1');
+    assert.equal(secondProfileBackup.vehicleBackedUp, true);
+    assert.equal(secondProfileBackup.driversBackedUp, 1);
+    assert.equal(secondTripBackup.tripsBackedUp, 1);
+    assert.equal(supabase.tables.vehicles.length, 1);
+    assert.equal(supabase.tables.drivers.length, 1);
+    assert.equal(supabase.tables.trips.length, 1);
+
+    const localTrips = await listTrips(database);
+    assert.equal(localTrips.length, 1);
+    assert.equal(localTrips[0].id, tripId);
+    assert.equal(localTrips[0].agreedFreightPaise, 12500000);
+  } finally {
+    database.close();
+  }
+});
 
 test('rupee amount input uses Indian comma grouping and preserves paise entry', () => {
   assert.equal(formatRupeeInput('45000'), '45,000');
