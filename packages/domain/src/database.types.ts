@@ -523,6 +523,7 @@ export type Database = {
           id: string
           notes: string | null
           origin: string
+          source_record_id: string | null
           start_date: string
           status: string
           updated_at: string
@@ -539,6 +540,7 @@ export type Database = {
           id?: string
           notes?: string | null
           origin: string
+          source_record_id?: string | null
           start_date?: string
           status?: string
           updated_at?: string
@@ -554,6 +556,7 @@ export type Database = {
           id?: string
           notes?: string | null
           origin?: string
+          source_record_id?: string | null
           start_date?: string
           status?: string
           updated_at?: string
