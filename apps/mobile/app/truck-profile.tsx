@@ -21,6 +21,7 @@ import { getSupabaseClient } from '@/lib/supabase';
 import { backupTruckProfileToCloud } from '@/lib/cloud-backup';
 import { backupTripsToCloud } from '@/lib/trip-cloud-backup';
 import { backupTripCollectionsToCloud } from '@/lib/collection-cloud-backup';
+import { backupTripExpensesToCloud } from '@/lib/expense-cloud-backup';
 import {
   archiveDriver,
   createDriver,
@@ -106,6 +107,9 @@ export default function TruckProfileScreen() {
   const [collectionCloudBackupLoading, setCollectionCloudBackupLoading] = useState(false);
   const [collectionCloudBackupAt, setCollectionCloudBackupAt] = useState<string | null>(null);
   const [collectionCloudBackupError, setCollectionCloudBackupError] = useState('');
+  const [expenseCloudBackupLoading, setExpenseCloudBackupLoading] = useState(false);
+  const [expenseCloudBackupAt, setExpenseCloudBackupAt] = useState<string | null>(null);
+  const [expenseCloudBackupError, setExpenseCloudBackupError] = useState('');
 
   useFocusEffect(
     useCallback(() => {
@@ -114,8 +118,8 @@ export default function TruckProfileScreen() {
       Promise.all([
         getTruckDriverProfile(database),
         listDrivers(database),
-        database.getFirstAsync<{ last_backup_at: string | null; last_trip_backup_at: string | null; last_collection_backup_at: string | null }>(
-          'SELECT last_backup_at, last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
+        database.getFirstAsync<{ last_backup_at: string | null; last_trip_backup_at: string | null; last_collection_backup_at: string | null; last_expense_backup_at: string | null }>(
+          'SELECT last_backup_at, last_trip_backup_at, last_collection_backup_at, last_expense_backup_at FROM cloud_backup_state WHERE id = 1',
         ),
       ])
         .then(([profile, driverRecords, backupState]) => {
@@ -124,6 +128,7 @@ export default function TruckProfileScreen() {
           setCloudBackupAt(backupState?.last_backup_at ?? null);
           setTripCloudBackupAt(backupState?.last_trip_backup_at ?? null);
           setCollectionCloudBackupAt(backupState?.last_collection_backup_at ?? null);
+          setExpenseCloudBackupAt(backupState?.last_expense_backup_at ?? null);
           if (profile) {
             setForm({
               registrationNumber: profile.registrationNumber,
@@ -297,6 +302,30 @@ export default function TruckProfileScreen() {
       showAlert({ title: 'Collection backup paused', message });
     } finally {
       setCollectionCloudBackupLoading(false);
+    }
+  }
+
+  async function handleExpenseCloudBackup() {
+    if (!session?.user.id) {
+      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up trip expenses.' });
+      return;
+    }
+
+    setExpenseCloudBackupLoading(true);
+    setExpenseCloudBackupError('');
+    try {
+      const result = await backupTripExpensesToCloud(database, getSupabaseClient(), session.user.id);
+      setExpenseCloudBackupAt(result.backedUpAt);
+      showAlert({
+        title: 'Trip expense backup complete',
+        message: `${result.expensesBackedUp} trip expense record(s) backed up to the separate expense ledger. Cloud-side voids are preserved. Freight collections and driver payments remain separate.`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Trip expense backup could not be completed.';
+      setExpenseCloudBackupError(message);
+      showAlert({ title: 'Expense backup paused', message });
+    } finally {
+      setExpenseCloudBackupLoading(false);
     }
   }
 
@@ -573,6 +602,25 @@ export default function TruckProfileScreen() {
                 style={[styles.saveButton, (collectionCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
               >
                 <Text style={styles.saveButtonText}>{collectionCloudBackupLoading ? 'Backing up collections…' : collectionCloudBackupAt ? 'Back up latest collections' : 'Back up collections to cloud'}</Text>
+              </Pressable>
+              <View style={{ height: 1, backgroundColor: '#E8EDF2' }} />
+              <Text style={styles.sectionTitle}>Trip expenses</Text>
+              <Text style={styles.driverProfileHint}>
+                Back up diesel, tolls, driver allowance, food, loading/unloading, repairs and other trip costs after backing up the truck, drivers and trips. Expenses stay separate from customer freight collections and driver trip payments. Existing cloud voids are preserved; edits or deletions made locally after backup pause the operation.
+              </Text>
+              {expenseCloudBackupAt ? (
+                <Text style={styles.savedText}>Last expense backup: {new Date(expenseCloudBackupAt).toLocaleString()}</Text>
+              ) : (
+                <Text style={styles.unsavedText}>Trip expenses not backed up yet</Text>
+              )}
+              {expenseCloudBackupError ? <Text style={styles.errorText}>{expenseCloudBackupError}</Text> : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={expenseCloudBackupLoading || !session?.user.id}
+                onPress={() => void handleExpenseCloudBackup()}
+                style={[styles.saveButton, (expenseCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
+              >
+                <Text style={styles.saveButtonText}>{expenseCloudBackupLoading ? 'Backing up expenses…' : expenseCloudBackupAt ? 'Back up latest expenses' : 'Back up expenses to cloud'}</Text>
               </Pressable>
             </View>
 
