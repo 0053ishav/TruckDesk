@@ -1,6 +1,6 @@
 # Guarded local restore — safety design
 
-**Status:** Atomic restore engine and native restore workflow implemented. The workflow is owner-only, validates and previews the file before confirmation, and rechecks owner membership before writing. CI and physical-device verification are still required.
+**Status:** Atomic restore, provenance-aware export and owner-confirmed cloud reconciliation are implemented. CI verification is pending for this milestone; physical-device verification remains outstanding.
 
 ## Objective
 
@@ -29,7 +29,7 @@ Reject the file if any of the following is true:
 
 - Invalid JSON, wrong format identifier, unsupported format version, or missing required envelope/data fields.
 - Export schema version is newer than the app's schema.
-- The export schema version is not exactly the currently supported version (11). Older versions require an explicit migration adapter before support is added.
+- The export schema version is unsupported. Version 2/schema 12 is current; version 1/schema 11 is accepted through a compatibility path. Older versions require an explicit migration adapter.
 - A required table is absent or not an array.
 - A row has missing/invalid required columns, invalid enum values, invalid timestamps, or malformed nullable values.
 - IDs are duplicated within a table.
@@ -57,7 +57,7 @@ No partial restore is acceptable.
 
 ### 4. Account and workspace binding
 
-The current export intentionally excludes cloud backup state and all cloud checkpoint tables. It therefore does not prove which Truck Desk account originally created the export.
+The export excludes cloud backup state and all cloud checkpoint tables. Version 2 carries only the opaque source-device identifier needed to derive existing source keys; it never carries user or workspace identity. This is not cryptographic proof that the file belongs to a particular account.
 
 - Require an authenticated owner session and a verified owner workspace before enabling restore.
 - Show the active account/workspace context and require an explicit confirmation that the export belongs to this owner's business.
@@ -79,8 +79,8 @@ Required behavior:
 - Every cloud backup entry point checks that marker before reading or writing cloud records.
 - While the marker requires reconciliation, all cloud backup actions fail closed with a clear message. No remote write is attempted.
 - Restore never fabricates cloud checkpoints or reuses a device ID.
-- The marker is cleared only by a future explicit cloud-reconciliation workflow that verifies the signed-in owner workspace and links every restored entity safely.
-- Until that workflow exists, the restored data remains local-only. The UI must say so plainly.
+- The marker is cleared only by the explicit owner-confirmed reconciliation workflow. It verifies the signed-in owner workspace, restores the original device identity into local backup state, then replays profile, trips, collections, expenses and settlements/payments through their existing source-key and snapshot checks. Any mismatch or partial failure leaves the marker set; retries are idempotent.
+- Version 1 exports have no source-device identity and remain local-only; automatic reconciliation is refused. Version 2 exports can reconcile only when every existing source-key/snapshot check passes.
 
 A simple “sign in with the same email” check is not sufficient because the export does not carry verifiable source-workspace provenance.
 
@@ -95,12 +95,12 @@ A simple “sign in with the same email” check is not sufficient because the e
 
 ## Implementation sequence
 
-1. Complete: pure preflight validation for the entire schema-v11 export, with unit tests and no SQLite/Supabase side effects.
-2. Complete: migration 11 adds a durable restore marker; all five cloud backup entry points fail closed while it is set.
-3. Complete: atomic restore into an empty database inserts all eight tables in dependency order, verifies row counts and foreign keys, calculates reconciliation totals, and sets the cloud-backup marker in the same transaction.
+1. Complete: pure preflight validation for version 1/schema 11 and version 2/schema 12 exports, with unit tests and no SQLite/Supabase side effects.
+2. Complete: migrations 11–12 add a durable restore marker and source-device provenance; all five cloud backup entry points fail closed while it is set.
+3. Complete: atomic restore into an empty schema-v12 database inserts all eight tables in dependency order, verifies row counts and foreign keys, calculates reconciliation totals, and stores the source-device identity plus cloud-backup marker in the same transaction.
 4. Complete: add the native Expo file picker and a review/confirmation screen. The screen requires an authenticated session, an owner role in the active workspace, and a second Supabase owner check immediately before restore. The workspace ID is never read from the import file.
 5. Next: complete CI and physical Android verification, including file selection, cancellation, invalid JSON, owner denial, successful restore and restart persistence.
-6. Later: implement cloud reconciliation as a separate milestone. Do not weaken the restore gate to make backup buttons appear functional.
+6. Complete: implement owner-confirmed cloud reconciliation by replaying the five existing idempotent backup paths with the original device-scoped source keys. The marker clears only after every ledger succeeds. Version 1 exports without source identity cannot reconcile automatically.
 
 ## Acceptance criteria
 
