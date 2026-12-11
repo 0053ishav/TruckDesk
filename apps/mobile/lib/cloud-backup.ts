@@ -10,6 +10,7 @@ type TruckRow = {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  is_active: number;
 };
 
 type DriverRow = {
@@ -103,7 +104,7 @@ export async function backupTruckProfileToCloud(
   }
 
   const truck = await database.getFirstAsync<TruckRow>(
-    `SELECT id, registration_number, nickname, notes, created_at, updated_at
+    `SELECT id, registration_number, nickname, notes, created_at, updated_at, is_active
      FROM trucks WHERE id = 'primary-truck'`,
   );
   if (!truck) throw new Error('Save your truck profile on this device before starting cloud backup.');
@@ -171,7 +172,7 @@ export async function backupTruckProfileToCloud(
   const previousVehicle = await getPreviousRecord('vehicle', truck.id);
   const { data: existingVehicle, error: existingVehicleError } = await supabase
     .from('vehicles')
-    .select('id, source_record_id, updated_at, nickname, notes, registration_number_display')
+    .select('id, source_record_id, updated_at, nickname, notes, registration_number_display, archived_at')
     .eq('workspace_id', workspaceId)
     .eq('source_record_id', vehicleSourceId)
     .maybeSingle();
@@ -198,6 +199,7 @@ export async function backupTruckProfileToCloud(
         registration_number_normalized: normalizeRegistration(truck.registration_number),
         nickname: truck.nickname,
         notes: truck.notes,
+        archived_at: truck.is_active ? null : truck.updated_at,
         updated_at: now,
       }).eq('id', existingVehicle.id).eq('workspace_id', workspaceId).select('id, updated_at').single();
       if (error || !data) throw friendlyError(error?.message ?? 'vehicle update failed');
@@ -206,7 +208,8 @@ export async function backupTruckProfileToCloud(
   } else if (existingVehicle) {
     const matchesLocal = existingVehicle.registration_number_display === truck.registration_number &&
       sameNullable(existingVehicle.nickname, truck.nickname) &&
-      sameNullable(existingVehicle.notes, truck.notes);
+      sameNullable(existingVehicle.notes, truck.notes) &&
+      Boolean(existingVehicle.archived_at) === (truck.is_active === 0);
     if (!matchesLocal) {
       throw new Error('The cloud vehicle key exists but its details differ from this device. Backup paused to prevent overwriting either version.');
     }
@@ -231,6 +234,7 @@ export async function backupTruckProfileToCloud(
       vehicle_category: 'heavy_commercial',
       nickname: truck.nickname,
       notes: truck.notes,
+      archived_at: truck.is_active ? null : truck.updated_at,
       created_at: truck.created_at,
       updated_at: now,
     }).select('id, updated_at').single();
