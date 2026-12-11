@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@truck-desk/domain';
-import { assertCloudBackupAllowed } from './cloud-backup-safety';
+import { assertCloudBackupAllowed } from './cloud-backup-safety.ts';
 
 type TruckRow = {
   id: string;
