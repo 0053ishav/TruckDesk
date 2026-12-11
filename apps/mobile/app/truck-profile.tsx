@@ -110,7 +110,7 @@ export default function TruckProfileScreen() {
       Promise.all([
         getTruckDriverProfile(database),
         listDrivers(database),
-        database.getFirstAsync<{ last_backup_at: string | null }>(
+        database.getFirstAsync<{ last_backup_at: string | null; last_trip_backup_at: string | null }>(
           'SELECT last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
         ),
       ])
