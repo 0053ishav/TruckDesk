@@ -1,8 +1,8 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@truck-desk/domain';
-import { pullWorkspaceChangesToInbox } from './sync-inbox';
-import { assertCloudBackupAllowed } from './cloud-backup-safety';
+import { pullWorkspaceChangesToInbox } from './sync-inbox.ts';
+import { assertCloudBackupAllowed } from './cloud-backup-safety.ts';
 
 type Entity = 'vehicle' | 'driver' | 'assignment' | 'trip' | 'collection' | 'expense' | 'settlement' | 'payment';
 type Change = {
