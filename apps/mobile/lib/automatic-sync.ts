@@ -1,0 +1,515 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database } from '@truck-desk/domain';
+import { pullWorkspaceChangesToInbox } from './sync-inbox';
+
+type Entity = 'vehicle' | 'driver' | 'assignment' | 'trip' | 'collection' | 'expense' | 'settlement' | 'payment';
+type Change = {
+  workspace_id: string; revision: string; table_name: string; record_id: string;
+  operation: 'INSERT' | 'UPDATE' | 'DELETE'; payload_json: string;
+};
+type Mapping = {
+  local_id: string; remote_id: string;
+  last_local_updated_at: string; last_remote_updated_at: string;
+};
+type Db = SQLiteDatabase;
+
+const ENTITY_BY_TABLE: Record<string, Entity> = {
+  vehicles: 'vehicle', drivers: 'driver', vehicle_driver_assignments: 'assignment',
+  trips: 'trip', trip_collections: 'collection', expenses: 'expense',
+  driver_settlements: 'settlement', driver_settlement_payments: 'payment',
+};
+const OUTBOX_ENTITY: Record<Entity, string> = {
+  vehicle: 'truck', driver: 'driver', assignment: 'truck_driver_assignment',
+  trip: 'trip', collection: 'trip_collection', expense: 'trip_expense',
+  settlement: 'driver_settlement', payment: 'driver_settlement_payment',
+};
+const TABLE_FOR_ENTITY: Record<Entity, string> = {
+  vehicle: 'vehicles', driver: 'drivers', assignment: 'vehicle_driver_assignments',
+  trip: 'trips', collection: 'trip_collections', expense: 'expenses',
+  settlement: 'driver_settlements', payment: 'driver_settlement_payments',
+};
+
+function normalizeRegistration(value: string): string {
+  return value.toUpperCase().replace(/[\\s-]+/g, '');
+}
+function uuid(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = Math.floor(Math.random() * 16);
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
+}
+function dateOnly(value: string | null | undefined): string | null {
+  return value ? value.slice(0, 10) : null;
+}
+function localTimestamp(row: Record<string, any>, entity: Entity): string {
+  return String(row.updated_at ?? row.created_at ?? row.assigned_at ?? '');
+}
+function assertPayload(value: unknown): Record<string, any> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error('Cloud sync received an invalid record.');
+  }
+  return value as Record<string, any>;
+}
+async function getMapping(db: any, workspaceId: string, entity: Entity, remoteId: string): Promise<Mapping | null> {
+  return db.getFirstAsync(
+    `SELECT local_id, remote_id, last_local_updated_at, last_remote_updated_at
+       FROM sync_record_mappings
+      WHERE workspace_id = ? AND entity_type = ? AND remote_id = ?`,
+    workspaceId, entity, remoteId,
+  );
+}
+async function saveMapping(
+  db: any, workspaceId: string, entity: Entity, localId: string, remoteId: string,
+  localUpdatedAt: string, remoteUpdatedAt: string,
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO sync_record_mappings (
+       workspace_id, entity_type, local_id, remote_id, last_local_updated_at, last_remote_updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?)
+     ON CONFLICT(workspace_id, entity_type, local_id) DO UPDATE SET
+       remote_id = excluded.remote_id,
+       last_local_updated_at = excluded.last_local_updated_at,
+       last_remote_updated_at = excluded.last_remote_updated_at`,
+    workspaceId, entity, localId, remoteId, localUpdatedAt, remoteUpdatedAt,
+  );
+}
+async function localIdForRemote(db: any, workspaceId: string, entity: Entity, remoteId: string): Promise<string | null> {
+  return (await getMapping(db, workspaceId, entity, remoteId))?.local_id ?? null;
+}
+async function localIdForParent(db: any, workspaceId: string, entity: Entity, remoteId: string | null): Promise<string | null> {
+  if (!remoteId) return null;
+  return localIdForRemote(db, workspaceId, entity, remoteId);
+}
+
+async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any>, workspaceId: string): Promise<string> {
+  if (entity === 'vehicle') {
+    const normalized = String(p.registration_number_normalized ?? normalizeRegistration(p.registration_number_display ?? ''));
+    const matches = await db.getAllAsync(
+      'SELECT id FROM trucks WHERE upper(replace(replace(registration_number, \' \', \'\'), \'-\', \'\')) = ?',
+      normalized,
+    );
+    if (matches.length > 1) throw new Error('More than one local truck matches a cloud registration. Sync paused to avoid merging the wrong truck.');
+    if (matches.length === 1) return matches[0].id;
+  } else if (entity === 'driver') {
+    const matches = await db.getAllAsync(
+      'SELECT id FROM drivers WHERE name = ? AND COALESCE(phone, \'\') = COALESCE(?, \'\')',
+      p.name, p.phone ?? null,
+    );
+    if (matches.length > 1) throw new Error('More than one local driver matches a cloud driver. Sync paused to avoid merging the wrong person.');
+    if (matches.length === 1) return matches[0].id;
+  } else if (entity === 'trip') {
+    const truckId = await localIdForParent(db, workspaceId, 'vehicle', p.vehicle_id);
+    const driverId = await localIdForParent(db, workspaceId, 'driver', p.driver_id);
+    if (truckId && driverId) {
+      const matches = await db.getAllAsync(
+        `SELECT id FROM trips WHERE truck_id = ? AND driver_id = ? AND origin = ?
+          AND destination = ? AND trip_date = ? AND agreed_freight_paise = ?`,
+        truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise,
+      );
+      if (matches.length > 1) throw new Error('More than one local trip matches a cloud trip. Sync paused to avoid duplicating or merging trip history.');
+      if (matches.length === 1) return matches[0].id;
+    }
+  } else if (entity === 'collection') {
+    const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
+    if (tripId) {
+      const matches = await db.getAllAsync(
+        'SELECT id FROM trip_collections WHERE trip_id = ? AND amount_paise = ? AND collection_type = ? AND substr(collected_at, 1, 10) = ?',
+        tripId, p.amount_paise, p.collection_type, p.collection_date,
+      );
+      if (matches.length > 1) throw new Error('More than one local collection matches a cloud receipt. Sync paused to protect the ledger.');
+      if (matches.length === 1) return matches[0].id;
+    }
+  } else if (entity === 'expense') {
+    const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
+    if (tripId) {
+      const matches = await db.getAllAsync(
+        'SELECT id FROM trip_expenses WHERE trip_id = ? AND amount_paise = ? AND category = ? AND substr(incurred_at, 1, 10) = ?',
+        tripId, p.amount_paise, p.category, p.expense_date,
+      );
+      if (matches.length > 1) throw new Error('More than one local expense matches a cloud expense. Sync paused to protect the ledger.');
+      if (matches.length === 1) return matches[0].id;
+    }
+  } else if (entity === 'settlement') {
+    const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
+    if (tripId) {
+      const match = await db.getFirstAsync('SELECT id FROM driver_settlements WHERE trip_id = ?', tripId);
+      if (match) return match.id;
+    }
+  } else if (entity === 'payment') {
+    const settlementId = await localIdForParent(db, workspaceId, 'settlement', p.settlement_id);
+    if (settlementId) {
+      const matches = await db.getAllAsync(
+        'SELECT id FROM driver_settlement_payments WHERE settlement_id = ? AND amount_paise = ? AND substr(paid_at, 1, 10) = ?',
+        settlementId, p.amount_paise, p.payment_date,
+      );
+      if (matches.length > 1) throw new Error('More than one local driver payment matches a cloud payment. Sync paused to protect payment history.');
+      if (matches.length === 1) return matches[0].id;
+    }
+  }
+  return p.id;
+}
+
+async function applyCloudChange(db: any, workspaceId: string, change: Change): Promise<void> {
+  const entity = ENTITY_BY_TABLE[change.table_name];
+  if (!entity) throw new Error('Cloud sync returned an unsupported table.');
+  const p = assertPayload(JSON.parse(change.payload_json));
+  if (p.workspace_id !== workspaceId || p.id !== change.record_id) {
+    throw new Error('Cloud sync rejected a record outside the active workspace.');
+  }
+
+  const existingMapping = await getMapping(db, workspaceId, entity, p.id);
+  const localId = existingMapping?.local_id ?? await matchOrUseRemoteId(db, entity, p, workspaceId);
+  const remoteUpdatedAt = String(p.updated_at ?? p.created_at ?? p.assigned_from ?? change.revision);
+  let localUpdatedAt = remoteUpdatedAt;
+
+  if (change.operation === 'DELETE') {
+    if (entity === 'collection' || entity === 'expense' || entity === 'settlement' || entity === 'payment') {
+      const table = entity === 'collection' ? 'trip_collections' : entity === 'expense' ? 'trip_expenses' : entity === 'settlement' ? 'driver_settlements' : 'driver_settlement_payments';
+      await db.runAsync(`UPDATE ${table} SET voided_at = COALESCE(voided_at, ?), void_reason = COALESCE(void_reason, ?) WHERE id = ?`,
+        change.revision, 'Removed in cloud; retained locally for financial history.', localId);
+    } else if (entity === 'driver') {
+      await db.runAsync('UPDATE drivers SET is_active = 0 WHERE id = ?', localId);
+    } else if (entity === 'assignment') {
+      await db.runAsync('UPDATE truck_driver_assignments SET ended_at = COALESCE(ended_at, ?) WHERE id = ?', p.assigned_to ?? p.assigned_from, localId);
+    } else if (entity === 'trip') {
+      await db.runAsync("UPDATE trips SET status = 'cancelled', updated_at = ? WHERE id = ?", remoteUpdatedAt, localId);
+    }
+    await saveMapping(db, workspaceId, entity, localId, p.id, remoteUpdatedAt, remoteUpdatedAt);
+    await db.runAsync('UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
+      new Date().toISOString(), OUTBOX_ENTITY[entity], localId);
+    return;
+  }
+
+  if (entity === 'vehicle') {
+    await db.runAsync(
+      `INSERT INTO trucks (id, registration_number, nickname, notes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET registration_number=excluded.registration_number,
+         nickname=excluded.nickname, notes=excluded.notes, updated_at=excluded.updated_at`,
+      localId, p.registration_number_display, p.nickname ?? null, p.notes ?? null, p.created_at, p.updated_at,
+    );
+  } else if (entity === 'driver') {
+    await db.runAsync(
+      `INSERT INTO drivers (id, name, phone, notes, created_at, updated_at, is_active)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, phone=excluded.phone, notes=excluded.notes,
+         updated_at=excluded.updated_at, is_active=excluded.is_active`,
+      localId, p.name, p.phone ?? null, p.notes ?? null, p.created_at, p.updated_at, p.archived_at ? 0 : 1,
+    );
+  } else if (entity === 'assignment') {
+    const truckId = await localIdForParent(db, workspaceId, 'vehicle', p.vehicle_id);
+    const driverId = await localIdForParent(db, workspaceId, 'driver', p.driver_id);
+    if (!truckId || !driverId) throw new Error('A cloud driver assignment arrived before its truck or driver. It will retry automatically.');
+    await db.runAsync(
+      `INSERT INTO truck_driver_assignments (id, truck_id, driver_id, assigned_at, ended_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET truck_id=excluded.truck_id, driver_id=excluded.driver_id,
+         assigned_at=excluded.assigned_at, ended_at=excluded.ended_at`,
+      localId, truckId, driverId, p.assigned_from, p.assigned_to ?? null,
+    );
+  } else if (entity === 'trip') {
+    const truckId = await localIdForParent(db, workspaceId, 'vehicle', p.vehicle_id);
+    const driverId = await localIdForParent(db, workspaceId, 'driver', p.driver_id);
+    if (!truckId || !driverId) throw new Error('A cloud trip arrived before its truck or driver. It will retry automatically.');
+    await db.runAsync(
+      `INSERT INTO trips (id, truck_id, driver_id, origin, destination, trip_date, agreed_freight_paise,
+        status, notes, completed_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET truck_id=excluded.truck_id, driver_id=excluded.driver_id,
+         origin=excluded.origin, destination=excluded.destination, trip_date=excluded.trip_date,
+         agreed_freight_paise=excluded.agreed_freight_paise, status=excluded.status, notes=excluded.notes,
+         completed_at=excluded.completed_at, updated_at=excluded.updated_at`,
+      localId, truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise,
+      p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at,
+    );
+  } else if (entity === 'collection') {
+    const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
+    if (!tripId) throw new Error('A cloud collection arrived before its trip. It will retry automatically.');
+    await db.runAsync(
+      `INSERT INTO trip_collections (id, trip_id, amount_paise, collection_type, collected_at, note, created_at, updated_at, voided_at, void_reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_paise=excluded.amount_paise,
+         collection_type=excluded.collection_type, collected_at=excluded.collected_at, note=excluded.note,
+         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+      localId, tripId, p.amount_paise, p.collection_type, p.collection_date, p.notes ?? null,
+      p.created_at, p.created_at, p.voided_at ?? null, p.void_reason ?? null,
+    );
+  } else if (entity === 'expense') {
+    if (!p.trip_id) throw new Error('This cloud expense is not linked to a trip, which this mobile database cannot represent yet. The record remains safely in the sync inbox.');
+    const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
+    const trip = tripId ? await db.getFirstAsync('SELECT truck_id FROM trips WHERE id = ?', tripId) : null;
+    if (!tripId || !trip) throw new Error('A cloud expense arrived before its trip. It will retry automatically.');
+    await db.runAsync(
+      `INSERT INTO trip_expenses (id, trip_id, amount_paise, category, incurred_at, note, created_at, updated_at, voided_at, void_reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_paise=excluded.amount_paise,
+         category=excluded.category, incurred_at=excluded.incurred_at, note=excluded.note,
+         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+      localId, tripId, p.amount_paise, p.category, p.expense_date, p.notes ?? null,
+      p.created_at, p.created_at, p.voided_at ?? null, p.void_reason ?? null,
+    );
+  } else if (entity === 'settlement') {
+    const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
+    if (!tripId) throw new Error('A cloud driver settlement arrived before its trip. It will retry automatically.');
+    await db.runAsync(
+      `INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at, voided_at, void_reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_due_paise=excluded.amount_due_paise,
+         note=excluded.note, updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+      localId, tripId, p.amount_due_paise ?? 0, p.notes ?? null, p.created_at, p.created_at,
+      p.voided_at ?? null, p.void_reason ?? null,
+    );
+  } else if (entity === 'payment') {
+    const settlementId = await localIdForParent(db, workspaceId, 'settlement', p.settlement_id);
+    if (!settlementId) throw new Error('A cloud driver payment arrived before its settlement. It will retry automatically.');
+    await db.runAsync(
+      `INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at, voided_at, void_reason)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET settlement_id=excluded.settlement_id, amount_paise=excluded.amount_paise,
+         paid_at=excluded.paid_at, note=excluded.note, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+      localId, settlementId, p.amount_paise, p.payment_date, p.notes ?? null, p.created_at,
+      p.voided_at ?? null, p.void_reason ?? null,
+    );
+  }
+
+  localUpdatedAt = entity === 'assignment' ? String(p.assigned_from) : String(p.updated_at ?? p.created_at);
+  await saveMapping(db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt);
+  await db.runAsync(
+    'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
+    new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
+  );
+}
+
+async function applyPendingChanges(database: Db, workspaceId: string): Promise<number> {
+  const pending = await database.getAllAsync<Change>(
+    `SELECT workspace_id, revision, table_name, record_id, operation, payload_json
+       FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL
+      ORDER BY CAST(revision AS INTEGER) ASC LIMIT 500`,
+    workspaceId,
+  );
+  let applied = 0;
+  for (const change of pending) {
+    try {
+      await database.withExclusiveTransactionAsync(async (tx) => {
+        await tx.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
+        await applyCloudChange(tx, workspaceId, change);
+        await tx.runAsync(
+          'UPDATE sync_inbox SET applied_at = ?, last_error = NULL WHERE workspace_id = ? AND revision = ? AND applied_at IS NULL',
+          new Date().toISOString(), workspaceId, change.revision,
+        );
+        await tx.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
+      });
+      applied += 1;
+    } catch (error) {
+      await database.runAsync(
+        'UPDATE sync_inbox SET last_error = ? WHERE workspace_id = ? AND revision = ? AND applied_at IS NULL',
+        String(error instanceof Error ? error.message : error).slice(0, 1000), workspaceId, change.revision,
+      );
+      // A parent/relationship failure must not prevent independent later records from syncing.
+    }
+  }
+  return applied;
+}
+
+async function mappingForLocal(db: Db, workspaceId: string, entity: Entity, localId: string): Promise<Mapping | null> {
+  return db.getFirstAsync(
+    `SELECT local_id, remote_id, last_local_updated_at, last_remote_updated_at
+       FROM sync_record_mappings WHERE workspace_id = ? AND entity_type = ? AND local_id = ?`,
+    workspaceId, entity, localId,
+  );
+}
+
+async function syncLocalRow(
+  db: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
+  entity: Entity, localId: string, localUpdatedAt: string, cloudPayload: Record<string, any>,
+): Promise<void> {
+  const table = TABLE_FOR_ENTITY[entity];
+  let mapping = await mappingForLocal(db, workspaceId, entity, localId);
+  if (!mapping) {
+    const remoteId = uuid();
+    mapping = { local_id: localId, remote_id: remoteId, last_local_updated_at: '', last_remote_updated_at: '' };
+    await saveMapping(db, workspaceId, entity, localId, remoteId, '', '');
+  }
+
+  const client = supabase as unknown as SupabaseClient<any>;
+  const { data: remote, error: readError } = await client.from(table).select('*')
+    .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
+  if (readError) throw readError;
+
+  if (!remote) {
+    const insertPayload = {
+      ...cloudPayload,
+      id: mapping.remote_id,
+      workspace_id: workspaceId,
+      source_record_id: `${deviceId}:${entity}:${localId}`,
+    };
+    const { error } = await client.from(table).insert(insertPayload);
+    if (error) {
+      const { data: recovered, error: recoverError } = await client.from(table).select('id, updated_at, created_at')
+        .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
+      if (recoverError || !recovered) throw error;
+      await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(recovered.updated_at ?? recovered.created_at ?? localUpdatedAt));
+    } else {
+      const { data: created, error: confirmError } = await client.from(table).select('id, updated_at, created_at')
+        .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).single();
+      if (confirmError || !created) throw confirmError ?? new Error('Cloud insert could not be confirmed.');
+      await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(created.updated_at ?? created.created_at ?? localUpdatedAt));
+    }
+  } else {
+    const remoteUpdatedAt = String(remote.updated_at ?? remote.created_at ?? remote.assigned_from ?? '');
+    if (mapping.last_remote_updated_at && remoteUpdatedAt !== mapping.last_remote_updated_at) {
+      return; // Cloud wins; the second pull applies the newer server version.
+    }
+    if (localUpdatedAt !== mapping.last_local_updated_at) {
+      const { data: updated, error } = await client.from(table).update({
+        ...cloudPayload, updated_at: new Date().toISOString(),
+      }).eq('id', mapping.remote_id).eq('workspace_id', workspaceId)
+        .eq('updated_at', remote.updated_at).select('id, updated_at, created_at').maybeSingle();
+      if (error) throw error;
+      if (!updated) return; // Another device won the race; the next pull applies it.
+      await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(updated.updated_at ?? updated.created_at ?? localUpdatedAt));
+    }
+  }
+
+  await db.runAsync(
+    'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
+    new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
+  );
+}
+
+async function uploadLocalRecords(
+  database: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
+): Promise<void> {
+  const trucks = await database.getAllAsync<any>('SELECT * FROM trucks ORDER BY created_at, id');
+  for (const r of trucks) await syncLocalRow(database, supabase, workspaceId, deviceId, 'vehicle', r.id, r.updated_at, {
+    registration_number_normalized: normalizeRegistration(r.registration_number),
+    registration_number_display: r.registration_number, vehicle_category: 'heavy_commercial',
+    nickname: r.nickname, notes: r.notes, created_at: r.created_at, updated_at: r.updated_at,
+  });
+
+  const drivers = await database.getAllAsync<any>('SELECT * FROM drivers ORDER BY created_at, id');
+  for (const r of drivers) await syncLocalRow(database, supabase, workspaceId, deviceId, 'driver', r.id, r.updated_at, {
+    name: r.name, phone: r.phone, notes: r.notes, archived_at: r.is_active ? null : r.updated_at,
+    created_at: r.created_at, updated_at: r.updated_at,
+  });
+
+  const assignments = await database.getAllAsync<any>('SELECT * FROM truck_driver_assignments ORDER BY assigned_at, id');
+  for (const r of assignments) {
+    const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
+    const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
+    if (!vehicle || !driver) continue;
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'assignment', r.id, r.ended_at ?? r.assigned_at, {
+      vehicle_id: vehicle.remote_id, driver_id: driver.remote_id,
+      assigned_from: dateOnly(r.assigned_at), assigned_to: dateOnly(r.ended_at), created_at: r.assigned_at,
+    });
+  }
+
+  const trips = await database.getAllAsync<any>('SELECT * FROM trips ORDER BY created_at, id');
+  for (const r of trips) {
+    const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
+    const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
+    if (!vehicle || !driver) continue;
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'trip', r.id, r.updated_at, {
+      vehicle_id: vehicle.remote_id, driver_id: driver.remote_id, origin: r.origin, destination: r.destination,
+      start_date: r.trip_date, status: r.status, agreed_freight_paise: r.agreed_freight_paise,
+      notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at,
+    });
+  }
+
+  const collections = await database.getAllAsync<any>('SELECT * FROM trip_collections ORDER BY created_at, id');
+  for (const r of collections) {
+    const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
+    if (!trip) continue;
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'collection', r.id, r.updated_at, {
+      trip_id: trip.remote_id, collection_type: r.collection_type, amount_paise: r.amount_paise,
+      collection_date: dateOnly(r.collected_at), notes: r.note, created_at: r.created_at,
+      ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+    });
+  }
+
+  const expenses = await database.getAllAsync<any>('SELECT e.*, t.truck_id FROM trip_expenses e JOIN trips t ON t.id = e.trip_id ORDER BY e.created_at, e.id');
+  for (const r of expenses) {
+    const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
+    const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
+    if (!trip || !vehicle) continue;
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'expense', r.id, r.updated_at, {
+      trip_id: trip.remote_id, vehicle_id: vehicle.remote_id, category: r.category,
+      amount_paise: r.amount_paise, expense_date: dateOnly(r.incurred_at), notes: r.note,
+      created_at: r.created_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+    });
+  }
+
+  const settlements = await database.getAllAsync<any>('SELECT s.*, t.driver_id FROM driver_settlements s JOIN trips t ON t.id = s.trip_id ORDER BY s.created_at, s.id');
+  for (const r of settlements) {
+    const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
+    const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
+    if (!trip || !driver) continue;
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'settlement', r.id, r.updated_at, {
+      trip_id: trip.remote_id, driver_id: driver.remote_id, amount_due_paise: r.amount_due_paise,
+      notes: r.note, created_at: r.created_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+    });
+  }
+
+  const payments = await database.getAllAsync<any>('SELECT * FROM driver_settlement_payments ORDER BY created_at, id');
+  for (const r of payments) {
+    const settlement = await mappingForLocal(database, workspaceId, 'settlement', r.settlement_id);
+    if (!settlement) continue;
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, r.created_at, {
+      settlement_id: settlement.remote_id, amount_paise: r.amount_paise, payment_date: dateOnly(r.paid_at),
+      notes: r.note, created_at: r.created_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+    });
+  }
+}
+
+export type AutomaticSyncResult = {
+  uploaded: boolean;
+  downloaded: number;
+  applied: number;
+  syncedAt: string;
+};
+
+export async function runAutomaticWorkspaceSync(
+  database: SQLiteDatabase,
+  supabase: SupabaseClient<Database>,
+  userId: string,
+  workspaceId: string,
+): Promise<AutomaticSyncResult> {
+  if (!userId || !workspaceId) throw new Error('A signed-in workspace is required for sync.');
+  const client = supabase as unknown as SupabaseClient<any>;
+  const { data: membership, error: membershipError } = await client.from('workspace_members')
+    .select('workspace_id, role').eq('workspace_id', workspaceId).eq('user_id', userId).maybeSingle();
+  if (membershipError || !membership) throw new Error('Workspace membership could not be verified. Sync was not started.');
+
+  let state = await database.getFirstAsync<any>(
+    'SELECT user_id, workspace_id, device_id FROM cloud_backup_state WHERE id = 1',
+  );
+  if (state && (state.user_id !== userId || state.workspace_id !== workspaceId)) {
+    throw new Error('This device is linked to a different Truck Desk workspace. Local records were left untouched.');
+  }
+  if (!state) {
+    const deviceId = `mobile-${uuid()}`;
+    await database.runAsync(
+      'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
+      userId, workspaceId, deviceId,
+    );
+    state = { user_id: userId, workspace_id: workspaceId, device_id: deviceId };
+  }
+
+  const firstPull = await pullWorkspaceChangesToInbox(database, supabase, workspaceId);
+  let downloaded = firstPull.received;
+  let applied = await applyPendingChanges(database, workspaceId);
+  await uploadLocalRecords(database, supabase, workspaceId, state.device_id);
+
+  // Read back server-confirmed writes and any edits that won a concurrent race.
+  const secondPull = await pullWorkspaceChangesToInbox(database, supabase, workspaceId);
+  downloaded += secondPull.received;
+  applied += await applyPendingChanges(database, workspaceId);
+
+  const syncedAt = new Date().toISOString();
+  await database.runAsync(
+    'UPDATE sync_runtime_state SET last_successful_sync_at = ? WHERE id = 1',
+    syncedAt,
+  );
+  return { uploaded: true, downloaded, applied, syncedAt };
+}
