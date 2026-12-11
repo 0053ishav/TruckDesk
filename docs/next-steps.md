@@ -88,8 +88,8 @@ For Android native verification, use the CI debug-APK job and then install/test 
 
 1. Verify the local export and current financial reconciliation on a physical Android device.
 2. Complete native Android CI/APK verification.
-3. Guarded restore design is documented in [restore-safety-design.md](./restore-safety-design.md). A pure validator now checks the full versioned export, all eight tables, references and paise rules. Migration 11 adds a durable restore marker; every cloud backup entry point fails closed while it is set. Next: atomic restore into an empty database with rollback tests.
-4. Implement atomic restore only into an empty local database; do not merge or overwrite. Add a file picker after validation and transaction tests pass.
+3. Guarded restore validation and the atomic restore engine are implemented; see [restore-safety-design.md](./restore-safety-design.md). The engine restores only into an empty schema-v11 database, verifies row counts and foreign keys, returns reconciliation totals, and sets the durable cloud-backup lock in the same transaction. Rollback, non-empty-target and checkpoint-state rejection are covered by tests.
+4. Add the file picker and owner confirmation/review screen. Require an authenticated owner and verified workspace before enabling restore. Do not add merge or overwrite.
 5. Add a real file-based export/backup attachment flow; the current share-sheet JSON text is a limited handoff.
 6. Complete cloud reconciliation, recovery and data deletion procedures before production use.
 
