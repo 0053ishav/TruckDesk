@@ -174,11 +174,11 @@ export default function TruckScreen() {
             <Text style={styles.exportButtonText}>{exportLoading ? 'Preparing export…' : 'Share JSON export'}</Text>
           </Pressable>
           {exportError ? <Text style={styles.errorText}>{exportError}</Text> : null}
-          <Text style={styles.exportFootnote}>Opens Android's share sheet with the JSON text. Choose a trusted destination. This does not create an importable restore point or verify that the receiving app saved the complete text.</Text>
+          <Text style={styles.exportFootnote}>Opens Android&apos;s share sheet with the JSON text. Choose a trusted destination. This does not create an importable restore point or verify that the receiving app saved the complete text.</Text>
         </View>
         <View style={styles.warningCard}>
           <Text style={styles.warningTitle}>Cloud backup is manual and partial</Text>
-          <Text style={styles.warningText}>Separate actions back up the truck and driver register, trips, freight collections, trip expenses, driver settlement obligations and actual payments. Run them in order from Truck profile. Cloud backup is one-way: assignment history, restore to a new device and web-to-mobile sync are not supported yet. Keep this device's data and a separate export safe.</Text>
+          <Text style={styles.warningText}>Separate actions back up the truck and driver register, trips, freight collections, trip expenses, driver settlement obligations and actual payments. Run them in order from Truck profile. Cloud backup is one-way: assignment history, restore to a new device and web-to-mobile sync are not supported yet. Keep this device&apos;s data and a separate export safe.</Text>
         </View>
         <View style={styles.privacyCard}>
           <Text style={styles.privacyTitle}>Keep sensitive documents out</Text>
