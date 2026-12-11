@@ -60,9 +60,12 @@ function RootLayoutNav() {
     }
   }, [database, session, workspaceId]);
   useEffect(() => {
-    void runSync();
+    const initialSync = setTimeout(() => { void runSync(); }, 0);
     const subscription = AppState.addEventListener("change", state => { if (state === "active") void runSync(); });
-    return () => subscription.remove();
+    return () => {
+      clearTimeout(initialSync);
+      subscription.remove();
+    };
   }, [runSync, pathname]);
   const authLoading = !isConfigured || isLoading || (isSignedIn && !session) || (!!session && hasWorkspace === null);
   return <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
