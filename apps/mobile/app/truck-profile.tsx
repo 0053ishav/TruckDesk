@@ -20,6 +20,7 @@ import { useAuth } from '@/lib/auth';
 import { getSupabaseClient } from '@/lib/supabase';
 import { backupTruckProfileToCloud } from '@/lib/cloud-backup';
 import { backupTripsToCloud } from '@/lib/trip-cloud-backup';
+import { backupTripCollectionsToCloud } from '@/lib/collection-cloud-backup';
 import {
   archiveDriver,
   createDriver,
@@ -102,6 +103,9 @@ export default function TruckProfileScreen() {
   const [tripCloudBackupLoading, setTripCloudBackupLoading] = useState(false);
   const [tripCloudBackupAt, setTripCloudBackupAt] = useState<string | null>(null);
   const [tripCloudBackupError, setTripCloudBackupError] = useState('');
+  const [collectionCloudBackupLoading, setCollectionCloudBackupLoading] = useState(false);
+  const [collectionCloudBackupAt, setCollectionCloudBackupAt] = useState<string | null>(null);
+  const [collectionCloudBackupError, setCollectionCloudBackupError] = useState('');
 
   useFocusEffect(
     useCallback(() => {
@@ -110,8 +114,8 @@ export default function TruckProfileScreen() {
       Promise.all([
         getTruckDriverProfile(database),
         listDrivers(database),
-        database.getFirstAsync<{ last_backup_at: string | null; last_trip_backup_at: string | null }>(
-          'SELECT last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
+        database.getFirstAsync<{ last_backup_at: string | null; last_trip_backup_at: string | null; last_collection_backup_at: string | null }>(
+          'SELECT last_backup_at, last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
         ),
       ])
         .then(([profile, driverRecords, backupState]) => {
@@ -119,6 +123,7 @@ export default function TruckProfileScreen() {
           setDrivers(driverRecords);
           setCloudBackupAt(backupState?.last_backup_at ?? null);
           setTripCloudBackupAt(backupState?.last_trip_backup_at ?? null);
+          setCollectionCloudBackupAt(backupState?.last_collection_backup_at ?? null);
           if (profile) {
             setForm({
               registrationNumber: profile.registrationNumber,
@@ -268,6 +273,30 @@ export default function TruckProfileScreen() {
       showAlert({ title: 'Trip backup paused', message });
     } finally {
       setTripCloudBackupLoading(false);
+    }
+  }
+
+  async function handleCollectionCloudBackup() {
+    if (!session?.user.id) {
+      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up collections.' });
+      return;
+    }
+
+    setCollectionCloudBackupLoading(true);
+    setCollectionCloudBackupError('');
+    try {
+      const result = await backupTripCollectionsToCloud(database, getSupabaseClient(), session.user.id);
+      setCollectionCloudBackupAt(result.backedUpAt);
+      showAlert({
+        title: 'Freight collection backup complete',
+        message: `${result.collectionsBackedUp} collection receipt(s) backed up. Amounts and advance/subsequent types remain separate. Any cloud-side void status is preserved. Expenses and driver settlements are not included.`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Collection backup could not be completed.';
+      setCollectionCloudBackupError(message);
+      showAlert({ title: 'Collection backup paused', message });
+    } finally {
+      setCollectionCloudBackupLoading(false);
     }
   }
 
@@ -525,6 +554,25 @@ export default function TruckProfileScreen() {
                 style={[styles.saveButton, (tripCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
               >
                 <Text style={styles.saveButtonText}>{tripCloudBackupLoading ? 'Backing up trips…' : tripCloudBackupAt ? 'Back up latest trips' : 'Back up trips to cloud'}</Text>
+              </Pressable>
+              <View style={{ height: 1, backgroundColor: '#E8EDF2' }} />
+              <Text style={styles.sectionTitle}>Freight collections</Text>
+              <Text style={styles.driverProfileHint}>
+                Back up customer cash receipts after backing up the truck, drivers and trip records. Advances and later collections remain separate entries. Cloud-side voids are preserved; this action never deletes or unvoids a receipt. Expenses and driver payments are separate and are not included.
+              </Text>
+              {collectionCloudBackupAt ? (
+                <Text style={styles.savedText}>Last collection backup: {new Date(collectionCloudBackupAt).toLocaleString()}</Text>
+              ) : (
+                <Text style={styles.unsavedText}>Freight collections not backed up yet</Text>
+              )}
+              {collectionCloudBackupError ? <Text style={styles.errorText}>{collectionCloudBackupError}</Text> : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={collectionCloudBackupLoading || !session?.user.id}
+                onPress={() => void handleCollectionCloudBackup()}
+                style={[styles.saveButton, (collectionCloudBackupLoading || !session?.user.id) && styles.saveButtonDisabled]}
+              >
+                <Text style={styles.saveButtonText}>{collectionCloudBackupLoading ? 'Backing up collections…' : collectionCloudBackupAt ? 'Back up latest collections' : 'Back up collections to cloud'}</Text>
               </Pressable>
             </View>
 
