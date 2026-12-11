@@ -71,7 +71,6 @@ export default function LocalRestoreScreen() {
 
   useEffect(() => {
     let active = true;
-    setTargetLoading(true);
     getLocalRestoreTargetStatus(database)
       .then((status) => {
         if (active) setTargetStatus(status);
