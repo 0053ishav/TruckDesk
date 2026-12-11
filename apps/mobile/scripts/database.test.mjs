@@ -2215,7 +2215,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     assert.equal(restoredTrip.agreed_freight_paise, 12500000);
 
     const safety = await target.getFirstAsync(
-      'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
     );
     assert.equal(safety.restore_requires_cloud_reconciliation, 1);
     assert.equal(safety.restore_source_device_id, 'source-device-restore');
