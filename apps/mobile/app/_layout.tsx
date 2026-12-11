@@ -2,13 +2,17 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { SQLiteProvider } from 'expo-sqlite';
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
 import 'react-native-reanimated';
 
 import { initializeDatabase } from '@/lib/database';
 import { useColorScheme } from '@/components/useColorScheme';
 import { AppAlertProvider } from '@/components/alert-dialog/AppAlertProvider';
 import { AuthProvider, useAuth } from '@/lib/auth';
+import { getSupabaseClient } from '@/lib/supabase';
+import { runAutomaticWorkspaceSync } from '@/lib/automatic-sync';
 
 export { ErrorBoundary } from 'expo-router';
 
@@ -44,7 +48,29 @@ export default function RootLayout() {
 
 function RootLayoutNav() {
   const colorScheme = useColorScheme();
-  const { session, isLoading, hasWorkspace, isConfigured } = useAuth();
+  const { session, isLoading, hasWorkspace, isConfigured, workspaceId } = useAuth();
+  const database = useSQLiteContext();
+  const syncRunning = useRef(false);
+  const runSync = useCallback(async () => {
+    if (!session || !workspaceId || syncRunning.current) return;
+    syncRunning.current = true;
+    try {
+      await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
+    } catch (error) {
+      console.warn('Truck Desk automatic sync will retry:', error);
+    } finally {
+      syncRunning.current = false;
+    }
+  }, [database, session, workspaceId]);
+
+  useEffect(() => {
+    void runSync();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void runSync();
+    });
+    return () => subscription.remove();
+  }, [runSync]);
+
   const authLoading = !isConfigured || isLoading || (!!session && hasWorkspace === null);
 
   return (
