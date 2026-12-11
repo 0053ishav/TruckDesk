@@ -14,11 +14,13 @@ import { File } from 'expo-file-system';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import {
+  getCloudReconciliationStatus,
   getLocalRestoreTargetStatus,
   inspectLocalBusinessExport,
   restoreLocalBusinessData,
   type LocalRestorePreview,
   type LocalRestoreResult,
+  type CloudReconciliationStatus,
   type LocalRestoreTargetStatus,
 } from '@/lib/local-export-restore';
 import { verifyCurrentOwnerWorkspace } from '@/lib/restore-owner';
@@ -61,6 +63,7 @@ export default function LocalRestoreScreen() {
   const database = useSQLiteContext();
   const { session, isWorkspaceOwner, workspaceId, workspaceError } = useAuth();
   const [targetStatus, setTargetStatus] = useState<LocalRestoreTargetStatus | null>(null);
+  const [cloudReconciliationStatus, setCloudReconciliationStatus] = useState<CloudReconciliationStatus | null>(null);
   const [targetLoading, setTargetLoading] = useState(true);
   const [fileLoading, setFileLoading] = useState(false);
   const [restoreLoading, setRestoreLoading] = useState(false);
@@ -73,9 +76,14 @@ export default function LocalRestoreScreen() {
 
   useEffect(() => {
     let active = true;
-    getLocalRestoreTargetStatus(database)
-      .then((status) => {
-        if (active) setTargetStatus(status);
+    Promise.all([
+      getLocalRestoreTargetStatus(database),
+      getCloudReconciliationStatus(database),
+    ])
+      .then(([status, reconciliation]) => {
+        if (!active) return;
+        setTargetStatus(status);
+        setCloudReconciliationStatus(reconciliation);
       })
       .catch((reason: unknown) => {
         if (active) {
@@ -83,6 +91,7 @@ export default function LocalRestoreScreen() {
             canRestore: false,
             reason: reason instanceof Error ? reason.message : 'Could not inspect this device.',
           });
+          setCloudReconciliationStatus(null);
         }
       })
       .finally(() => {
@@ -144,6 +153,7 @@ export default function LocalRestoreScreen() {
       await verifyCurrentOwnerWorkspace(workspaceId);
       const restored = await restoreLocalBusinessData(database, payload);
       setResult(restored);
+      setCloudReconciliationStatus({ required: true, available: restored.cloudReconciliationAvailable });
       setPayload(null);
       setPreview(null);
       setFileSelected(false);
@@ -159,7 +169,7 @@ export default function LocalRestoreScreen() {
   }
 
   async function performCloudReconciliation() {
-    if (!result?.cloudReconciliationAvailable || !session || !workspaceId || isWorkspaceOwner !== true) {
+    if (!cloudReconciliationStatus?.required || !cloudReconciliationStatus.available || !session || !workspaceId || isWorkspaceOwner !== true) {
       setError('This restore has no usable source-device identity or verified owner session.');
       return;
     }
@@ -168,7 +178,8 @@ export default function LocalRestoreScreen() {
     try {
       await verifyCurrentOwnerWorkspace(workspaceId);
       await reconcileRestoredCloudBackup(database, session.user.id, workspaceId);
-      setResult({ ...result, cloudBackupPaused: false, cloudReconciliationAvailable: false });
+      setCloudReconciliationStatus({ required: false, available: false });
+      setResult((current) => current ? { ...current, cloudBackupPaused: false, cloudReconciliationAvailable: false } : current);
     } catch (reason) {
       setError(reason instanceof Error
         ? reason.message
@@ -316,10 +327,23 @@ export default function LocalRestoreScreen() {
           <MoneyRow label="Trip expenses" amount={result.totalsPaise.expenses} />
           <MoneyRow label="Driver amount due" amount={result.totalsPaise.driverDue} />
           <MoneyRow label="Driver payments" amount={result.totalsPaise.driverPayments} />
-          {result.cloudBackupPaused && result.cloudReconciliationAvailable ? (
+          {result.cloudBackupPaused ? (
+            <Text style={styles.warningText}>
+              Cloud backup remains paused until the reconciliation status below is resolved.
+            </Text>
+          ) : (
+            <Text style={styles.readyText}>Cloud reconciliation completed. Normal backup is enabled.</Text>
+          )}
+        </View>
+      ) : null}
+
+      {cloudReconciliationStatus?.required ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Cloud reconciliation required</Text>
+          {cloudReconciliationStatus.available ? (
             <>
-              <Text style={styles.warningText}>
-                Cloud backup is paused. Reconciliation will verify each source-keyed record before re-enabling backup.
+              <Text style={styles.bodyText}>
+                The original device identity is available. Truck Desk will replay the existing source-key checks for every ledger. A mismatch or partial failure keeps backup paused; you can safely retry after resolving the reported issue.
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -333,12 +357,10 @@ export default function LocalRestoreScreen() {
                 </Text>
               </Pressable>
             </>
-          ) : result.cloudBackupPaused ? (
-            <Text style={styles.warningText}>
-              This export has no original device identity. Automatic reconciliation is unsafe; cloud backup remains paused. Do not create cloud copies manually until the existing workspace records have been reviewed.
-            </Text>
           ) : (
-            <Text style={styles.readyText}>Cloud reconciliation completed. Existing source-keyed records are linked and normal backup is enabled.</Text>
+            <Text style={styles.warningText}>
+              This export has no original device identity. Automatic reconciliation is unsafe; cloud backup remains paused. Review the existing cloud workspace before creating any copies.
+            </Text>
           )}
         </View>
       ) : null}
