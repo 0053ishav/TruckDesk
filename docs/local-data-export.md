@@ -1,6 +1,6 @@
 # Local business data export
 
-**Status:** Version 1 JSON export is available from Android Settings → Data & Privacy. Android saves a `.json` file into a folder selected through the system folder picker; other platforms currently share JSON text.
+**Status:** Version 2 JSON export is available from Android Settings → Data & Privacy. Android saves a `.json` file into a folder selected through the system folder picker; other platforms currently share JSON text.
 
 ## Purpose
 
@@ -23,14 +23,14 @@ Amounts remain integer paise. Raw SQLite column names are retained so that the e
 
 The JSON object includes:
 - `format`: `truck-desk-local-export`.
-- `formatVersion`: currently `1`.
-- `exportedAt`: UTC ISO timestamp.
+- `formatVersion`: currently `2`.
+- `sourceDeviceId`: original device-scoped backup identity, or `null` when this device has never initialized cloud backup. This identifier is not an account or workspace credential.\n- `exportedAt`: UTC ISO timestamp.
 - `databaseSchemaVersion`: local SQLite schema version.
 - `moneyUnit`: `INR paise`.
 - `source`: `local-device-sqlite`.
 - `data`: the eight operational tables listed above.
 
-Device/account-specific cloud backup checkpoints are intentionally excluded.
+Device/account-specific cloud backup checkpoints are intentionally excluded. Version 1/schema-11 exports remain accepted for local restore, but have no source-device identity and therefore cannot use automatic cloud reconciliation.
 
 ## Current handoff
 
@@ -42,7 +42,7 @@ The owner should choose a trusted destination and avoid public chats or shared g
 
 ## Limitations — do not overstate protection
 
-- Export is a read-only snapshot, not an import or restore feature.
+- Export is a read-only snapshot. The owner-only local restore flow is available on Android/iOS native builds.
 - No checksum or signature is currently generated.
 - There is no automated scheduled export.
 - Export serializes all local rows in memory; very large datasets may be slow or memory-intensive.
@@ -58,4 +58,4 @@ Automated SQLite tests verify that the export includes all eight operational tab
 
 ## Restore validation and cloud safety
 
-The app now includes a strict, side-effect-free validator for the version 1 export envelope and current database schema version 11. It rejects unknown fields, unsupported versions, duplicate IDs, broken references, invalid paise values and driver payments above their settlement due. The atomic restore engine now restores a validated export into an empty schema-v11 database only. It inserts all eight tables in dependency order, verifies row counts and foreign keys, returns counts plus financial totals, and sets the durable cloud-reconciliation marker in the same transaction. Injected insert failures are tested to roll back all rows and leave the marker clear. A native file-picker and restore screen is now available to verified workspace owners. It validates the selected JSON, previews counts and financial totals, asks for explicit confirmation, rechecks the signed-in user's owner membership with Supabase, and then invokes the atomic restore engine. The workspace ID is never imported from the file. Restored data remains local-only, and all five cloud backup entry points stop before cloud access while reconciliation is required. Physical Android testing and CI verification are still required.
+The app now includes a strict, side-effect-free validator for version 2/schema 12 and a compatibility validator for version 1/schema 11. It rejects unknown fields, unsupported versions, duplicate IDs, broken references, invalid paise values and driver payments above their settlement due. The atomic restore engine restores validated exports into an empty schema-v12 database only. It inserts all eight tables in dependency order, verifies row counts and foreign keys, returns counts plus financial totals, and sets the durable cloud-reconciliation marker in the same transaction. Injected insert failures are tested to roll back all rows and leave the marker clear. A native file-picker and restore screen is now available to verified workspace owners. It validates the selected JSON, previews counts and financial totals, asks for explicit confirmation, rechecks the signed-in user's owner membership with Supabase, and then invokes the atomic restore engine. The workspace ID is never imported from the file. Restored data remains local-only, and all five cloud backup entry points stop before cloud access while reconciliation is required. Version 2 preserves the original source-device ID without exporting account/workspace identity or checkpoints. The owner can explicitly reconcile by replaying all five existing idempotent backup paths in dependency order; source-key and snapshot mismatches stop the process, partial retries remain guarded, and the safety marker is cleared only after every ledger succeeds. Version 1 files without a source-device ID remain permanently blocked from automatic reconciliation. Physical Android testing is still required.
