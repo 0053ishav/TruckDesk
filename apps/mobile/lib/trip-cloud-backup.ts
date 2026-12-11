@@ -227,6 +227,22 @@ export async function backupTripsToCloud(
       continue;
     }
 
+    const { data: possibleDuplicate, error: duplicateError } = await supabase
+      .from('trips')
+      .select('id, source_record_id')
+      .eq('workspace_id', state.workspace_id)
+      .eq('vehicle_id', vehicleLink.remote_id)
+      .eq('driver_id', remoteDriverId)
+      .eq('origin', trip.origin)
+      .eq('destination', trip.destination)
+      .eq('start_date', trip.trip_date)
+      .eq('agreed_freight_paise', trip.agreed_freight_paise)
+      .maybeSingle();
+    if (duplicateError) throw backupError(duplicateError.message);
+    if (possibleDuplicate) {
+      throw new Error('A cloud trip already has the same vehicle, driver, route, date and freight. Review and link that record manually before retrying; a duplicate trip was not created.');
+    }
+
     const { data, error } = await supabase.from('trips').insert({
       workspace_id: state.workspace_id,
       source_record_id: sourceRecordId,
