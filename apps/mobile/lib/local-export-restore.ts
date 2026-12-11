@@ -47,7 +47,7 @@ const TABLES: readonly {
     table: 'trip_collections',
     columns: [
       'id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note',
-      'created_at', 'updated_at',
+      'created_at', 'updated_at', 'voided_at', 'void_reason',
     ],
   },
   {
@@ -55,18 +55,18 @@ const TABLES: readonly {
     table: 'trip_expenses',
     columns: [
       'id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note',
-      'created_at', 'updated_at',
+      'created_at', 'updated_at', 'voided_at', 'void_reason',
     ],
   },
   {
     exportKey: 'driverSettlements',
     table: 'driver_settlements',
-    columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at'],
+    columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'],
   },
   {
     exportKey: 'driverSettlementPayments',
     table: 'driver_settlement_payments',
-    columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at'],
+    columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'],
   },
 ] as const;
 
@@ -134,8 +134,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 14) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 14.' };
+  if (version?.user_version !== 15) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 15.' };
   }
 
   for (const { table } of TABLES) {
@@ -250,7 +250,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
 }
 
 /**
- * Restores a validated local export into an empty schema-v14 database.
+ * Restores a validated local export into an empty schema-v15 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
@@ -280,7 +280,7 @@ export async function restoreLocalBusinessData(
       const placeholders = columns.map(() => '?').join(', ');
       const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders})`;
       for (const row of rows) {
-        await transaction.runAsync(sql, ...columns.map((column) => row[column]));
+        await transaction.runAsync(sql, ...columns.map((column) => row[column] ?? null));
       }
     }
 
