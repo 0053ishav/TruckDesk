@@ -90,7 +90,12 @@ export async function backupTripsToCloud(
   `);
 
   if (trips.length === 0) {
-    return { tripsBackedUp: 0, backedUpAt: new Date().toISOString() };
+    const backedUpAt = new Date().toISOString();
+    await database.runAsync(
+      'UPDATE cloud_backup_state SET last_trip_backup_at = ? WHERE id = 1',
+      backedUpAt,
+    );
+    return { tripsBackedUp: 0, backedUpAt };
   }
 
   const vehicleLink = await database.getFirstAsync<BackupLink>(
