@@ -2,6 +2,7 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@truck-desk/domain';
 import { pullWorkspaceChangesToInbox } from './sync-inbox';
+import { assertCloudBackupAllowed } from './cloud-backup-safety';
 
 type Entity = 'vehicle' | 'driver' | 'assignment' | 'trip' | 'collection' | 'expense' | 'settlement' | 'payment';
 type Change = {
@@ -560,6 +561,7 @@ export async function runAutomaticWorkspaceSync(
   workspaceId: string,
 ): Promise<AutomaticSyncResult> {
   if (!userId || !workspaceId) throw new Error('A signed-in workspace is required for sync.');
+  await assertCloudBackupAllowed(database);
   const client = supabase as unknown as SupabaseClient<any>;
   const { data: membership, error: membershipError } = await client.from('workspace_members')
     .select('workspace_id, role').eq('workspace_id', workspaceId).eq('user_id', userId).maybeSingle();
