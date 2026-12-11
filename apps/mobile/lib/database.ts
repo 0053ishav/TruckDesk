@@ -563,7 +563,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
-  { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at'] },
+  { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
   { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
@@ -789,7 +789,7 @@ export async function getTruckDriverProfile(
     LEFT JOIN truck_driver_assignments a
       ON a.truck_id = t.id AND a.ended_at IS NULL
     LEFT JOIN drivers d ON d.id = a.driver_id
-    WHERE t.id = 'primary-truck'
+    WHERE t.id = 'primary-truck' AND t.is_active = 1
     LIMIT 1
   `);
 }
@@ -813,7 +813,8 @@ export async function saveTruckDriverProfile(
          registration_number = excluded.registration_number,
          nickname = excluded.nickname,
          notes = excluded.notes,
-         updated_at = excluded.updated_at`,
+         updated_at = excluded.updated_at,
+         is_active = 1`,
       registrationNumber,
       input.nickname.trim() || null,
       input.truckNotes.trim() || null,
