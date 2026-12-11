@@ -299,6 +299,7 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
       destination: 'Delhi',
       tripDate: '2026-12-11',
       agreedFreightPaise: 100000,
+      notes: '',
     });
     const valid = await exportLocalBusinessData(database);
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
