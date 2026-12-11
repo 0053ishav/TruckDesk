@@ -134,8 +134,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 15) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 15.' };
+  if (version?.user_version !== 16) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 16.' };
   }
 
   for (const { table } of TABLES) {
@@ -250,7 +250,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
 }
 
 /**
- * Restores a validated local export into an empty schema-v15 database.
+ * Restores a validated local export into an empty schema-v16 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
@@ -277,10 +277,13 @@ export async function restoreLocalBusinessData(
     for (const { exportKey, table, columns } of TABLES) {
       const rows = payload.data[exportKey] as unknown as ExportRow[];
       if (rows.length === 0) continue;
-      const placeholders = columns.map(() => '?').join(', ');
-      const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES (${placeholders})`;
+      const restoreColumns = exportKey === 'trucks' && payload.databaseSchemaVersion >= 16
+        ? [...columns, 'is_active']
+        : columns;
+      const placeholders = restoreColumns.map(() => '?').join(', ');
+      const sql = `INSERT INTO ${table} (${restoreColumns.join(', ')}) VALUES (${placeholders})`;
       for (const row of rows) {
-        await transaction.runAsync(sql, ...columns.map((column) => row[column] ?? null));
+        await transaction.runAsync(sql, ...restoreColumns.map((column) => row[column] ?? null));
       }
     }
 
