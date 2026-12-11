@@ -50,7 +50,7 @@ function createDeviceId(): string {
 }
 
 function normalizeRegistration(value: string): string {
-  return value.toUpperCase().replace(/[\\s-]+/g, '');
+  return value.toUpperCase().replace(/[\s-]+/g, '');
 }
 
 function sameNullable(left: string | null, right: string | null): boolean {
