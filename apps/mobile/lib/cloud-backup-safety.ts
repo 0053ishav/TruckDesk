@@ -4,8 +4,9 @@ export const CLOUD_RECONCILIATION_TOKEN = Symbol('truck-desk-cloud-reconciliatio
 
 /**
  * Restored local records have no trusted device-scoped cloud checkpoints.
- * Keep every cloud backup path closed until a future reconciliation flow clears
- * the durable restore marker after verifying and linking the owner's workspace.
+ * Keep every cloud backup path closed after restore. The private reconciliation
+ * capability permits only the orchestrator to replay source-key checks; it never
+ * clears the durable marker itself.
  */
 export async function assertCloudBackupAllowed(database: SQLiteDatabase, reconciliationToken?: symbol): Promise<void> {
   const state = await database.getFirstAsync<{ restore_requires_cloud_reconciliation: number }>(
