@@ -83,6 +83,8 @@ export type Database = {
           amount_paise: number
           created_at: string
           id: string
+          source_record_id?: string | null
+          source_record_id: string | null
           notes: string | null
           payment_date: string
           reference: string | null
@@ -139,6 +141,8 @@ export type Database = {
           created_at: string
           driver_id: string
           id: string
+          source_record_id?: string | null
+          source_record_id: string | null
           notes: string | null
           trip_id: string
           void_reason: string | null
