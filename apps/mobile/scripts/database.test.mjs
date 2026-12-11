@@ -730,6 +730,10 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     legacy.formatVersion = 1;
     legacy.databaseSchemaVersion = 11;
     delete legacy.sourceDeviceId;
+    for (const row of legacy.data.trucks) delete row.is_active;
+    for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
+      for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; }
+    }
     assert.doesNotThrow(() => validateTruckDeskLocalExport(legacy));
 
     const invalidDeviceId = structuredClone(valid);
@@ -2472,7 +2476,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 15);
+    assert.equal(preview.databaseSchemaVersion, 16);
     assert.equal(preview.counts.trips, 1);
     assert.equal(preview.totalsPaise.collections, 2500000);
 
@@ -2534,6 +2538,7 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
   legacy.formatVersion = 1;
   legacy.databaseSchemaVersion = 11;
   delete legacy.sourceDeviceId;
+  for (const row of legacy.data.trucks) delete row.is_active;
   for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
     for (const row of legacy.data[key]) {
       delete row.voided_at;
