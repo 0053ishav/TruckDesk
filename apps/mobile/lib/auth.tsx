@@ -29,15 +29,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
     setWorkspaceError(null);
     try {
+      const clerkUserId = clerkUser?.id;
+      if (!clerkUserId) throw new Error("The signed-in Clerk user ID is unavailable.");
       const { data: identity, error: identityError } = await getSupabaseClient().functions.invoke("sync-clerk-user");
       if (identityError) throw identityError;
-      const userId = typeof identity?.userId === "string" ? identity.userId : "";
-      if (!userId) throw new Error("Clerk identity could not be linked to a Truck Desk profile.");
-      setSession({ user: { id: userId, email: clerkUser?.primaryEmailAddress?.emailAddress } });
+      if (identity?.userId !== clerkUserId) throw new Error("Truck Desk returned an unexpected user identity.");
+      setSession({ user: { id: clerkUserId, email: clerkUser?.primaryEmailAddress?.emailAddress } });
       const { data, error } = await getSupabaseClient().from("workspace_members")
-        .select("workspace_id, role").eq("user_id", userId).limit(1).maybeSingle();
+        .select("workspace_id, role").eq("user_id", clerkUserId).limit(1).maybeSingle();
       if (error) throw error;
-      setWorkspaceCheck({ userId, hasWorkspace: Boolean(data), workspaceId: data?.workspace_id ?? null, role: data?.role ?? null });
+      setWorkspaceCheck({ userId: clerkUserId, hasWorkspace: Boolean(data), workspaceId: data?.workspace_id ?? null, role: data?.role ?? null });
     } catch (cause) {
       setSession(null); setWorkspaceCheck(null);
       setWorkspaceError(cause instanceof Error ? cause.message : "Could not verify your Truck Desk identity.");
