@@ -437,6 +437,34 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         ON sync_inbox(workspace_id, revision) WHERE applied_at IS NULL;
     `,
   },
+{
+  version: 15,
+  name: 'automatic two-way sync identity and financial void history',
+  sql: `
+    CREATE TABLE sync_record_mappings (
+      workspace_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL CHECK (entity_type IN (
+        'vehicle', 'driver', 'assignment', 'trip', 'collection',
+        'expense', 'settlement', 'payment'
+      )),
+      local_id TEXT NOT NULL,
+      remote_id TEXT NOT NULL,
+      last_local_updated_at TEXT NOT NULL,
+      last_remote_updated_at TEXT NOT NULL,
+      PRIMARY KEY (workspace_id, entity_type, local_id),
+      UNIQUE (workspace_id, entity_type, remote_id)
+    );
+
+    ALTER TABLE trip_collections ADD COLUMN voided_at TEXT;
+    ALTER TABLE trip_collections ADD COLUMN void_reason TEXT;
+    ALTER TABLE trip_expenses ADD COLUMN voided_at TEXT;
+    ALTER TABLE trip_expenses ADD COLUMN void_reason TEXT;
+    ALTER TABLE driver_settlements ADD COLUMN voided_at TEXT;
+    ALTER TABLE driver_settlements ADD COLUMN void_reason TEXT;
+    ALTER TABLE driver_settlement_payments ADD COLUMN voided_at TEXT;
+    ALTER TABLE driver_settlement_payments ADD COLUMN void_reason TEXT;
+  `,
+},
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
