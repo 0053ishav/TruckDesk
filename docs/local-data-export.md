@@ -47,7 +47,7 @@ The owner should choose a trusted destination and avoid public chats or shared g
 - There is no automated scheduled export.
 - Export serializes all local rows in memory; very large datasets may be slow or memory-intensive.
 - On iOS and web, a file-based export handoff is still pending.
-- Export does not replace the staged, manual, one-way cloud backup.
+- Export does not replace automatic workspace synchronization or a separately stored recovery copy. Cloud sync is not a substitute for a versioned export and restore procedure.
 - The cloud backup is also partial and does not yet support restoring to a replacement device.
 - Keep the original app/device data intact until a tested restore process exists.
 
