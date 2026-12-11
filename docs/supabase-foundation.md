@@ -1,11 +1,12 @@
 # Truck Desk — Supabase Foundation
 
-**Status:** Cloud schema deployed; repository foundation added on `feature/supabase-foundation`.  
-**Project:** Truck Desk / `baiwshdmbntujpxaecxg` · **Region:** ap-south-1 (Mumbai) · **Database:** PostgreSQL 17
+**Status:** Existing workspace schema is deployed. The application integration, auth/onboarding code, mobile backup code and source-key migrations are in `feature/supabase-foundation`. The source-key migrations listed below are repository-only until deliberately applied to the existing project.
 
 ## Architecture
 
-One Supabase project; Auth; PostgreSQL; RLS; private Storage. Expo Android is primary, Next.js web is companion. Every private business row has `workspace_id`. Owner-only first release; no driver login. The mobile app remains SQLite-first. A manual, one-way backup now covers only the truck and driver register; trip and financial records remain local-only.
+One Supabase project; Auth; PostgreSQL; RLS; private Storage. Expo Android is primary, Next.js web is companion. Every private business row is workspace-scoped. First release is owner-only; no driver login.
+
+The Android app remains SQLite-first. Manual, one-way backup is available in separate dependency-ordered actions; it is not two-way sync and is not a complete backup/restore system.
 
 ## Tables
 
@@ -43,19 +44,40 @@ One Supabase project; Auth; PostgreSQL; RLS; private Storage. Expo Android is pr
 
 Private buckets: `trip-receipts`, `vehicle-documents`. Object keys must begin with the workspace UUID: `<workspace_uuid>/<vehicle_uuid>/<record_uuid>/<filename>`. Allowed types PDF/JPEG/PNG/WebP; 10 MiB max. Use short-lived signed URLs.
 
-## Migration history and baseline strategy
+## Migration history and deployment discipline
 
-Remote versions:
+The existing remote project already has its baseline workspace schema and the two historical policy/index corrections. The repository keeps a squashed clean-install baseline plus no-op history markers to preserve the remote migration sequence.
 
-1. `20261210190936_initial_workspace_operations_and_compliance_schema`
-2. `20261210191003_fix_workspace_rls_policy_scope`
-3. `20261210191024_deduplicate_rls_policies_and_index_foreign_keys`
+Do not reapply the baseline to the existing cloud project or rewrite remote history. New changes use timestamped migrations, reviewed and tested before deployment.
 
-The repository stores a squashed clean-install baseline in the first SQL file. It contains the schema, corrected tenant predicates, policies and supporting indexes. The second and third files are intentional no-op history markers. This aligns local and remote migration versions while allowing a clean local database to build the final schema.
+The following mobile source-key migrations are committed in the repository but must be applied to the existing Supabase project before the matching Android backup action is used:
 
-The mobile profile backup key migration `20261211143000_add_mobile_profile_backup_keys.sql` is repository-only and has not been applied to the live project. Apply it through the reviewed deployment workflow before using the mobile cloud backup button.
+1. `20261211143000_add_mobile_profile_backup_keys.sql` — stable source keys for vehicles and drivers.
+2. `20261211160000_add_trip_mobile_backup_keys.sql` — stable trip source keys and freight non-negative constraint.
+3. `20261211170000_add_trip_collection_mobile_backup_keys.sql` — stable collection source keys.
+4. `20261211180000_add_trip_expense_mobile_backup_keys.sql` — stable expense source keys.
+5. `20261211190000_add_driver_settlement_mobile_backup_keys.sql` — stable settlement and payment source keys.
 
-Do not reapply the baseline to the existing cloud project or rewrite remote history. For future changes, inspect `supabase migration --help` and `supabase db --help`, create a new timestamped migration, test locally, then push through a reviewed workflow.
+Apply these only through a reviewed migration workflow. Do not run a cloud reset.
+
+## Authentication and first-owner setup
+
+The first owner is bootstrapped through a trusted Edge Function. The function must verify the caller's JWT, confirmed email and server-side allowlist. The owner allowlist is an Edge Function secret, never a mobile or web public variable. The database bootstrap RPC is not executable by anon/authenticated clients.
+
+See [Authentication and first-owner setup](./authentication.md) for deployment steps. Keep email confirmation enabled and configure SMTP before production use.
+
+## Mobile backup coverage and limitations
+
+Separate explicit one-way actions cover:
+- Primary vehicle and saved driver register.
+- Trip headers and original vehicle/driver links.
+- Freight collections, preserving each advance/subsequent collection as a separate row.
+- Trip expenses, preserving expense rows independently from freight collections and driver settlements.
+- Driver settlement obligation followed by each actual/partial driver payment as its own ledger row.
+
+The actions depend on the preceding records being backed up first. They use stable device-scoped source keys, account binding, local checkpoints and conflict checks. Retries are designed to be idempotent. Cloud-side voids are preserved and never reversed by mobile backup. Local edits/deletions after backup pause the operation instead of silently overwriting or erasing financial history.
+
+Not included: assignment-history backup, downloading web changes to Android, two-way sync, receipt/document upload UI, full database backup/restore, or production data export/deletion workflow. Local SQLite remains the operational source on Android; do not delete it or treat the cloud copy as the only record.
 
 ## Environment
 
@@ -69,11 +91,3 @@ EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
 ```
 
 Never use `sb_secret_...` or legacy `service_role` in either app.
-
-## Auth onboarding is not implemented
-
-Next: create Auth user, profile, workspace, owner membership and first vehicle through a trusted server-side onboarding flow. Do not let client code insert arbitrary workspace/member rows. Any privileged function requires a separately reviewed design and strict identity checks.
-
-## Known limitations
-
-The profile backup is one-way and limited to vehicles and drivers. No trip/collection/expense/settlement sync, no download of web changes to Android, no driver assignment-history sync, no Storage upload UI, and no production full-database backup/export/delete workflow yet. The new source-key migration must be applied before the mobile backup can work against the live database.
