@@ -105,7 +105,7 @@ async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any
   if (entity === 'vehicle') {
     const normalized = String(p.registration_number_normalized ?? normalizeRegistration(p.registration_number_display ?? ''));
     const matches = await db.getAllAsync(
-      'SELECT id FROM trucks WHERE upper(replace(replace(registration_number, \' \', \'\'), \'-\', \'\')) = ?',
+      'SELECT id FROM trucks WHERE replace(replace(replace(replace(replace(upper(registration_number), \' \', \'\'), \'-\', \'\'), char(9), \'\'), char(10), \'\'), char(13), \'\') = ?',
       normalized,
     );
     if (matches.length > 1) throw new Error('More than one local truck matches a cloud registration. Sync paused to avoid merging the wrong truck.');
