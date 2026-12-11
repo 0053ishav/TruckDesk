@@ -351,7 +351,7 @@ test('local export validator rejects unsafe money and driver payments above sett
       id: 'overpayment',
       settlement_id: settlementId,
       amount_paise: 1001,
-      paid_at: '2026-12-11T10:00:00.000Z',
+      paid_at: '2026-12-11',
       note: null,
       created_at: '2026-12-11T10:00:00.000Z',
     });
