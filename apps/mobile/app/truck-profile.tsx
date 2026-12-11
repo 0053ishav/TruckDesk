@@ -16,6 +16,9 @@ import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAuth } from '@/lib/auth';
+import { getSupabaseClient } from '@/lib/supabase';
+import { backupTruckProfileToCloud } from '@/lib/cloud-backup';
 import {
   archiveDriver,
   createDriver,
@@ -79,6 +82,7 @@ function Field({
 export default function TruckProfileScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
+  const { session } = useAuth();
   const [form, setForm] = useState<TruckDriverProfileInput>(emptyForm);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -91,15 +95,25 @@ export default function TruckProfileScreen() {
   const [editingDriver, setEditingDriver] = useState(emptyNewDriver);
   const [savingDriverEdit, setSavingDriverEdit] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [cloudBackupLoading, setCloudBackupLoading] = useState(false);
+  const [cloudBackupAt, setCloudBackupAt] = useState<string | null>(null);
+  const [cloudBackupError, setCloudBackupError] = useState('');
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
-      Promise.all([getTruckDriverProfile(database), listDrivers(database)])
-        .then(([profile, driverRecords]) => {
+      Promise.all([
+        getTruckDriverProfile(database),
+        listDrivers(database),
+        database.getFirstAsync<{ last_backup_at: string | null }>(
+          'SELECT last_backup_at FROM cloud_backup_state WHERE id = 1',
+        ),
+      ])
+        .then(([profile, driverRecords, backupState]) => {
           if (!active) return;
           setDrivers(driverRecords);
+          setCloudBackupAt(backupState?.last_backup_at ?? null);
           if (profile) {
             setForm({
               registrationNumber: profile.registrationNumber,
@@ -199,6 +213,34 @@ export default function TruckProfileScreen() {
     }
   }
 
+
+  async function handleCloudBackup() {
+    if (!session?.user.id) {
+      showAlert({ title: 'Sign in required', message: 'Sign in to the owner account before backing up this profile.' });
+      return;
+    }
+    if (!saved || !form.registrationNumber.trim()) {
+      showAlert({ title: 'Save profile first', message: 'Save the truck profile on this device before starting cloud backup.' });
+      return;
+    }
+
+    setCloudBackupLoading(true);
+    setCloudBackupError('');
+    try {
+      const result = await backupTruckProfileToCloud(database, getSupabaseClient(), session.user.id);
+      setCloudBackupAt(result.backedUpAt);
+      showAlert({
+        title: 'Cloud backup complete',
+        message: `Truck backed up. ${result.driversBackedUp} driver record(s) backed up, including ${result.archivedDriversBackedUp} archived. Trip and financial records are not included yet.`,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Cloud backup could not be completed.';
+      setCloudBackupError(message);
+      showAlert({ title: 'Cloud backup paused', message });
+    } finally {
+      setCloudBackupLoading(false);
+    }
+  }
 
   function startEditingDriver(driver: DriverRecord) {
     setEditingDriverId(driver.id);
@@ -408,6 +450,34 @@ export default function TruckProfileScreen() {
                   {!form.registrationNumber.trim() ? <Text style={styles.driverProfileHint}>Save the truck profile before adding another driver.</Text> : null}
                 </View>
               ) : null}
+            </View>
+
+            <View style={styles.formCard}>
+              <View style={styles.sectionHeading}>
+                <SymbolView name={{ ios: 'icloud.and.arrow.up.fill', android: 'cloud_upload', web: 'cloud_upload' }} tintColor="#315F91" size={20} />
+                <View style={styles.sectionHeadingText}>
+                  <Text style={styles.sectionTitle}>Cloud backup</Text>
+                  <Text style={styles.sectionSubtitle}>Copy this truck and its driver register to your owner account</Text>
+                </View>
+              </View>
+              <Text style={styles.driverProfileHint}>
+                This is a manual, one-way backup. It does not upload trips, collections, expenses or driver payments. Changes made in the web register are not downloaded to this device; conflicting edits pause backup instead of overwriting records.
+              </Text>
+              {cloudBackupAt ? (
+                <Text style={styles.savedText}>Last successful backup: {new Date(cloudBackupAt).toLocaleString()}</Text>
+              ) : (
+                <Text style={styles.unsavedText}>Not backed up to your account yet</Text>
+              )}
+              {cloudBackupError ? <Text style={styles.errorText}>{cloudBackupError}</Text> : null}
+              <Pressable
+                accessibilityRole="button"
+                disabled={cloudBackupLoading || !saved || !session?.user.id}
+                onPress={() => void handleCloudBackup()}
+                style={[styles.saveButton, (cloudBackupLoading || !saved || !session?.user.id) && styles.saveButtonDisabled]}
+              >
+                <Text style={styles.saveButtonText}>{cloudBackupLoading ? 'Backing up…' : cloudBackupAt ? 'Back up latest changes' : 'Back up to cloud'}</Text>
+              </Pressable>
+              {!saved ? <Text style={styles.driverProfileHint}>Save your local changes before backing up.</Text> : null}
             </View>
 
             <View style={styles.footer}>
