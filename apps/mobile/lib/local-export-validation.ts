@@ -45,7 +45,7 @@ function validDatePart(value: string): boolean {
 }
 
 function timestamp(value: unknown, label: string, nullable = false): void {
-  if (nullable && value === null) return;
+  if (nullable && (value === null || value === undefined)) return;
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/.test(value) ||
       (!Number.isFinite(Date.parse(value)) || !validDatePart(value))) {
     fail(`${label} must be a valid ISO timestamp${nullable ? ' or null' : ''}.`);
