@@ -459,10 +459,57 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     ALTER TABLE trip_collections ADD COLUMN void_reason TEXT;
     ALTER TABLE trip_expenses ADD COLUMN voided_at TEXT;
     ALTER TABLE trip_expenses ADD COLUMN void_reason TEXT;
-    ALTER TABLE driver_settlements ADD COLUMN voided_at TEXT;
-    ALTER TABLE driver_settlements ADD COLUMN void_reason TEXT;
-    ALTER TABLE driver_settlement_payments ADD COLUMN voided_at TEXT;
-    ALTER TABLE driver_settlement_payments ADD COLUMN void_reason TEXT;
+
+    -- Rebuild the settlement ledgers so voided obligations remain in history
+    -- while a later replacement settlement can be recorded for the same trip.
+    ALTER TABLE driver_settlement_payments RENAME TO driver_settlement_payments_v14;
+    ALTER TABLE driver_settlements RENAME TO driver_settlements_v14;
+
+    CREATE TABLE driver_settlements (
+      id TEXT PRIMARY KEY NOT NULL,
+      trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      amount_due_paise INTEGER NOT NULL CHECK (typeof(amount_due_paise) = 'integer' AND amount_due_paise >= 0),
+      note TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      voided_at TEXT,
+      void_reason TEXT
+    );
+
+    CREATE TABLE driver_settlement_payments (
+      id TEXT PRIMARY KEY NOT NULL,
+      settlement_id TEXT NOT NULL REFERENCES driver_settlements(id) ON DELETE CASCADE,
+      amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+      paid_at TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT NOT NULL,
+      voided_at TEXT,
+      void_reason TEXT
+    );
+
+    INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at)
+      SELECT id, trip_id, amount_due_paise, note, created_at, updated_at
+        FROM driver_settlements_v14;
+    INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at)
+      SELECT id, settlement_id, amount_paise, paid_at, note, created_at
+        FROM driver_settlement_payments_v14;
+
+    DROP TABLE driver_settlement_payments_v14;
+    DROP TABLE driver_settlements_v14;
+
+    CREATE UNIQUE INDEX idx_driver_settlements_one_active_per_trip
+      ON driver_settlements(trip_id) WHERE voided_at IS NULL;
+    CREATE INDEX idx_settlement_payments_settlement_date
+      ON driver_settlement_payments(settlement_id, paid_at DESC);
+
+    DROP TRIGGER IF EXISTS trg_driver_settlements_due_insert;
+    CREATE TRIGGER trg_driver_settlements_due_insert
+    BEFORE INSERT ON driver_settlements
+    WHEN typeof(NEW.amount_due_paise) != 'integer' OR NEW.amount_due_paise < 0
+    BEGIN
+      SELECT RAISE(ABORT, 'driver settlement due must be a non-negative integer number of paise');
+    END;
+
     DROP TRIGGER IF EXISTS trg_driver_settlements_due_update;
     CREATE TRIGGER trg_driver_settlements_due_update
     BEFORE UPDATE OF amount_due_paise ON driver_settlements
