@@ -160,8 +160,8 @@ async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any
     const settlementId = await localIdForParent(db, workspaceId, 'settlement', p.settlement_id);
     if (settlementId) {
       const matches = await db.getAllAsync(
-        'SELECT id FROM driver_settlement_payments WHERE settlement_id = ? AND amount_paise = ? AND substr(paid_at, 1, 10) = ?',
-        settlementId, p.amount_paise, p.payment_date,
+        'SELECT id FROM driver_settlement_payments WHERE settlement_id = ? AND amount_paise = ? AND substr(paid_at, 1, 10) = ? AND created_at = ?',
+        settlementId, p.amount_paise, p.payment_date, p.created_at,
       );
       if (matches.length > 1) throw new Error('More than one local driver payment matches a cloud payment. Sync paused to protect payment history.');
       if (matches.length === 1) return matches[0].id;
