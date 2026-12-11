@@ -2097,6 +2097,30 @@ test('atomic restore preserves operational records and pauses cloud backup in th
   }
 });
 
+test('legacy schema-v11 exports restore locally but cannot auto-reconcile without device provenance', async () => {
+  const { source, payload } = await createCompleteRestoreFixture();
+  const legacy = structuredClone(payload);
+  legacy.formatVersion = 1;
+  legacy.databaseSchemaVersion = 11;
+  delete legacy.sourceDeviceId;
+  const target = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(target);
+    const result = await restoreLocalBusinessData(target, legacy);
+    assert.equal(result.cloudBackupPaused, true);
+    assert.equal(result.cloudReconciliationAvailable, false);
+    const safety = await target.getFirstAsync(
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+    );
+    assert.equal(safety.restore_requires_cloud_reconciliation, 1);
+    assert.equal(safety.restore_source_device_id, null);
+    await assert.rejects(assertCloudBackupAllowed(target), /Cloud backup is paused/);
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
 test('atomic restore rolls back every table and the safety marker after an injected insert failure', async () => {
   const { source, payload } = await createCompleteRestoreFixture();
   const target = new NodeSqliteAdapter();
