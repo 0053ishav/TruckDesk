@@ -534,6 +534,18 @@ async function uploadLocalRecords(
   }
 }
 
+async function pullUntilCaughtUp(
+  database: Db, supabase: SupabaseClient<Database>, workspaceId: string,
+): Promise<{ received: number; caughtUp: boolean }> {
+  let received = 0;
+  for (let page = 0; page < 10; page += 1) {
+    const result = await pullWorkspaceChangesToInbox(database, supabase, workspaceId, 200);
+    received += result.received;
+    if (result.received < 200) return { received, caughtUp: true };
+  }
+  return { received, caughtUp: false };
+}
+
 export type AutomaticSyncResult = {
   uploaded: boolean;
   downloaded: number;
@@ -568,15 +580,23 @@ export async function runAutomaticWorkspaceSync(
     state = { user_id: userId, workspace_id: workspaceId, device_id: deviceId };
   }
 
-  const firstPull = await pullWorkspaceChangesToInbox(database, supabase, workspaceId);
-  let downloaded = firstPull.received;
+  const firstPull = await pullUntilCaughtUp(database, supabase, workspaceId);
+  const downloaded = firstPull.received;
   let applied = await applyPendingChanges(database, workspaceId);
-  await restorePendingDeletes(database, supabase, workspaceId);
-  await uploadLocalRecords(database, supabase, workspaceId, state.device_id);
+  const unresolvedBeforeUpload = await database.getFirstAsync<{ count: number }>(
+    'SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL',
+    workspaceId,
+  );
+  let uploaded = false;
+  if (firstPull.caughtUp && (unresolvedBeforeUpload?.count ?? 0) === 0) {
+    await restorePendingDeletes(database, supabase, workspaceId);
+    await uploadLocalRecords(database, supabase, workspaceId, state.device_id);
+    uploaded = true;
+  }
 
   // Read back server-confirmed writes and any edits that won a concurrent race.
-  const secondPull = await pullWorkspaceChangesToInbox(database, supabase, workspaceId);
-  downloaded += secondPull.received;
+  const secondPull = await pullUntilCaughtUp(database, supabase, workspaceId);
+  const totalDownloaded = downloaded + secondPull.received;
   applied += await applyPendingChanges(database, workspaceId);
 
   const syncedAt = new Date().toISOString();
@@ -584,11 +604,11 @@ export async function runAutomaticWorkspaceSync(
     database.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL', workspaceId),
     database.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM sync_outbox WHERE delivered_at IS NULL'),
   ]);
-  if ((pendingInbox?.count ?? 0) === 0 && (pendingOutbox?.count ?? 0) === 0) {
+  if (firstPull.caughtUp && secondPull.caughtUp && (pendingInbox?.count ?? 0) === 0 && (pendingOutbox?.count ?? 0) === 0) {
     await database.runAsync(
       'UPDATE sync_runtime_state SET last_successful_sync_at = ? WHERE id = 1',
       syncedAt,
     );
   }
-  return { uploaded: true, downloaded, applied, syncedAt };
+  return { uploaded, downloaded: totalDownloaded, applied, syncedAt };
 }
