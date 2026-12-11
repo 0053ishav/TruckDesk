@@ -1,4 +1,4 @@
-import { withSupabase } from "npm:@supabase/server@1";
+import { withSupabase } from "@supabase/server";
 type BootstrapBody={displayName?:unknown;workspaceName?:unknown};
 type ClerkUser={primary_email_address_id?:string|null;email_addresses?:Array<{id:string;email_address:string;verification?:{status?:string}}>} ;
 function json(body:Record<string,unknown>,status=200){return Response.json(body,{status});}

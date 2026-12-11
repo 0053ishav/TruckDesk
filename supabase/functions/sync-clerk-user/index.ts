@@ -1,4 +1,4 @@
-import { withSupabase } from "npm:@supabase/server@1";
+import { withSupabase } from "@supabase/server";
 type ClerkUser = { id?: string; primary_email_address_id?: string | null; email_addresses?: Array<{id:string;email_address:string;verification?:{status?:string}}>; first_name?:string|null; last_name?:string|null };
 class IdentityError extends Error { constructor(message:string, readonly status:number){super(message);} }
 function json(body:Record<string,unknown>,status=200){return Response.json(body,{status});}
