@@ -95,7 +95,7 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     if (value.databaseSchemaVersion !== 11) fail('format version 1 requires database schema version 11.');
   } else if (value.formatVersion === 2) {
     exactKeys(value, ['format', 'formatVersion', 'sourceDeviceId', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
-    if (![12, 13, 14, 15].includes(value.databaseSchemaVersion as number)) fail('format version 2 requires database schema version 12 or newer.');
+    if (![12, 13, 14, 15, 16].includes(value.databaseSchemaVersion as number)) fail('format version 2 requires database schema version 12 or newer.');
     if (value.sourceDeviceId !== null &&
         (typeof value.sourceDeviceId !== 'string' ||
          !/^[A-Za-z0-9._:-]{1,180}$/.test(value.sourceDeviceId))) {
@@ -109,14 +109,18 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
   if (!isObject(value.data)) fail('data must be an object.');
   exactKeys(value.data, TABLE_KEYS, 'data');
 
-  const trucks = rows(value.data, 'trucks', ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at']);
+  const hasFinancialVoids = Number(value.databaseSchemaVersion) >= 15;
+  const hasVehicleArchiveState = Number(value.databaseSchemaVersion) >= 16;
+  const trucks = rows(value.data, 'trucks', hasVehicleArchiveState
+    ? ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active']
+    : ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at']);
   const drivers = rows(value.data, 'drivers', ['id', 'name', 'phone', 'notes', 'is_active', 'created_at', 'updated_at']);
   const assignments = rows(value.data, 'truckDriverAssignments', ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at']);
   const trips = rows(value.data, 'trips', ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at']);
-  const collections = rows(value.data, 'tripCollections', value.databaseSchemaVersion === 15 ? ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at']);
-  const expenses = rows(value.data, 'tripExpenses', value.databaseSchemaVersion === 15 ? ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at']);
-  const settlements = rows(value.data, 'driverSettlements', value.databaseSchemaVersion === 15 ? ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at']);
-  const payments = rows(value.data, 'driverSettlementPayments', value.databaseSchemaVersion === 15 ? ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'] : ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at']);
+  const collections = rows(value.data, 'tripCollections', hasFinancialVoids ? ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at']);
+  const expenses = rows(value.data, 'tripExpenses', hasFinancialVoids ? ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at']);
+  const settlements = rows(value.data, 'driverSettlements', hasFinancialVoids ? ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at']);
+  const payments = rows(value.data, 'driverSettlementPayments', hasFinancialVoids ? ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'] : ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at']);
 
   const truckIds = new Set(trucks.map((row) => row.id as string));
   const driverIds = new Set(drivers.map((row) => row.id as string));
@@ -124,7 +128,10 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
   const settlementIds = new Set(settlements.map((row) => row.id as string));
   const settlementTrips = new Set<string>();
 
-  trucks.forEach((row, i) => validateCommon(row, `trucks[${i}]`, { text: ['registration_number'], nullableText: ['nickname', 'notes'], timestamps: ['created_at', 'updated_at'] }));
+  trucks.forEach((row, i) => {
+    validateCommon(row, `trucks[${i}]`, { text: ['registration_number'], nullableText: ['nickname', 'notes'], timestamps: ['created_at', 'updated_at'] });
+    if (hasVehicleArchiveState && row.is_active !== 0 && row.is_active !== 1) fail(`trucks[${i}].is_active must be 0 or 1.`);
+  });
   drivers.forEach((row, i) => {
     validateCommon(row, `drivers[${i}]`, { text: ['name'], nullableText: ['phone', 'notes'], timestamps: ['created_at', 'updated_at'] });
     if (row.is_active !== 0 && row.is_active !== 1) fail(`drivers[${i}].is_active must be 0 or 1.`);
@@ -142,35 +149,35 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     if (!['in_progress', 'completed', 'cancelled'].includes(row.status as string)) fail(`trips[${i}].status is invalid.`);
   });
   collections.forEach((row, i) => {
-    validateCommon(row, `tripCollections[${i}]`, { text: ['trip_id'], nullableText: value.databaseSchemaVersion === 15 ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: value.databaseSchemaVersion === 15 ? ['voided_at'] : [] });
+    validateCommon(row, `tripCollections[${i}]`, { text: ['trip_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: hasFinancialVoids ? ['voided_at'] : [] });
     date(row.collected_at, `tripCollections[${i}].collected_at`);
     money(row.amount_paise, `tripCollections[${i}].amount_paise`, false);
     if (!tripIds.has(row.trip_id as string)) fail(`tripCollections[${i}] references a missing trip.`);
     if (!['advance', 'subsequent'].includes(row.collection_type as string)) fail(`tripCollections[${i}].collection_type is invalid.`);
   });
   expenses.forEach((row, i) => {
-    validateCommon(row, `tripExpenses[${i}]`, { text: ['trip_id'], nullableText: value.databaseSchemaVersion === 15 ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: value.databaseSchemaVersion === 15 ? ['voided_at'] : [] });
+    validateCommon(row, `tripExpenses[${i}]`, { text: ['trip_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: hasFinancialVoids ? ['voided_at'] : [] });
     date(row.incurred_at, `tripExpenses[${i}].incurred_at`);
     money(row.amount_paise, `tripExpenses[${i}].amount_paise`, false);
     if (!tripIds.has(row.trip_id as string)) fail(`tripExpenses[${i}] references a missing trip.`);
     if (!['diesel', 'toll', 'driver_allowance', 'food', 'loading_unloading', 'repair_maintenance', 'other'].includes(row.category as string)) fail(`tripExpenses[${i}].category is invalid.`);
   });
   settlements.forEach((row, i) => {
-    validateCommon(row, `driverSettlements[${i}]`, { text: ['trip_id'], nullableText: value.databaseSchemaVersion === 15 ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: value.databaseSchemaVersion === 15 ? ['voided_at'] : [] });
+    validateCommon(row, `driverSettlements[${i}]`, { text: ['trip_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: hasFinancialVoids ? ['voided_at'] : [] });
     money(row.amount_due_paise, `driverSettlements[${i}].amount_due_paise`, true);
     if (!tripIds.has(row.trip_id as string)) fail(`driverSettlements[${i}] references a missing trip.`);
-    if (value.databaseSchemaVersion !== 15 || !row.voided_at) {
+    if (!hasFinancialVoids || !row.voided_at) {
       if (settlementTrips.has(row.trip_id as string)) fail(`multiple active driver settlements reference trip "${row.trip_id}".`);
       settlementTrips.add(row.trip_id as string);
     }
   });
   const paymentTotals = new Map<string, number>();
   payments.forEach((row, i) => {
-    validateCommon(row, `driverSettlementPayments[${i}]`, { text: ['settlement_id'], nullableText: value.databaseSchemaVersion === 15 ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at'], nullableTimestamps: value.databaseSchemaVersion === 15 ? ['voided_at'] : [] });
+    validateCommon(row, `driverSettlementPayments[${i}]`, { text: ['settlement_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at'], nullableTimestamps: hasFinancialVoids ? ['voided_at'] : [] });
     date(row.paid_at, `driverSettlementPayments[${i}].paid_at`);
     money(row.amount_paise, `driverSettlementPayments[${i}].amount_paise`, false);
     if (!settlementIds.has(row.settlement_id as string)) fail(`driverSettlementPayments[${i}] references a missing settlement.`);
-    const next = (paymentTotals.get(row.settlement_id as string) ?? 0) + (value.databaseSchemaVersion === 15 && row.voided_at ? 0 : row.amount_paise as number);
+    const next = (paymentTotals.get(row.settlement_id as string) ?? 0) + (hasFinancialVoids && row.voided_at ? 0 : row.amount_paise as number);
     if (!Number.isSafeInteger(next)) fail(`payments for settlement "${row.settlement_id}" exceed safe integer paise.`);
     paymentTotals.set(row.settlement_id as string, next);
   });
