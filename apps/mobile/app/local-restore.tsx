@@ -22,6 +22,7 @@ import {
   type LocalRestoreTargetStatus,
 } from '@/lib/local-export-restore';
 import { verifyCurrentOwnerWorkspace } from '@/lib/restore-owner';
+import { reconcileRestoredCloudBackup } from '@/lib/cloud-reconciliation';
 import { useAuth } from '@/lib/auth';
 
 function formatRupees(paise: number): string {
@@ -63,6 +64,7 @@ export default function LocalRestoreScreen() {
   const [targetLoading, setTargetLoading] = useState(true);
   const [fileLoading, setFileLoading] = useState(false);
   const [restoreLoading, setRestoreLoading] = useState(false);
+  const [reconcileLoading, setReconcileLoading] = useState(false);
   const [fileSelected, setFileSelected] = useState(false);
   const [preview, setPreview] = useState<LocalRestorePreview | null>(null);
   const [payload, setPayload] = useState<unknown>(null);
@@ -156,6 +158,37 @@ export default function LocalRestoreScreen() {
     }
   }
 
+  async function performCloudReconciliation() {
+    if (!result?.cloudReconciliationAvailable || !session || !workspaceId || isWorkspaceOwner !== true) {
+      setError('This restore has no usable source-device identity or verified owner session.');
+      return;
+    }
+    setReconcileLoading(true);
+    setError('');
+    try {
+      await verifyCurrentOwnerWorkspace(workspaceId);
+      await reconcileRestoredCloudBackup(database, session.user.id, workspaceId);
+      setResult({ ...result, cloudBackupPaused: false, cloudReconciliationAvailable: false });
+    } catch (reason) {
+      setError(reason instanceof Error
+        ? reason.message
+        : 'Cloud reconciliation could not be completed. Backup remains paused; retry after reviewing the message.');
+    } finally {
+      setReconcileLoading(false);
+    }
+  }
+
+  function confirmCloudReconciliation() {
+    Alert.alert(
+      'Reconcile with this cloud workspace?',
+      'Truck Desk will compare the restored records using their original device-scoped source keys, then rebuild local cloud checkpoints. Existing cloud changes or mismatched records will stop the process. The cloud-backup safety lock is removed only after every ledger completes successfully.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Reconcile cloud records', onPress: () => { void performCloudReconciliation(); } },
+      ],
+    );
+  }
+
   function confirmRestore() {
     Alert.alert(
       'Restore these business records?',
@@ -238,6 +271,7 @@ export default function LocalRestoreScreen() {
         <View style={styles.card}>
           <Text style={styles.cardTitle}>3. Review before restore</Text>
           <Text style={styles.metaText}>Exported {formatTimestamp(preview.exportedAt)} · Schema v{preview.databaseSchemaVersion}</Text>
+          <Text style={styles.metaText}>{preview.cloudReconciliationAvailable ? 'Original cloud backup identity found.' : 'No original device identity; automatic cloud reconciliation will not be available.'}</Text>
           <Text style={styles.sectionLabel}>RECORDS TO RESTORE</Text>
           <CountRow label="Trucks" count={preview.counts.trucks} />
           <CountRow label="Drivers" count={preview.counts.drivers} />
@@ -282,9 +316,30 @@ export default function LocalRestoreScreen() {
           <MoneyRow label="Trip expenses" amount={result.totalsPaise.expenses} />
           <MoneyRow label="Driver amount due" amount={result.totalsPaise.driverDue} />
           <MoneyRow label="Driver payments" amount={result.totalsPaise.driverPayments} />
-          <Text style={styles.warningText}>
-            Cloud backup is paused. Do not attempt to back up restored records until cloud reconciliation is available.
-          </Text>
+          {result.cloudBackupPaused && result.cloudReconciliationAvailable ? (
+            <>
+              <Text style={styles.warningText}>
+                Cloud backup is paused. Reconciliation will verify each source-keyed record before re-enabling backup.
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                disabled={reconcileLoading || !ownerReady}
+                onPress={confirmCloudReconciliation}
+                style={({ pressed }) => [styles.primaryButton, pressed && styles.buttonMuted]}
+              >
+                {reconcileLoading ? <ActivityIndicator color="#FFFFFF" size="small" /> : null}
+                <Text style={styles.primaryButtonText}>
+                  {reconcileLoading ? 'Reconciling cloud records…' : 'Reconcile and link cloud records'}
+                </Text>
+              </Pressable>
+            </>
+          ) : result.cloudBackupPaused ? (
+            <Text style={styles.warningText}>
+              This export has no original device identity. Automatic reconciliation is unsafe; cloud backup remains paused. Do not create cloud copies manually until the existing workspace records have been reviewed.
+            </Text>
+          ) : (
+            <Text style={styles.readyText}>Cloud reconciliation completed. Existing source-keyed records are linked and normal backup is enabled.</Text>
+          )}
         </View>
       ) : null}
     </ScrollView>
