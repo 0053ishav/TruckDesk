@@ -331,11 +331,13 @@ async function syncLocalRow(
   }
 
   const client = supabase as unknown as SupabaseClient<any>;
+  const selectedColumns = entity === 'assignment' ? 'id, created_at' : 'id, updated_at, created_at';
   const { data: remote, error: readError } = await client.from(table).select('*')
     .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
   if (readError) throw readError;
 
   if (!remote) {
+    if (mapping.last_remote_updated_at) return; // A cloud deletion is authoritative; do not recreate it.
     const insertPayload = {
       ...cloudPayload,
       id: mapping.remote_id,
@@ -344,7 +346,7 @@ async function syncLocalRow(
     };
     const { error } = await client.from(table).insert(insertPayload);
     if (error) {
-      const { data: recovered, error: recoverError } = await client.from(table).select('id, updated_at, created_at')
+      const { data: recovered, error: recoverError } = await client.from(table).select(selectedColumns)
         .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
       if (recoverError || !recovered) throw error;
       await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(recovered.updated_at ?? recovered.created_at ?? localUpdatedAt));
@@ -356,7 +358,6 @@ async function syncLocalRow(
     }
   } else {
     const remoteUpdatedAt = String(remote.updated_at ?? remote.created_at ?? remote.assigned_from ?? '');
-    if (!remote && mapping.last_remote_updated_at) return; // A cloud deletion is authoritative; do not recreate it.
     if (mapping.last_remote_updated_at && remoteUpdatedAt !== mapping.last_remote_updated_at) {
       return; // Cloud wins; the second pull applies the newer server version.
     }
@@ -365,7 +366,6 @@ async function syncLocalRow(
       let updateQuery = client.from(table).update(updatePayload).eq('id', mapping.remote_id).eq('workspace_id', workspaceId);
       if (remote.updated_at) updateQuery = updateQuery.eq('updated_at', remote.updated_at);
       else if (remote.created_at) updateQuery = updateQuery.eq('created_at', remote.created_at);
-      const selectedColumns = entity === 'assignment' ? 'id, created_at' : 'id, updated_at, created_at';
       const { data: updated, error } = await updateQuery.select(selectedColumns).maybeSingle();
       if (error) throw error;
       if (!updated) return; // Another device won the race; the next pull applies it.
