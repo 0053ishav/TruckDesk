@@ -520,7 +520,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       OR NEW.amount_due_paise < COALESCE((
         SELECT SUM(amount_paise) FROM driver_settlement_payments
         WHERE settlement_id = OLD.id AND voided_at IS NULL
-      ), 0)
+      ), 0))
     BEGIN
       SELECT RAISE(ABORT, 'driver settlement due cannot be below active payments already recorded');
     END;
@@ -537,7 +537,7 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       ), 0) + NEW.amount_paise > COALESCE((
         SELECT amount_due_paise FROM driver_settlements
         WHERE id = NEW.settlement_id AND voided_at IS NULL
-      ), -1)
+      ), -1))
     BEGIN
       SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed active amount due');
     END;
