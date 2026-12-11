@@ -338,6 +338,7 @@ test('local export validator rejects unsafe money and driver payments above sett
       destination: 'Delhi',
       tripDate: '2026-12-11',
       agreedFreightPaise: 100000,
+      notes: '',
     });
     const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 1000, note: '' });
     const valid = await exportLocalBusinessData(database);
