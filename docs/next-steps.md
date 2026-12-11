@@ -58,7 +58,7 @@ The Android app remains SQLite-first and has separate, explicit one-way cloud ba
 
 Backup uses stable device-scoped source keys, account binding, per-record checkpoints and conflict checks. Repeated attempts are designed to be idempotent. Cloud-side voids are preserved; mobile backup does not unvoid or overwrite them. Local edits/deletions after backup pause the operation rather than silently rewriting financial history.
 
-Android Settings → Data & Privacy now offers a versioned JSON-text export of all eight local operational tables, including assignment history. It is shared through the Android share sheet. It is not yet a downloadable attachment or import/restore workflow; the receiving app's completeness cannot be verified.
+Android Settings → Data & Privacy now exports all eight local operational tables, including assignment history, as a versioned JSON file on Android (user-selected folder) and JSON text on iOS/web. Version 2 preserves the opaque source-device ID needed for safe cloud reconciliation, but does not export account/workspace identity or backup checkpoints. Android native restore is owner-only, atomic and limited to an empty database.
 
 Cloud backup remains deliberately one-way and partial. Assignment history is not included in cloud backup, web edits are not downloaded to Android, and restoring to a replacement device is not supported. Do not delete local SQLite data or rely on the cloud copy as the only business record.
 
@@ -88,10 +88,10 @@ For Android native verification, use the CI debug-APK job and then install/test 
 
 1. Verify the local export and current financial reconciliation on a physical Android device.
 2. Complete native Android CI/APK verification.
-3. Guarded restore validation and the atomic restore engine are implemented; see [restore-safety-design.md](./restore-safety-design.md). The engine restores only into an empty schema-v11 database, verifies row counts and foreign keys, returns reconciliation totals, and sets the durable cloud-backup lock in the same transaction. Rollback, non-empty-target and checkpoint-state rejection are covered by tests.
+3. Guarded restore validation and the atomic restore engine are implemented; see [restore-safety-design.md](./restore-safety-design.md). The engine restores only into an empty schema-v12 database, verifies row counts and foreign keys, returns reconciliation totals, and sets the durable cloud-backup lock in the same transaction. Rollback, non-empty-target and checkpoint-state rejection are covered by tests.
 4. Complete CI and physical Android verification of the owner-only restore workflow: file selection/cancellation, invalid files, manager/viewer denial, owner confirmation, successful restore, restart persistence and cloud-backup blocking. Do not add merge or overwrite.
 5. Extend file-based export to iOS/web and verify large-export behavior. Android now writes a timestamped JSON file to a user-selected folder.
-6. Complete cloud reconciliation, recovery and data deletion procedures before production use.
+6. Owner-confirmed cloud reconciliation is now implemented for version 2 exports with a source-device ID. It replays profile, trip, collection, expense and settlement/payment backups in dependency order and clears the safety lock only after all checks succeed. Version 1 exports without device provenance remain local-only. Complete recovery and data deletion procedures before production use.
 
 ## Safety
 
