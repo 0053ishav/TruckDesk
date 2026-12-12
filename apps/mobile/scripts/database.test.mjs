@@ -286,7 +286,8 @@ test('automatic sync uploads a driver payment void using its mutable void timest
     const pendingBeforeSync = await database.getFirstAsync(
       "SELECT COUNT(*) AS count FROM sync_outbox WHERE entity_type = 'driver_settlement_payment' AND delivered_at IS NULL",
     );
-    assert.equal(pendingBeforeSync.count, 1);
+    // Both the original payment insert and the later void update must be queued.
+    assert.equal(pendingBeforeSync.count, 2);
 
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', workspaceId);
 
