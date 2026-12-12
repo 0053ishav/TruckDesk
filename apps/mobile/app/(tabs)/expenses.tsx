@@ -274,10 +274,10 @@ export default function ExpensesScreen() {
                   </View>
                   <Text style={styles.fieldLabel}>AMOUNT ({selectedTrip?.currencyCode ?? 'INR'})</Text>
                   <TextInput
-                    accessibilityLabel="Expense amount in rupees"
+                    accessibilityLabel={`Expense amount in ${selectedTrip?.currencyCode ?? "INR"}`}
                     value={amount}
                     onChangeText={setAmount}
-                    placeholder="e.g. 2500.00"
+                    placeholder={selectedTrip?.currencyCode === "JPY" ? "e.g. 2500" : selectedTrip?.currencyCode === "BHD" || selectedTrip?.currencyCode === "KWD" ? "e.g. 2500.125" : "e.g. 2500.00"}
                     keyboardType="decimal-pad"
                     style={styles.input}
                   />
