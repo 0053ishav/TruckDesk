@@ -984,7 +984,8 @@ export async function createTrip(
   ) {
     throw new Error('Enter a valid trip date.');
   }
-  if (!SUPPORTED_CURRENCIES.includes(input.currencyCode)) throw new Error('Choose a supported trip currency.');\n  if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
+  if (!SUPPORTED_CURRENCIES.includes(input.currencyCode)) throw new Error('Choose a supported trip currency.');
+  if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
     throw new Error('Enter a valid freight amount in rupees.');
   }
 
