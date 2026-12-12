@@ -136,8 +136,8 @@ async function matchOrUseRemoteId(db: any, entity: Entity, p: Record<string, any
     if (truckId && driverId) {
       const matches = await db.getAllAsync(
         `SELECT id FROM trips WHERE truck_id = ? AND driver_id = ? AND origin = ?
-          AND destination = ? AND trip_date = ? AND agreed_freight_paise = ?`,
-        truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise,
+          AND destination = ? AND trip_date = ? AND agreed_freight_paise = ? AND currency_code = ?`,
+        truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise, p.currency_code ?? 'INR',
       );
       if (matches.length > 1) throw new Error('More than one local trip matches a cloud trip. Sync paused to avoid duplicating or merging trip history.');
       if (matches.length === 1) return matches[0].id;
@@ -251,10 +251,10 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     await db.runAsync(
       `INSERT INTO trips (id, truck_id, driver_id, origin, destination, trip_date, agreed_freight_paise,
         status, notes, completed_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET truck_id=excluded.truck_id, driver_id=excluded.driver_id,
          origin=excluded.origin, destination=excluded.destination, trip_date=excluded.trip_date,
-         agreed_freight_paise=excluded.agreed_freight_paise, status=excluded.status, notes=excluded.notes,
+         agreed_freight_paise=excluded.agreed_freight_paise, currency_code=excluded.currency_code, status=excluded.status, notes=excluded.notes,
          completed_at=excluded.completed_at, updated_at=excluded.updated_at`,
       localId, truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise,
       p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at,
@@ -500,7 +500,7 @@ async function uploadLocalRecords(
     if (!vehicle || !driver) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'trip', r.id, r.updated_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id, origin: r.origin, destination: r.destination,
-      start_date: r.trip_date, status: r.status, agreed_freight_paise: r.agreed_freight_paise,
+      start_date: r.trip_date, status: r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
       notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at,
     });
   }
