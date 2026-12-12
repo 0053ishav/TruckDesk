@@ -78,6 +78,7 @@ export default async function DashboardPage() {
     outstandingByCurrency.set(currency, (outstandingByCurrency.get(currency) ?? 0) + Math.max(0, trip.agreed_freight_paise - (collectedByTrip.get(trip.id) ?? 0)));
   }
   for (const expense of expenses) {
+    if (!expense.trip_id) continue;
     const currency = currencyByTrip.get(expense.trip_id) ?? "INR";
     expensesByCurrency.set(currency, (expensesByCurrency.get(currency) ?? 0) + expense.amount_paise);
   }
@@ -85,7 +86,7 @@ export default async function DashboardPage() {
   const activity = [
     ...trips.map((trip) => ({ id: "trip-" + trip.id, title: trip.status === "completed" ? "Trip completed" : "Trip recorded", description: trip.origin + " → " + trip.destination, date: trip.start_date, amount: trip.agreed_freight_paise, currencyCode: trip.currency_code || "INR", kind: "trip" })),
     ...collections.map((item, index) => ({ id: "collection-" + index + "-" + item.trip_id, title: "Freight collection", description: "Payment received against a trip", date: item.collection_date, amount: item.amount_paise, currencyCode: currencyByTrip.get(item.trip_id) ?? "INR", kind: "collection" })),
-    ...expenses.map((item) => ({ id: "expense-" + item.id, title: "Expense recorded · " + item.category, description: item.notes || "Trip operating expense", date: item.expense_date, amount: item.amount_paise, currencyCode: currencyByTrip.get(item.trip_id) ?? "INR", kind: "expense" })),
+    ...expenses.filter((item) => item.trip_id !== null).map((item) => ({ id: "expense-" + item.id, title: "Expense recorded · " + item.category, description: item.notes || "Trip operating expense", date: item.expense_date, amount: item.amount_paise, currencyCode: currencyByTrip.get(item.trip_id!) ?? "INR", kind: "expense" })),
   ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
   return (
