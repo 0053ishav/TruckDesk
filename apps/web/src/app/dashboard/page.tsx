@@ -46,7 +46,7 @@ export default async function DashboardPage() {
     supabase.from("vehicle_driver_assignments").select("vehicle_id, driver_id").eq("workspace_id", workspaceId).is("assigned_to", null),
     supabase.from("trips").select("id, origin, destination, start_date, status, agreed_freight_paise, vehicle_id, driver_id").eq("workspace_id", workspaceId).order("start_date", { ascending: false }),
     supabase.from("trip_collections").select("trip_id, amount_paise, collection_date").eq("workspace_id", workspaceId).is("voided_at", null),
-    supabase.from("expenses").select("id, category, amount_paise, expense_date, trip_id, notes").eq("workspace_id", workspaceId).is("voided_at", null).order("expense_date", { ascending: false }),
+    supabase.from("expenses").select("id, category, amount_paise, expense_date, trip_id, notes").eq("workspace_id", workspaceId).not("trip_id", "is", null).is("voided_at", null).order("expense_date", { ascending: false }),
   ]);
 
   const vehicles = vehiclesResult.data ?? [];
