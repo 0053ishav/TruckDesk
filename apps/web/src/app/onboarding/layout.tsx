@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
 import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 
-export const dynamic = "force-dynamic";
 
 export default async function OnboardingLayout({ children }: { children: ReactNode }) {
+  await connection();
   const { userId } = await auth();
 
   if (!userId) {
