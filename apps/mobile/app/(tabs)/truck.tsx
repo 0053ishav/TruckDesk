@@ -165,9 +165,6 @@ export default function TruckScreen() {
         <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme} darkMode={darkMode}
           options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
           onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save appearance.')); }} />
-        <PreferenceChoices title="Preferred display currency" description="Currency shown on your account profile only; it never changes recorded amounts." selected={preferences.displayCurrency} darkMode={darkMode}
-          options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
-          onSelect={(value) => { void preferences.setDisplayCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save display currency.')); }} />
         <PreferenceChoices title="Default currency for new trips" description={isWorkspaceOwner ? "New trips start with this currency. You can choose another currency on each trip." : "Only the workspace owner can change this default."} selected={preferences.businessCurrency} darkMode={darkMode}
           options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
           onSelect={(value) => { if (isWorkspaceOwner) void preferences.setBusinessCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save business currency.')); }} />
