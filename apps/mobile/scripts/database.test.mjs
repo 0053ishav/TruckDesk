@@ -1081,7 +1081,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -1266,7 +1266,7 @@ test('version 5 to 10 migrations add account-bound backup metadata without chang
     );
     const profileAfter = await getTruckDriverProfile(database);
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(stateTable.name, 'cloud_backup_state');
     assert.equal(recordsTable.name, 'cloud_backup_records');
     assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
@@ -1314,7 +1314,7 @@ test('version 6 to 10 migrations add trip and collection backup checkpoints with
       'SELECT user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
     assert.equal(trip.origin, 'Panipat');
     assert.equal(trip.destination, 'Delhi');
@@ -1375,7 +1375,7 @@ test('version 7 to 10 migration adds collection backup checkpoints without chang
       'SELECT last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(checkpointTable.name, 'cloud_trip_collection_backup_records');
     assert.equal(collection.trip_id, 'trip-collection-backup');
     assert.equal(collection.amount_paise, 25000);
@@ -1659,7 +1659,7 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
     );
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(state.last_expense_backup_at, null);
     assert.equal(state.last_driver_settlement_backup_at, null);
     assert.equal(settlement.amount_due_paise, 800000);
@@ -2228,7 +2228,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -2457,7 +2457,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
@@ -2636,12 +2636,13 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     assert.equal(await getTruckDriverProfile(target), null);
 
     const restoredTrip = await target.getFirstAsync(
-      'SELECT id, origin, destination, agreed_freight_paise FROM trips WHERE id = ?',
+      'SELECT id, origin, destination, agreed_freight_paise, currency_code FROM trips WHERE id = ?',
       tripId,
     );
     assert.equal(restoredTrip.id, tripId);
     assert.equal(restoredTrip.origin, 'Panipat');
     assert.equal(restoredTrip.agreed_freight_paise, 12500000);
+    assert.equal(restoredTrip.currency_code, 'INR');
 
     const safety = await target.getFirstAsync(
       'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
@@ -2665,7 +2666,9 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
   const legacy = structuredClone(payload);
   legacy.formatVersion = 1;
   legacy.databaseSchemaVersion = 11;
+  legacy.moneyUnit = 'INR paise';
   delete legacy.sourceDeviceId;
+  for (const row of legacy.data.trips) delete row.currency_code;
   for (const row of legacy.data.trucks) delete row.is_active;
   for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
     for (const row of legacy.data[key]) {
