@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, router } from 'expo-router';
 import {
   ActivityIndicator,
@@ -86,10 +86,15 @@ export default function TripCreateScreen() {
   const [form, setForm] = useState<CreateTripInput>(() => ({ ...emptyForm(), currencyCode: businessCurrency }));
   const [freightText, setFreightText] = useState('');
   const [currencyOptionsVisible, setCurrencyOptionsVisible] = useState(false);
+  const [currencyTouched, setCurrencyTouched] = useState(false);
   const [showDriverOptions, setShowDriverOptions] = useState(false);
   const [loadingDrivers, setLoadingDrivers] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    if (!currencyTouched) setForm((current) => ({ ...current, currencyCode: businessCurrency }));
+  }, [businessCurrency, currencyTouched]);
 
   useFocusEffect(
     useCallback(() => {
@@ -175,6 +180,7 @@ export default function TripCreateScreen() {
             {currencyOptionsVisible ? <View style={[styles.driverOptions, { backgroundColor: theme.surface, borderColor: theme.line }]}>
               {SUPPORTED_CURRENCIES.map((currency) => <Pressable key={currency} accessibilityRole="button" onPress={() => {
                 updateForm('currencyCode', currency as CurrencyCode);
+                setCurrencyTouched(true);
                 setFreightText('');
                 setCurrencyOptionsVisible(false);
               }} style={[styles.driverOption, form.currencyCode === currency && styles.driverOptionSelected]}>
