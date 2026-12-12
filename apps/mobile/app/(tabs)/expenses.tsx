@@ -311,7 +311,7 @@ export default function ExpensesScreen() {
                       <Text style={styles.expenseDate}>{formatDate(expense.expenseDate)}</Text>
                       {expense.note ? <Text style={styles.expenseNote}>{expense.note}</Text> : null}
                     </View>
-                    <Text style={styles.expenseAmount}>{formatMoney(expense.amountPaise)}</Text>
+                    <Text style={styles.expenseAmount}>{formatMoney(expense.amountPaise, selectedTrip?.currencyCode ?? 'INR')}</Text>
                   </View>
                   <View style={styles.expenseActions}>
                     <Pressable accessibilityRole="button" onPress={() => startEdit(expense)} style={styles.secondaryButton}>
