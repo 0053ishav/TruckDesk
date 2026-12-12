@@ -1,5 +1,15 @@
 import { clerkMiddleware } from "@clerk/nextjs/server";
+
 export default clerkMiddleware();
+
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  // Keep Clerk out of public pages so the homepage and legal pages can render
+  // without requiring Clerk server credentials.
+  matcher: [
+    "/dashboard(.*)",
+    "/onboarding(.*)",
+    "/vehicles(.*)",
+    "/login(.*)",
+    "/sign-up(.*)",
+  ],
 };
