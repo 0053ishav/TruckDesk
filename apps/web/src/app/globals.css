@@ -114,10 +114,12 @@ html[data-theme="dark"] {
   --color-td-sidebar-muted: var(--td-sidebar-muted);
   --color-td-success: var(--td-success);
   --color-td-success-soft: var(--td-success-soft);
+  --color-td-success-line: var(--td-success-line);
   --color-td-warning: var(--td-warning);
   --color-td-warning-soft: var(--td-warning-soft);
   --color-td-danger: var(--td-danger);
   --color-td-danger-soft: var(--td-danger-soft);
+  --color-td-danger-line: var(--td-danger-line);
   --color-td-info: var(--td-info);
   --color-td-info-soft: var(--td-info-soft);
   --color-td-focus: var(--td-focus);
