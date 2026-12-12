@@ -5,6 +5,9 @@ import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
 import { getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
+import { usePreferences } from '@/lib/preferences';
+import { useAppTheme } from '@/lib/theme';
+import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
 
 type ProfileSummary = {
   registrationNumber: string;
@@ -18,11 +21,13 @@ function SettingsRow({
   title,
   description,
   value,
+  darkMode = false,
 }: {
   icon: ComponentProps<typeof SymbolView>['name'];
   title: string;
   description: string;
   value?: string;
+  darkMode?: boolean;
 }) {
   return (
     <View style={styles.settingsRow}>
@@ -30,17 +35,46 @@ function SettingsRow({
         <SymbolView name={icon} tintColor="#536F91" size={19} />
       </View>
       <View style={styles.rowContent}>
-        <Text style={styles.rowTitle}>{title}</Text>
-        <Text style={styles.rowDescription}>{description}</Text>
+        <Text style={[styles.rowTitle, darkMode && styles.darkText]}>{title}</Text>
+        <Text style={[styles.rowDescription, darkMode && styles.darkMuted]}>{description}</Text>
       </View>
-      {value ? <Text style={styles.rowValue}>{value}</Text> : null}
+      {value ? <Text style={[styles.rowValue, darkMode && styles.darkMuted]}>{value}</Text> : null}
+    </View>
+  );
+}
+
+
+function PreferenceChoices({ title, description, selected, options, onSelect, darkMode = false }: {
+  title: string;
+  description: string;
+  selected: string;
+  options: readonly { label: string; value: string }[];
+  onSelect: (value: string) => void;
+  darkMode?: boolean;
+}) {
+  return (
+    <View style={styles.preferenceBlock}>
+      <Text style={[styles.rowTitle, darkMode && styles.darkText]}>{title}</Text>
+      <Text style={[styles.rowDescription, darkMode && styles.darkMuted]}>{description}</Text>
+      <View style={styles.preferenceOptions}>
+        {options.map((option) => (
+          <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: selected === option.value }}
+            onPress={() => onSelect(option.value)}
+            style={[styles.preferenceOption, selected === option.value && styles.preferenceOptionSelected]}>
+            <Text style={[styles.preferenceOptionText, darkMode && styles.darkMuted, selected === option.value && styles.preferenceOptionTextSelected]}>{option.label}</Text>
+          </Pressable>
+        ))}
+      </View>
     </View>
   );
 }
 
 export default function TruckScreen() {
   const database = useSQLiteContext();
-  const { session, signOut } = useAuth();
+  const { session, signOut, isWorkspaceOwner } = useAuth();
+  const preferences = usePreferences();
+  const theme = useAppTheme();
+  const darkMode = theme.page === '#0D1722';
   const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -72,21 +106,21 @@ export default function TruckScreen() {
   );
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <Text style={styles.eyebrow}>TRUCK DESK</Text>
-      <Text style={styles.title}>Settings</Text>
-      <Text style={styles.subtitle}>Manage your vehicle, driver and app information from one place.</Text>
+    <ScrollView style={[styles.screen, { backgroundColor: theme.page }]} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <Text style={[styles.eyebrow, darkMode && styles.darkMuted]}>TRUCK DESK</Text>
+      <Text style={[styles.title, darkMode && styles.darkText]}>Settings</Text>
+      <Text style={[styles.subtitle, darkMode && styles.darkMuted]}>Manage your vehicle, driver and app information from one place.</Text>
 
       {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
 
-      <View style={styles.section}>
+      <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <View style={styles.sectionHeading}>
           <View style={styles.sectionIcon}>
             <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={22} />
           </View>
           <View style={styles.sectionHeadingText}>
-            <Text style={styles.sectionTitle}>Truck & driver profile</Text>
-            <Text style={styles.sectionSubtitle}>Vehicle identity and assigned driver</Text>
+            <Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Truck & driver profile</Text>
+            <Text style={[styles.sectionSubtitle, darkMode && styles.darkMuted]}>Vehicle identity and assigned driver</Text>
           </View>
           <View style={[styles.statusTag, profile ? styles.savedTag : styles.setupTag]}>
             <Text style={[styles.statusTagText, profile ? styles.savedTagText : styles.setupTagText]}>
@@ -96,22 +130,22 @@ export default function TruckScreen() {
         </View>
 
         {loading ? (
-          <View style={styles.loading}><ActivityIndicator color="#315F91" /><Text style={styles.loadingText}>Loading profile…</Text></View>
+          <View style={styles.loading}><ActivityIndicator color="#315F91" /><Text style={[styles.loadingText, darkMode && styles.darkMuted]}>Loading profile…</Text></View>
         ) : profile ? (
-          <View style={styles.profileSummary}>
+          <View style={[styles.profileSummary, darkMode && styles.darkSubtle]}>
             <View style={styles.registrationRow}>
-              <Text style={styles.profileRegistration}>{profile.registrationNumber}</Text>
+              <Text style={[styles.profileRegistration, darkMode && styles.darkText]}>{profile.registrationNumber}</Text>
               <SymbolView name={{ ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' }} tintColor="#25845B" size={17} />
             </View>
-            {profile.nickname ? <Text style={styles.profileNickname}>{profile.nickname}</Text> : null}
+            {profile.nickname ? <Text style={[styles.profileNickname, darkMode && styles.darkMuted]}>{profile.nickname}</Text> : null}
             <View style={styles.profileDivider} />
-            <Text style={styles.profileMetaLabel}>ASSIGNED DRIVER</Text>
-            <Text style={styles.profileDriver}>{profile.driverName || 'Driver not set'}</Text>
-            {profile.driverPhone ? <Text style={styles.profilePhone}>{profile.driverPhone}</Text> : null}
+            <Text style={[styles.profileMetaLabel, darkMode && styles.darkMuted]}>ASSIGNED DRIVER</Text>
+            <Text style={[styles.profileDriver, darkMode && styles.darkText]}>{profile.driverName || 'Driver not set'}</Text>
+            {profile.driverPhone ? <Text style={[styles.profilePhone, darkMode && styles.darkMuted]}>{profile.driverPhone}</Text> : null}
           </View>
         ) : (
-          <View style={styles.emptyProfile}>
-            <Text style={styles.rowDescription}>Add your truck registration and assigned driver to get started.</Text>
+          <View style={[styles.emptyProfile, darkMode && styles.darkSubtle]}>
+            <Text style={[styles.rowDescription, darkMode && styles.darkMuted]}>Add your truck registration and assigned driver to get started.</Text>
           </View>
         )}
 
@@ -126,21 +160,26 @@ export default function TruckScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.settingsGroup}>
-        <Text style={styles.groupTitle}>PREFERENCES</Text>
-        <SettingsRow icon={{ ios: 'globe', android: 'language', web: 'language' }} title="Language" description="English is active · Hindi is planned" value="EN" />
-        <SettingsRow icon={{ ios: 'paintbrush.pointed', android: 'palette', web: 'palette' }} title="Appearance" description="Truck Desk light theme" value="LIGHT" />
+      <View style={[styles.settingsGroup, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+        <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>PREFERENCES</Text>
+        <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme} darkMode={darkMode}
+          options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
+          onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save appearance.')); }} />
+        <PreferenceChoices title="Default currency for new trips" description={isWorkspaceOwner ? "New trips start with this currency. You can choose another currency on each trip." : "Only the workspace owner can change this default."} selected={preferences.businessCurrency} darkMode={darkMode}
+          options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
+          onSelect={(value) => { if (isWorkspaceOwner) void preferences.setBusinessCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save business currency.')); }} />
+        <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Each trip keeps its own currency. Freight, collections, expenses and driver settlement entries use that trip currency. Truck Desk does not convert or combine different currencies.</Text>
       </View>
 
-      <View style={styles.settingsGroup}>
-        <Text style={styles.groupTitle}>VEHICLE MANAGEMENT</Text>
-        <SettingsRow icon={{ ios: 'doc.text', android: 'description', web: 'description' }} title="Documents & compliance" description="RC, insurance, fitness, permit and PUC records" value="PLANNED" />
-        <SettingsRow icon={{ ios: 'wrench.and.screwdriver', android: 'build', web: 'build' }} title="Maintenance" description="Service history, costs and next service reminders" value="PLANNED" />
+      <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
+        <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>VEHICLE MANAGEMENT</Text>
+        <SettingsRow icon={{ ios: 'doc.text', android: 'description', web: 'description' }} title="Documents & compliance" description="RC, insurance, fitness, permit and PUC records" value="PLANNED" darkMode={darkMode} />
+        <SettingsRow icon={{ ios: 'wrench.and.screwdriver', android: 'build', web: 'build' }} title="Maintenance" description="Service history, costs and next service reminders" value="PLANNED" darkMode={darkMode} />
       </View>
 
-      <View style={styles.settingsGroup}>
-        <Text style={styles.groupTitle}>ACCOUNT</Text>
-        <Text style={styles.accountEmail}>{session?.user.email ?? 'Signed-in owner'}</Text>
+      <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
+        <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>ACCOUNT</Text>
+        <Text style={[styles.accountEmail, darkMode && styles.darkText]}>{session?.user.email ?? 'Signed-in owner'}</Text>
         {signOutError ? <Text style={styles.errorText}>{signOutError}</Text> : null}
         <Pressable
           accessibilityRole="button"
@@ -156,10 +195,10 @@ export default function TruckScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.settingsGroup}>
-        <Text style={styles.groupTitle}>ABOUT</Text>
-        <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" />
-        <Text style={styles.aboutNote}>Built for owner-operated transport businesses. Financial figures are based on information entered by the owner and are not audited accounts or official compliance status.</Text>
+      <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
+        <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>ABOUT</Text>
+        <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" darkMode={darkMode} />
+        <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Built for owner-operated transport businesses. Financial figures are based on information entered by the owner and are not audited accounts or official compliance status.</Text>
       </View>
     </ScrollView>
   );
@@ -167,6 +206,11 @@ export default function TruckScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F6F9' },
+  darkScreen: { backgroundColor: '#0B1421' },
+  darkCard: { backgroundColor: '#111E2E', borderColor: '#29394B' },
+  darkSubtle: { backgroundColor: '#18283A' },
+  darkText: { color: '#E4EBF3' },
+  darkMuted: { color: '#9AABC0' },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 14 },
   eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
@@ -202,6 +246,12 @@ const styles = StyleSheet.create({
   settingsGroup: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', paddingHorizontal: 14, paddingVertical: 12, gap: 0 },
   groupTitle: { color: '#8290A3', fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginBottom: 5 },
   settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 64, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#F0F2F5' },
+  preferenceBlock: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F2F5', gap: 6 },
+  preferenceOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 5 },
+  preferenceOption: { borderWidth: 1, borderColor: '#E1E7EE', backgroundColor: '#F7F9FC', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 },
+  preferenceOptionSelected: { borderColor: '#315F91', backgroundColor: '#EAF1F8' },
+  preferenceOptionText: { color: '#718096', fontSize: 10, fontWeight: '800' },
+  preferenceOptionTextSelected: { color: '#244C75' },
   rowIcon: { width: 30, alignItems: 'center' },
   rowContent: { flex: 1, gap: 3 },
   rowTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },

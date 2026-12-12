@@ -1,6 +1,6 @@
 # Local business data export
 
-**Status:** Version 2 JSON export is available from Android Settings → Data & Privacy. Android saves a `.json` file into a folder selected through the system folder picker; other platforms currently share JSON text.
+**Status:** Version 3 JSON export is available from Android Settings → Data & Privacy. Android saves a `.json` file into a folder selected through the system folder picker; other platforms currently share JSON text.
 
 ## Purpose
 
@@ -17,20 +17,26 @@ Give the owner a portable copy of operational records stored in the Android SQLi
 - Driver settlement obligations.
 - Individual driver settlement payments.
 
-Amounts remain integer paise. Raw SQLite column names are retained so that the export preserves the underlying record shape.
+Each trip stores an ISO 4217 `currency_code`. Its freight, collections, trip expenses and driver settlement entries use that same currency. Amounts are stored as integer minor units at the precision of that currency. Truck Desk does not convert amounts or combine values from different currencies.
+
+Legacy SQLite column names such as `agreed_freight_paise` and `amount_paise` are retained for compatibility; in schema version 17 they represent currency-specific minor units, not necessarily INR paise.
 
 ## Format
 
 The JSON object includes:
-- `format`: `truck-desk-local-export`.
-- `formatVersion`: currently `2`.
-- `sourceDeviceId`: original device-scoped backup identity, or `null` when this device has never initialized cloud backup. This identifier is not an account or workspace credential.\n- `exportedAt`: UTC ISO timestamp.
-- `databaseSchemaVersion`: local SQLite schema version.
-- `moneyUnit`: `INR paise`.
-- `source`: `local-device-sqlite`.
-- `data`: the eight operational tables listed above.
 
-Device/account-specific cloud backup checkpoints are intentionally excluded. Version 1/schema-11 exports remain accepted for local restore, but have no source-device identity and therefore cannot use automatic cloud reconciliation.
+- `format`: `truck-desk-local-export`.
+- `formatVersion`: currently `3`.
+- `sourceDeviceId`: original device-scoped backup identity, or `null` when this device has never initialized cloud backup. This identifier is not an account or workspace credential.
+- `exportedAt`: UTC ISO timestamp.
+- `databaseSchemaVersion`: local SQLite schema version.
+- `moneyUnit`: `currency-specific minor units`.
+- `source`: `local-device-sqlite`.
+- `data`: the eight operational tables listed above, including each trip's `currency_code`.
+
+Version 3 supports schema 17. Version 2/schema 12–16 exports remain accepted as INR-only exports. Version 1/schema 11 exports remain accepted through a compatibility path and have no source-device identity, so they cannot use automatic cloud reconciliation. Older exports that do not contain trip currency are restored as INR.
+
+Device/account-specific cloud backup checkpoints are intentionally excluded.
 
 ## Current handoff
 
@@ -53,9 +59,12 @@ The owner should choose a trusted destination and avoid public chats or shared g
 
 ## Verification
 
-Automated SQLite tests verify that the export includes all eight operational tables, preserves paise values, includes assignment history, reports the schema version and excludes private cloud checkpoint tables.
-
+Automated SQLite tests verify that the export includes all eight operational tables, preserves currency-specific minor-unit values and trip currency codes, includes assignment history, reports schema version 17 and excludes private cloud checkpoint tables.
 
 ## Restore validation and cloud safety
 
-The app now includes a strict, side-effect-free validator for version 2/schema 12 and a compatibility validator for version 1/schema 11. It rejects unknown fields, unsupported versions, duplicate IDs, broken references, invalid paise values and driver payments above their settlement due. The atomic restore engine restores validated exports into an empty schema-v16 database only, adapting older schema-12–15 exports and preserving the schema-16 vehicle archive flag. It inserts all eight tables in dependency order, verifies row counts and foreign keys, returns counts plus financial totals, and sets the durable cloud-reconciliation marker in the same transaction. Injected insert failures are tested to roll back all rows and leave the marker clear. A native file-picker and restore screen is now available to verified workspace owners. It validates the selected JSON, previews counts and financial totals, asks for explicit confirmation, rechecks the signed-in user's owner membership with Supabase, and then invokes the atomic restore engine. The workspace ID is never imported from the file. Restored data remains local-only, and all cloud write/reconciliation helpers stop before cloud access while reconciliation is required. Version 2 preserves the original source-device ID without exporting account/workspace identity or checkpoints. The owner can explicitly reconcile by replaying the existing idempotent source-key reconciliation paths in dependency order; source-key and snapshot mismatches stop the process, partial retries remain guarded, and the safety marker is cleared only after every ledger succeeds. Version 1 files without a source-device ID remain permanently blocked from automatic reconciliation. Physical Android testing is still required.
+The strict validator supports version 3/schema 17, version 2/schema 12–16, and a compatibility path for version 1/schema 11. It rejects unknown fields, unsupported versions, duplicate IDs, broken references, invalid minor-unit amounts and driver payments above their settlement due. The atomic restore engine restores validated exports into an empty schema-17 database only, adapting older exports and defaulting trips without a currency field to INR. It inserts all eight tables in dependency order, verifies row counts and foreign keys, and sets the durable cloud-reconciliation marker in the same transaction.
+
+The native file-picker and restore screen validates the selected JSON, previews counts, asks for explicit confirmation, rechecks the signed-in user's owner membership with Supabase, and invokes the atomic restore engine. The workspace ID is never imported from the file. Restored data remains local-only, and all cloud write/reconciliation helpers stop before cloud access while reconciliation is required.
+
+Versions 2 and 3 preserve the original source-device ID without exporting account/workspace identity or checkpoints. The owner can explicitly reconcile by replaying the existing idempotent source-key reconciliation paths in dependency order; source-key and snapshot mismatches stop the process, partial retries remain guarded, and the safety marker is cleared only after every ledger succeeds. Version 1 files without a source-device ID remain permanently blocked from automatic reconciliation. Physical Android testing is still required.

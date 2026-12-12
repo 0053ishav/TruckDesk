@@ -11,11 +11,12 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
+import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAppTheme } from '@/lib/theme';
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
-import { formatRupeeInput } from '@/lib/money-input';
 import {
   listDriverSettlements,
   listTripCollections,
@@ -37,21 +38,10 @@ function localDateString(): string {
   return `${year}-${month}-${day}`;
 }
 
-function rupeesToPaise(value: string): number | null {
-  const normalized = value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
-  const [rupees, paise = ''] = normalized.split('.');
-  const amount = Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
-  return Number.isSafeInteger(amount) ? amount : null;
+function formatMoney(amountMinorUnits: number, currency: import('@truck-desk/domain').CurrencyCode): string {
+  return formatCurrency(amountMinorUnits, currency);
 }
 
-function formatMoney(paise: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 2,
-  }).format(paise / 100);
-}
 
 function formatTripDate(value: string): string {
   return new Date(`${value.slice(0, 10)}T00:00:00`).toLocaleDateString('en-IN', {
@@ -83,7 +73,7 @@ function FormField({
         accessibilityLabel={label}
         returnKeyType="done"
         value={value}
-        onChangeText={keyboardType === 'decimal-pad' ? (text) => onChangeText(formatRupeeInput(text)) : onChangeText}
+        onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor="#A0AAB7"
         keyboardType={keyboardType}
@@ -125,6 +115,7 @@ export function TripCard({
   onAddSettlementPayment: (settlementId: string, amountPaise: number, paidDate: string, note: string) => Promise<void>;
 }) {
   const { showAlert } = useAppAlert();
+  const theme = useAppTheme();
   const active = trip.status === 'in_progress';
   const [showCollectionForm, setShowCollectionForm] = useState(false);
   const [collectionAmount, setCollectionAmount] = useState('');
@@ -134,7 +125,7 @@ export function TripCard({
   const [savingCollection, setSavingCollection] = useState(false);
   const [showSettlementForm, setShowSettlementForm] = useState(false);
   const [showPaymentForm, setShowPaymentForm] = useState(false);
-  const [dueAmount, setDueAmount] = useState(settlement ? (settlement.amountDuePaise / 100).toFixed(2) : '');
+  const [dueAmount, setDueAmount] = useState(settlement ? (settlement.amountDuePaise / (10 ** (trip.currencyCode === 'JPY' ? 0 : trip.currencyCode === 'BHD' || trip.currencyCode === 'KWD' ? 3 : 2))).toFixed(trip.currencyCode === 'JPY' ? 0 : trip.currencyCode === 'BHD' || trip.currencyCode === 'KWD' ? 3 : 2) : '');
   const [settlementNote, setSettlementNote] = useState(settlement?.note ?? '');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentDate, setPaymentDate] = useState(localDateString());
@@ -164,9 +155,9 @@ export function TripCard({
     : 0;
 
   async function handleSaveCollection() {
-    const amountPaise = rupeesToPaise(collectionAmount);
+    const amountPaise = parseMoneyToMinorUnits(collectionAmount, trip.currencyCode);
     if (amountPaise === null || amountPaise <= 0) {
-      showAlert({ title: 'Check collection amount', message: 'Enter an amount greater than zero, using up to two decimal places.' });
+      showAlert({ title: 'Check collection amount', message: 'Enter an amount greater than zero, using the selected currency precision.' });
       return;
     }
     setSavingCollection(true);
@@ -190,9 +181,9 @@ export function TripCard({
     }
   }
   async function handleSaveSettlementForm() {
-    const amountDuePaise = rupeesToPaise(dueAmount);
+    const amountDuePaise = parseMoneyToMinorUnits(dueAmount, trip.currencyCode);
     if (amountDuePaise === null) {
-      showAlert({ title: 'Check driver payment due', message: 'Enter zero or a positive amount in rupees, using up to two decimal places.' });
+      showAlert({ title: 'Check driver payment due', message: 'Enter zero or a positive amount in the selected trip currency, using its supported precision.' });
       return;
     }
     setSavingSettlement(true);
@@ -209,9 +200,9 @@ export function TripCard({
 
   async function handleAddSettlementPaymentForm() {
     if (!settlement) return;
-    const amountPaise = rupeesToPaise(paymentAmount);
+    const amountPaise = parseMoneyToMinorUnits(paymentAmount, trip.currencyCode);
     if (amountPaise === null || amountPaise <= 0) {
-      showAlert({ title: 'Check payment amount', message: 'Enter an amount greater than zero, using up to two decimal places.' });
+      showAlert({ title: 'Check payment amount', message: 'Enter an amount greater than zero, using the selected currency precision.' });
       return;
     }
     setSavingPayment(true);
@@ -230,7 +221,7 @@ export function TripCard({
   }
 
   return (
-    <View style={[styles.tripCard, active ? styles.activeTripCard : styles.completedTripCard]}>
+    <View style={[styles.tripCard, active ? styles.activeTripCard : styles.completedTripCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
@@ -284,14 +275,14 @@ export function TripCard({
               <SymbolView name={{ ios: 'indianrupeesign.circle', android: 'payments', web: 'payments' }} tintColor="#315F91" size={14} />
               <Text style={styles.tripSummaryLabel}>AGREED FREIGHT</Text>
             </View>
-            <Text style={styles.tripSummaryFreight}>{formatMoney(trip.agreedFreightPaise)}</Text>
+            <Text style={styles.tripSummaryFreight}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
           </View>
           <View style={[styles.tripMetricTile, styles.tripBalanceTile, remainingFreightPaise > 0 ? styles.tripBalanceDue : styles.tripBalanceClear]}>
             <View style={styles.metricIconRow}>
               <SymbolView name={{ ios: 'wallet.bifold', android: 'account_balance_wallet', web: 'account_balance_wallet' }} tintColor={remainingFreightPaise > 0 ? '#9A5A16' : '#23734F'} size={14} />
               <Text style={styles.tripSummaryLabel}>TO COLLECT</Text>
             </View>
-            <Text style={[styles.tripSummaryBalance, remainingFreightPaise === 0 && styles.tripBalanceSettled]}>{formatMoney(remainingFreightPaise)}</Text>
+            <Text style={[styles.tripSummaryBalance, remainingFreightPaise === 0 && styles.tripBalanceSettled]}>{formatMoney(remainingFreightPaise, trip.currencyCode)}</Text>
           </View>
         </View>
         {!expanded ? (
@@ -309,14 +300,14 @@ export function TripCard({
             <SymbolView name={{ ios: 'arrow.down.left.circle.fill', android: 'south_west', web: 'south_west' }} tintColor="#1D6A4B" size={15} />
             <Text style={styles.freightLabel}>FREIGHT COLLECTED</Text>
           </View>
-          <Text style={styles.collectionTotal}>{formatMoney(totalCollectedPaise)}</Text>
+          <Text style={styles.collectionTotal}>{formatMoney(totalCollectedPaise, trip.currencyCode)}</Text>
         </View>
         <View style={[styles.financialSummaryMetric, styles.remainingBlock]}>
           <View style={styles.metricIconRow}>
             <SymbolView name={{ ios: 'hourglass', android: 'hourglass_bottom', web: 'hourglass_bottom' }} tintColor="#315F91" size={14} />
             <Text style={styles.freightLabel}>REMAINING FREIGHT</Text>
           </View>
-          <Text style={styles.remainingValue}>{formatMoney(remainingFreightPaise)}</Text>
+          <Text style={styles.remainingValue}>{formatMoney(remainingFreightPaise, trip.currencyCode)}</Text>
         </View>
       </View>
       {collections.length ? (
@@ -328,7 +319,7 @@ export function TripCard({
                 <Text style={styles.collectionDate}>{formatTripDate(item.collectionDate)}</Text>
                 {item.note ? <Text style={styles.collectionNote}>{item.note}</Text> : null}
               </View>
-              <Text style={styles.collectionAmount}>{formatMoney(item.amountPaise)}</Text>
+              <Text style={styles.collectionAmount}>{formatMoney(item.amountPaise, trip.currencyCode)}</Text>
             </View>
           ))}
         </View>
@@ -363,7 +354,7 @@ export function TripCard({
               <Text style={[styles.collectionTypeChoiceText, collectionType === 'subsequent' && styles.collectionTypeChoiceTextSelected]}>Subsequent</Text>
             </Pressable>
           </View>
-          <FormField label="AMOUNT RECEIVED (₹)" value={collectionAmount} onChangeText={setCollectionAmount} placeholder="e.g. 15000" keyboardType="decimal-pad" />
+          <FormField label={`AMOUNT RECEIVED (${trip.currencyCode})`} value={collectionAmount} onChangeText={setCollectionAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 15000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 15000.125" : "e.g. 15000.00"} keyboardType="decimal-pad" />
           <DateField label="COLLECTION DATE" value={collectionDate} onChange={setCollectionDate} />
           <FormField label="NOTE · OPTIONAL" value={collectionNote} onChangeText={setCollectionNote} placeholder="Who paid or any reference" />
           <Pressable
@@ -381,45 +372,45 @@ export function TripCard({
           <Text style={styles.tripEconomicsHeading}>TRIP FINANCIAL RECONCILIATION</Text>
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsLabel}>Agreed freight</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(trip.agreedFreightPaise)}</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsLabel}>Collections received</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalCollectedPaise)}</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalCollectedPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsLabel}>Balance to collect</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.remainingFreightPaise)}</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.remainingFreightPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsDivider} />
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsLabel}>Operating expenses</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalOperatingExpensesPaise)}</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalOperatingExpensesPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsLabel}>Driver payment due</Text>
-            <Text style={styles.tripEconomicsValue}>{settlement ? formatMoney(financialResult.summary.driverPaymentDuePaise) : 'Not recorded'}</Text>
+            <Text style={styles.tripEconomicsValue}>{settlement ? formatMoney(financialResult.summary.driverPaymentDuePaise, trip.currencyCode) : 'Not recorded'}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsLabel}>Driver payments made</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalDriverPaidPaise)}</Text>
+            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalDriverPaidPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsLabel}>Driver balance due</Text>
-            <Text style={styles.tripEconomicsValue}>{settlement ? formatMoney(financialResult.summary.remainingDriverPaymentPaise) : 'Not recorded'}</Text>
+            <Text style={styles.tripEconomicsValue}>{settlement ? formatMoney(financialResult.summary.remainingDriverPaymentPaise, trip.currencyCode) : 'Not recorded'}</Text>
           </View>
           <View style={styles.tripEconomicsDivider} />
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsContributionLabel}>Estimated trip contribution</Text>
             {settlement ? (
-              <Text style={styles.tripEconomicsContributionValue}>{formatMoney(financialResult.summary.tripContributionPaise)}</Text>
+              <Text style={styles.tripEconomicsContributionValue}>{formatMoney(financialResult.summary.tripContributionPaise, trip.currencyCode)}</Text>
             ) : (
               <Text style={styles.tripEconomicsValue}>Set driver payment due</Text>
             )}
           </View>
           <View style={styles.tripEconomicsRow}>
             <Text style={styles.tripEconomicsContributionLabel}>Recorded cash position</Text>
-            <Text style={[styles.tripEconomicsContributionValue, financialResult.summary.recordedCashPositionPaise < 0 && styles.financialErrorValue]}>{formatMoney(financialResult.summary.recordedCashPositionPaise)}</Text>
+            <Text style={[styles.tripEconomicsContributionValue, financialResult.summary.recordedCashPositionPaise < 0 && styles.financialErrorValue]}>{formatMoney(financialResult.summary.recordedCashPositionPaise, trip.currencyCode)}</Text>
           </View>
           <Text style={styles.tripEconomicsNote}>Contribution is shown only after the agreed driver payment due is recorded. It uses agreed freight minus operating expenses and the full driver obligation. Recorded cash position uses collections received minus recorded expenses and actual driver payments. Neither figure is net business profit.</Text>
         </View>
@@ -436,15 +427,15 @@ export function TripCard({
             <Text style={styles.settlementSubTitle}>Separate from driver allowance and trip expenses</Text>
           </View>
           <View style={styles.settlementAmounts}>
-            <Text style={styles.settlementOutstanding}>{settlement ? formatMoney(settlement.outstandingPaise) : 'Not set'}</Text>
+            <Text style={styles.settlementOutstanding}>{settlement ? formatMoney(settlement.outstandingPaise, trip.currencyCode) : 'Not set'}</Text>
             {settlement ? <Text style={styles.settlementSubTitle}>Outstanding</Text> : null}
           </View>
         </View>
         {settlement ? (
           <>
             <View style={styles.settlementStats}>
-              <Text style={styles.settlementStat}>Agreed: {formatMoney(settlement.amountDuePaise)}</Text>
-              <Text style={styles.settlementStat}>Paid: {formatMoney(settlement.totalPaidPaise)}</Text>
+              <Text style={styles.settlementStat}>Agreed: {formatMoney(settlement.amountDuePaise, trip.currencyCode)}</Text>
+              <Text style={styles.settlementStat}>Paid: {formatMoney(settlement.totalPaidPaise, trip.currencyCode)}</Text>
             </View>
             {settlementPayments.map((payment) => (
               <View key={payment.id} style={styles.paymentRow}>
@@ -452,7 +443,7 @@ export function TripCard({
                   <Text style={styles.paymentDate}>{formatTripDate(payment.paidDate)}</Text>
                   {payment.note ? <Text style={styles.collectionNote}>{payment.note}</Text> : null}
                 </View>
-                <Text style={styles.paymentAmount}>{formatMoney(payment.amountPaise)}</Text>
+                <Text style={styles.paymentAmount}>{formatMoney(payment.amountPaise, trip.currencyCode)}</Text>
               </View>
             ))}
             {settlement.outstandingPaise > 0 ? (
@@ -468,7 +459,7 @@ export function TripCard({
                 {showPaymentForm ? (
                   <View style={styles.paymentForm}>
                     <Text style={styles.formTitle}>Record a payment</Text>
-                    <FormField label="AMOUNT PAID (₹)" value={paymentAmount} onChangeText={setPaymentAmount} placeholder="e.g. 5000" keyboardType="decimal-pad" />
+                    <FormField label={`AMOUNT PAID (${trip.currencyCode})`} value={paymentAmount} onChangeText={setPaymentAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 5000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 5000.125" : "e.g. 5000.00"} keyboardType="decimal-pad" />
                     <DateField label="PAYMENT DATE" value={paymentDate} onChange={setPaymentDate} />
                     <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
                     <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPaymentForm()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
@@ -483,7 +474,7 @@ export function TripCard({
         <Pressable
           accessibilityRole="button"
           onPress={() => {
-            setDueAmount(settlement ? formatRupeeInput((settlement.amountDuePaise / 100).toFixed(2)) : '');
+            setDueAmount(settlement ? (settlement.amountDuePaise / (10 ** getCurrencyMinorUnitDigits(trip.currencyCode))).toFixed(getCurrencyMinorUnitDigits(trip.currencyCode)) : '');
             setSettlementNote(settlement?.note ?? '');
             setShowSettlementForm((visible) => !visible);
           }}
@@ -494,7 +485,7 @@ export function TripCard({
         {showSettlementForm ? (
           <View style={styles.paymentForm}>
             <Text style={styles.formTitle}>{settlement ? 'Update agreed payment' : 'Agreed driver trip payment'}</Text>
-            <FormField label="AMOUNT DUE (₹)" value={dueAmount} onChangeText={setDueAmount} placeholder="e.g. 8000" keyboardType="decimal-pad" />
+            <FormField label={`AMOUNT DUE (${trip.currencyCode})`} value={dueAmount} onChangeText={setDueAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 8000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 8000.125" : "e.g. 8000.00"} keyboardType="decimal-pad" />
             <FormField label="NOTE · OPTIONAL" value={settlementNote} onChangeText={setSettlementNote} placeholder="Agreed trip payment details" />
             <Pressable accessibilityRole="button" disabled={savingSettlement} onPress={() => void handleSaveSettlementForm()} style={[styles.saveButton, savingSettlement && styles.disabledButton]}>
               <Text style={styles.saveButtonText}>{savingSettlement ? 'Saving…' : 'Save amount due'}</Text>
@@ -505,7 +496,7 @@ export function TripCard({
       <View style={styles.tripFooter}>
         <View>
           <Text style={styles.freightLabel}>AGREED FREIGHT</Text>
-          <Text style={styles.freightValue}>{formatMoney(trip.agreedFreightPaise)}</Text>
+          <Text style={styles.freightValue}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
         </View>
         {active ? (
           <Pressable
@@ -527,6 +518,7 @@ export function TripCard({
 }
 
 export default function TripsScreen() {
+  const theme = useAppTheme();
   const database = useSQLiteContext();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
@@ -593,10 +585,10 @@ export default function TripsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
-        <Text style={styles.title}>Trips</Text>
+        <Text style={[styles.title, { color: theme.heading }]}>Trips</Text>
         <Text style={styles.subtitle}>Your active journeys and completed trip history.</Text>
         <Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={styles.newTripButton}>
           <Text style={styles.newTripButtonText}>+  New trip</Text>
@@ -611,7 +603,7 @@ export default function TripsScreen() {
         ) : (
           <>
             <View style={styles.sectionHeading}>
-              <Text style={styles.sectionTitle}>In progress</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>In progress</Text>
               <Text style={styles.sectionCount}>{activeTrips.length}</Text>
             </View>
             {activeTrips.length ? activeTrips.map(renderTripCard) : (

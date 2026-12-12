@@ -1,19 +1,21 @@
 import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useAppTheme } from '@/lib/theme';
 
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
+  const theme = useAppTheme();
 
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: '#244C75',
-        tabBarInactiveTintColor: '#8794A5',
+        tabBarActiveTintColor: theme.primary,
+        tabBarInactiveTintColor: theme.faint,
         tabBarStyle: {
-          backgroundColor: '#FFFFFF',
-          borderTopColor: '#E7EBF0',
+          backgroundColor: theme.surface,
+          borderTopColor: theme.line,
           // Preserve the tab bar's usable height while extending its background
           // and touch area above Android's gesture / three-button navigation bar.
           height: 64 + insets.bottom,

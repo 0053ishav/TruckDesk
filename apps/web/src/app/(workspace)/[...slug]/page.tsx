@@ -1,0 +1,3 @@
+import {renderWorkspacePage} from "@/components/workspace/workspace-pages";
+export const instant=false;
+export default async function WorkspaceModulePage({params,searchParams}:{params:Promise<{slug:string[]}>;searchParams:Promise<{q?:string;tab?:string;status?:string;from?:string;to?:string;task?:string;state?:string;notice?:string;error?:string}>}){const [{slug},sp]=await Promise.all([params,searchParams]);return renderWorkspacePage(slug,sp);}

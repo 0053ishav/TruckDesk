@@ -512,7 +512,7 @@ test('local sync outbox durably captures inserts, updates and financial voids', 
   const database = new NodeSqliteAdapter();
   try {
     await initializeDatabase(database);
-    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 16);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 17);
     await seedTruckAndDriver(database);
     const profile = await getTruckDriverProfile(database);
     assert.ok(profile);
@@ -805,9 +805,9 @@ test('local business export is versioned and includes every operational ledger',
     );
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
-    assert.equal(exported.formatVersion, 2);
-    assert.equal(exported.databaseSchemaVersion, 16);
-    assert.equal(exported.moneyUnit, 'INR paise');
+    assert.equal(exported.formatVersion, 3);
+    assert.equal(exported.databaseSchemaVersion, 17);
+    assert.equal(exported.moneyUnit, 'currency-specific minor units');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
     assert.ok(Number.isNaN(Date.parse(exported.exportedAt)) === false);
@@ -846,13 +846,15 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 17;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 12 or newer/);
+    unsupported.databaseSchemaVersion = 18;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17/);
 
     const legacy = structuredClone(valid);
     legacy.formatVersion = 1;
     legacy.databaseSchemaVersion = 11;
+    legacy.moneyUnit = 'INR paise';
     delete legacy.sourceDeviceId;
+    for (const row of legacy.data.trips) delete row.currency_code;
     for (const row of legacy.data.trucks) delete row.is_active;
     for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
       for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; }
@@ -967,7 +969,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
 
     await seedTruckAndDriver(database);
 
@@ -1081,7 +1083,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -1266,7 +1268,7 @@ test('version 5 to 10 migrations add account-bound backup metadata without chang
     );
     const profileAfter = await getTruckDriverProfile(database);
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(stateTable.name, 'cloud_backup_state');
     assert.equal(recordsTable.name, 'cloud_backup_records');
     assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
@@ -1314,7 +1316,7 @@ test('version 6 to 10 migrations add trip and collection backup checkpoints with
       'SELECT user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
     assert.equal(trip.origin, 'Panipat');
     assert.equal(trip.destination, 'Delhi');
@@ -1375,7 +1377,7 @@ test('version 7 to 10 migration adds collection backup checkpoints without chang
       'SELECT last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(checkpointTable.name, 'cloud_trip_collection_backup_records');
     assert.equal(collection.trip_id, 'trip-collection-backup');
     assert.equal(collection.amount_paise, 25000);
@@ -1659,7 +1661,7 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
     );
 
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(state.last_expense_backup_at, null);
     assert.equal(state.last_driver_settlement_backup_at, null);
     assert.equal(settlement.amount_due_paise, 800000);
@@ -2228,7 +2230,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -2457,7 +2459,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
@@ -2532,6 +2534,45 @@ test('dashboard summary aggregates recorded figures, clamps freight outstanding 
   }
 });
 
+test('dashboard keeps financial totals separated by trip currency', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const inrTrip = await createTrip(database, {
+      origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-08',
+      agreedFreightPaise: 100000, currencyCode: 'INR', notes: '',
+    });
+    const usdTrip = await createTrip(database, {
+      origin: 'Dubai', destination: 'Abu Dhabi', tripDate: '2026-12-09',
+      agreedFreightPaise: 200000, currencyCode: 'USD', notes: '',
+    });
+    await createTripCollection(database, inrTrip, {
+      amountPaise: 30000, collectionType: 'advance', collectionDate: '2026-12-08', note: '',
+    });
+    await createTripCollection(database, usdTrip, {
+      amountPaise: 50000, collectionType: 'advance', collectionDate: '2026-12-09', note: '',
+    });
+    await createTripExpense(database, inrTrip, {
+      amountPaise: 10000, category: 'diesel', expenseDate: '2026-12-08', note: '',
+    });
+    await createTripExpense(database, usdTrip, {
+      amountPaise: 25000, category: 'toll', expenseDate: '2026-12-09', note: '',
+    });
+
+    const summary = await getDashboardSummary(database);
+    assert.deepEqual(summary.currencyTotals.map((item) => ({ ...item })), [
+      { currencyCode: 'INR', freightRecordedMinorUnits: 100000, expensesRecordedMinorUnits: 10000, outstandingFreightMinorUnits: 70000 },
+      { currencyCode: 'USD', freightRecordedMinorUnits: 200000, expensesRecordedMinorUnits: 25000, outstandingFreightMinorUnits: 150000 },
+    ]);
+    assert.equal(summary.freightRecordedPaise, 100000, 'legacy summary fields are INR-only');
+    assert.equal(summary.expensesRecordedPaise, 10000, 'legacy summary fields are INR-only');
+    assert.equal(summary.outstandingFreightPaise, 70000, 'legacy summary fields are INR-only');
+  } finally {
+    database.close();
+  }
+});
+
 test('dashboard returns zero totals and empty activity when no trips exist', async () => {
   const database = new NodeSqliteAdapter();
   try {
@@ -2565,6 +2606,7 @@ async function createCompleteRestoreFixture() {
     destination: 'Mumbai',
     tripDate: '2026-12-10',
     agreedFreightPaise: 12500000,
+    currencyCode: 'USD',
     notes: 'Atomic restore fixture',
   });
   await createTripCollection(source, tripId, {
@@ -2600,9 +2642,16 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 16);
+    assert.equal(preview.databaseSchemaVersion, 17);
     assert.equal(preview.counts.trips, 1);
-    assert.equal(preview.totalsPaise.collections, 2500000);
+    assert.deepEqual(preview.totalsByCurrency, [{
+      currencyCode: 'USD',
+      agreedFreightMinorUnits: 12500000,
+      collectionsMinorUnits: 2500000,
+      expensesMinorUnits: 500000,
+      driverDueMinorUnits: 1500000,
+      driverPaymentsMinorUnits: 300000,
+    }]);
 
     const result = await restoreLocalBusinessData(target, payload);
     const queuedRestoreEvents = await target.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
@@ -2621,13 +2670,14 @@ test('atomic restore preserves operational records and pauses cloud backup in th
       driver_settlements: 1,
       driver_settlement_payments: 1,
     });
-    assert.deepEqual(result.totalsPaise, {
-      agreedFreight: 12500000,
-      collections: 2500000,
-      expenses: 500000,
-      driverDue: 1500000,
-      driverPayments: 300000,
-    });
+    assert.deepEqual(result.totalsByCurrency, [{
+      currencyCode: 'USD',
+      agreedFreightMinorUnits: 12500000,
+      collectionsMinorUnits: 2500000,
+      expensesMinorUnits: 500000,
+      driverDueMinorUnits: 1500000,
+      driverPaymentsMinorUnits: 300000,
+    }]);
     assert.equal(result.cloudBackupPaused, true);
     assert.equal(result.cloudReconciliationAvailable, true);
 
@@ -2636,12 +2686,13 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     assert.equal(await getTruckDriverProfile(target), null);
 
     const restoredTrip = await target.getFirstAsync(
-      'SELECT id, origin, destination, agreed_freight_paise FROM trips WHERE id = ?',
+      'SELECT id, origin, destination, agreed_freight_paise, currency_code FROM trips WHERE id = ?',
       tripId,
     );
     assert.equal(restoredTrip.id, tripId);
     assert.equal(restoredTrip.origin, 'Panipat');
     assert.equal(restoredTrip.agreed_freight_paise, 12500000);
+    assert.equal(restoredTrip.currency_code, 'USD');
 
     const safety = await target.getFirstAsync(
       'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
@@ -2665,7 +2716,9 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
   const legacy = structuredClone(payload);
   legacy.formatVersion = 1;
   legacy.databaseSchemaVersion = 11;
+  legacy.moneyUnit = 'INR paise';
   delete legacy.sourceDeviceId;
+  for (const row of legacy.data.trips) delete row.currency_code;
   for (const row of legacy.data.trucks) delete row.is_active;
   for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
     for (const row of legacy.data[key]) {
@@ -2685,6 +2738,8 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
     assert.equal(safety.restore_requires_cloud_reconciliation, 1);
     assert.equal(safety.restore_source_device_id, null);
     assert.deepEqual(await getCloudReconciliationStatus(target), { required: true, available: false });
+    const legacyTrip = await target.getFirstAsync('SELECT currency_code FROM trips WHERE id = ?', legacy.data.trips[0].id);
+    assert.equal(legacyTrip.currency_code, 'INR', 'legacy exports without a currency default to INR');
     await assert.rejects(assertCloudBackupAllowed(target), /Cloud backup is paused/);
   } finally {
     source.close();

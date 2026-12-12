@@ -4,7 +4,7 @@ import { useFonts } from "expo-font";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { AppState, Text, View } from "react-native";
 import "react-native-reanimated";
 import { env } from "@/config/env";
@@ -12,6 +12,7 @@ import { initializeDatabase } from "@/lib/database";
 import { useColorScheme } from "@/components/useColorScheme";
 import { AppAlertProvider } from "@/components/alert-dialog/AppAlertProvider";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { PreferencesProvider } from "@/lib/preferences";
 import { getSupabaseClient } from "@/lib/supabase";
 import { runAutomaticWorkspaceSync } from "@/lib/automatic-sync";
 export { ErrorBoundary } from "expo-router";
@@ -27,7 +28,7 @@ export default function RootLayout() {
   </View>;
   return <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
     <SQLiteProvider databaseName="truck-desk.db" onInit={initializeDatabase}>
-      <AuthProvider><RootLayoutNav /></AuthProvider>
+      <AuthProvider><PreferencesProvider><RootLayoutNav /></PreferencesProvider></AuthProvider>
     </SQLiteProvider>
   </ClerkProvider>;
 }

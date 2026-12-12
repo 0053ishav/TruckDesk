@@ -17,7 +17,9 @@ import { SymbolView } from 'expo-symbols';
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { createTrip, listDrivers, type CreateTripInput, type DriverRecord } from '@/lib/database';
-import { formatRupeeInput } from '@/lib/money-input';
+import { CURRENCY_LABELS, SUPPORTED_CURRENCIES, parseMoneyToMinorUnits, type CurrencyCode } from '@truck-desk/domain';
+import { usePreferences } from '@/lib/preferences';
+import { useAppTheme } from '@/lib/theme';
 
 function localDateString(): string {
   const date = new Date();
@@ -27,20 +29,13 @@ function localDateString(): string {
   return `${year}-${month}-${day}`;
 }
 
-function rupeesToPaise(value: string): number | null {
-  const normalized = value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
-  const [rupees, paise = ''] = normalized.split('.');
-  const amount = Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
-  return Number.isSafeInteger(amount) ? amount : null;
-}
-
 const emptyForm = (): CreateTripInput => ({
   driverId: '',
   origin: '',
   destination: '',
   tripDate: localDateString(),
   agreedFreightPaise: 0,
+  currencyCode: 'INR',
   notes: '',
 });
 
@@ -51,6 +46,7 @@ function FormField({
   placeholder,
   keyboardType = 'default',
   multiline = false,
+  theme,
 }: {
   label: string;
   value: string;
@@ -58,15 +54,16 @@ function FormField({
   placeholder: string;
   keyboardType?: 'default' | 'decimal-pad';
   multiline?: boolean;
+  theme: ReturnType<typeof useAppTheme>;
 }) {
   return (
     <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
+      <Text style={[styles.fieldLabel, { color: theme.muted }]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         returnKeyType="done"
         value={value}
-        onChangeText={keyboardType === 'decimal-pad' ? (text) => onChangeText(formatRupeeInput(text)) : onChangeText}
+        onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor="#A0AAB7"
         keyboardType={keyboardType}
@@ -74,7 +71,7 @@ function FormField({
         multiline={multiline}
         textAlignVertical={multiline ? 'top' : 'center'}
         maxLength={multiline ? 300 : 100}
-        style={[styles.input, multiline && styles.multiline]}
+        style={[styles.input, { color: theme.text, backgroundColor: theme.input, borderColor: theme.line }, multiline && styles.multiline]}
       />
     </View>
   );
@@ -83,13 +80,18 @@ function FormField({
 export default function TripCreateScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
+  const { businessCurrency } = usePreferences();
+  const theme = useAppTheme();
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
-  const [form, setForm] = useState<CreateTripInput>(emptyForm);
+  const [form, setForm] = useState<CreateTripInput>(() => ({ ...emptyForm(), currencyCode: businessCurrency }));
   const [freightText, setFreightText] = useState('');
+  const [currencyOptionsVisible, setCurrencyOptionsVisible] = useState(false);
+  const [currencyTouched, setCurrencyTouched] = useState(false);
   const [showDriverOptions, setShowDriverOptions] = useState(false);
   const [loadingDrivers, setLoadingDrivers] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const selectedCurrency: CurrencyCode = currencyTouched ? (form.currencyCode ?? businessCurrency) : businessCurrency;
 
   useFocusEffect(
     useCallback(() => {
@@ -122,9 +124,9 @@ export default function TripCreateScreen() {
   }
 
   async function handleCreateTrip() {
-    const amount = rupeesToPaise(freightText);
+    const amount = parseMoneyToMinorUnits(freightText, selectedCurrency);
     if (amount === null) {
-      showAlert({ title: 'Check freight amount', message: 'Enter an amount in rupees, using up to two decimal places.' });
+      showAlert({ title: 'Check freight amount', message: `Enter a valid ${selectedCurrency} amount${selectedCurrency === 'JPY' ? ' without decimals' : selectedCurrency === 'BHD' || selectedCurrency === 'KWD' ? ' with up to three decimals' : ' with up to two decimals'}.` });
       return;
     }
     if (!form.driverId) {
@@ -134,7 +136,7 @@ export default function TripCreateScreen() {
 
     setSaving(true);
     try {
-      await createTrip(database, { ...form, agreedFreightPaise: amount });
+      await createTrip(database, { ...form, currencyCode: selectedCurrency, agreedFreightPaise: amount });
       showAlert({
         title: 'Trip created',
         message: 'The trip is now saved as in progress.',
@@ -151,23 +153,41 @@ export default function TripCreateScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.page }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
           <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="#315F91" size={18} />
           <Text style={styles.backText}>Back to trips</Text>
         </Pressable>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
-        <Text style={styles.title}>New trip</Text>
-        <Text style={styles.subtitle}>Enter the journey, agreed freight and the driver assigned to this trip.</Text>
+        <Text style={[styles.title, { color: theme.heading }]}>New trip</Text>
+        <Text style={[styles.subtitle, { color: theme.muted }]}>Enter the journey, agreed freight and the driver assigned to this trip.</Text>
 
-        <View style={styles.formCard}>
-          <Text style={styles.formTitle}>Trip details</Text>
-          <FormField label="FROM" value={form.origin} onChangeText={(value) => updateForm('origin', value)} placeholder="e.g. Panipat" />
-          <FormField label="TO" value={form.destination} onChangeText={(value) => updateForm('destination', value)} placeholder="e.g. Mumbai" />
+        <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Text style={[styles.formTitle, { color: theme.text }]}>Trip details</Text>
+          <FormField label="FROM" value={form.origin} onChangeText={(value) => updateForm('origin', value)} placeholder="e.g. Panipat" theme={theme} />
+          <FormField label="TO" value={form.destination} onChangeText={(value) => updateForm('destination', value)} placeholder="e.g. Mumbai" theme={theme} />
           <DateField label="TRIP DATE" value={form.tripDate} onChange={(value) => updateForm('tripDate', value)} />
-          <FormField label="AGREED FREIGHT (₹)" value={freightText} onChangeText={setFreightText} placeholder="e.g. 45000" keyboardType="decimal-pad" />
-          <FormField label="NOTES · OPTIONAL" value={form.notes} onChangeText={(value) => updateForm('notes', value)} placeholder="Customer, load or other useful details" multiline />
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>TRIP CURRENCY</Text>
+            <Pressable accessibilityRole="button" onPress={() => setCurrencyOptionsVisible((open) => !open)} style={[styles.driverDropdown, { backgroundColor: theme.input, borderColor: theme.line }]}>
+              <Text style={styles.driverDropdownValue}>{CURRENCY_LABELS[selectedCurrency]}</Text>
+              <SymbolView name={{ ios: currencyOptionsVisible ? 'chevron.up' : 'chevron.down', android: currencyOptionsVisible ? 'expand_less' : 'expand_more', web: currencyOptionsVisible ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
+            </Pressable>
+            {currencyOptionsVisible ? <View style={[styles.driverOptions, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+              {SUPPORTED_CURRENCIES.map((currency) => <Pressable key={currency} accessibilityRole="button" onPress={() => {
+                updateForm('currencyCode', currency as CurrencyCode);
+                setCurrencyTouched(true);
+                setFreightText('');
+                setCurrencyOptionsVisible(false);
+              }} style={[styles.driverOption, form.currencyCode === currency && styles.driverOptionSelected]}>
+                <Text style={[styles.driverOptionName, form.currencyCode === currency && styles.driverOptionNameSelected]}>{CURRENCY_LABELS[currency]}</Text>
+              </Pressable>)}
+            </View> : null}
+            <Text style={styles.formHint}>All collections, trip expenses and driver settlement entries for this trip use this currency.</Text>
+          </View>
+          <FormField label={`AGREED FREIGHT (${selectedCurrency})`} value={freightText} onChangeText={setFreightText} placeholder={selectedCurrency === 'JPY' ? 'e.g. 45000' : selectedCurrency === 'BHD' || selectedCurrency === 'KWD' ? 'e.g. 45000.125' : 'e.g. 45000.00'} keyboardType="decimal-pad" theme={theme} />
+          <FormField label="NOTES · OPTIONAL" value={form.notes} onChangeText={(value) => updateForm('notes', value)} placeholder="Customer, load or other useful details" multiline theme={theme} />
 
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>DRIVER</Text>

@@ -1,4 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import type { CurrencyCode } from '@truck-desk/domain';
+
+const SUPPORTED_TRIP_CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'CAD', 'AUD', 'JPY', 'BHD', 'KWD'] as const;
 
 export interface TruckDriverProfile {
   truckId: string;
@@ -571,13 +574,24 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     DROP TRIGGER IF EXISTS trg_sync_outbox_trucks_delete;
   `,
 },
+  {
+    version: 17,
+    name: 'store currency on each trip',
+    sql: `
+      ALTER TABLE trips ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'INR'
+        CHECK (currency_code IN ('INR','USD','EUR','GBP','AED','SAR','CAD','AUD','JPY','BHD','KWD'));
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
+    `,
+  },
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
   { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
-  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
+  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
   { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
   { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
   { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
@@ -907,6 +921,7 @@ export interface TripRecord {
   destination: string;
   tripDate: string;
   agreedFreightPaise: number;
+  currencyCode: CurrencyCode;
   status: TripStatus;
   notes: string | null;
   completedAt: string | null;
@@ -920,6 +935,7 @@ export interface CreateTripInput {
   destination: string;
   tripDate: string;
   agreedFreightPaise: number;
+  currencyCode?: CurrencyCode;
   notes: string;
 }
 
@@ -937,6 +953,7 @@ export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]>
       t.destination,
       t.trip_date AS tripDate,
       t.agreed_freight_paise AS agreedFreightPaise,
+      t.currency_code AS currencyCode,
       t.status,
       t.notes,
       t.completed_at AS completedAt,
@@ -969,8 +986,10 @@ export async function createTrip(
   ) {
     throw new Error('Enter a valid trip date.');
   }
+  const currencyCode = input.currencyCode ?? 'INR';
+  if (!SUPPORTED_TRIP_CURRENCIES.includes(currencyCode)) throw new Error('Choose a supported trip currency.');
   if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
-    throw new Error('Enter a valid freight amount in rupees.');
+    throw new Error('Enter a valid freight amount.');
   }
 
   const profile = await getTruckDriverProfile(database);
@@ -987,22 +1006,28 @@ export async function createTrip(
   const id = createRecordId('trip');
   const now = new Date().toISOString();
 
-  await database.runAsync(
-    `INSERT INTO trips (
-      id, truck_id, driver_id, origin, destination, trip_date,
-      agreed_freight_paise, status, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
-    id,
-    profile.truckId,
-    driverId,
-    origin,
-    destination,
-    tripDate,
-    input.agreedFreightPaise,
-    input.notes.trim() || null,
-    now,
-    now,
-  );
+  const tripColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(trips)');
+  const supportsTripCurrency = tripColumns.some((column) => column.name === 'currency_code');
+  if (supportsTripCurrency) {
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, currency_code, status, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+      id, profile.truckId, driverId, origin, destination, tripDate,
+      input.agreedFreightPaise, currencyCode, input.notes.trim() || null, now, now,
+    );
+  } else {
+    if (currencyCode !== 'INR') throw new Error('Update Truck Desk before creating a non-INR trip.');
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+      id, profile.truckId, driverId, origin, destination, tripDate,
+      input.agreedFreightPaise, input.notes.trim() || null, now, now,
+    );
+  }
 
   return id;
 }
@@ -1440,6 +1465,7 @@ export type DashboardActivityType =
 
 export interface DashboardActivityRecord {
   id: string;
+  currencyCode: CurrencyCode;
   type: DashboardActivityType;
   title: string;
   description: string;
@@ -1454,9 +1480,17 @@ export interface DashboardCurrentTrip extends TripRecord {
   outstandingFreightPaise: number;
 }
 
+export interface DashboardCurrencyTotal {
+  currencyCode: CurrencyCode;
+  freightRecordedMinorUnits: number;
+  expensesRecordedMinorUnits: number;
+  outstandingFreightMinorUnits: number;
+}
+
 export interface DashboardSummary {
   profile: TruckDriverProfile | null;
   tripCount: number;
+  currencyTotals: DashboardCurrencyTotal[];
   freightRecordedPaise: number;
   expensesRecordedPaise: number;
   outstandingFreightPaise: number;
@@ -1472,22 +1506,24 @@ export interface DashboardSummary {
 export async function getDashboardSummary(
   database: SQLiteDatabase,
 ): Promise<DashboardSummary> {
-  const [profile, totals, currentTrip, recentActivity] = await Promise.all([
+  const [profile, tripCountRow, currencyTotals, currentTrip, recentActivity] = await Promise.all([
     getTruckDriverProfile(database),
-    database.getFirstAsync<{
-      tripCount: number;
-      freightRecordedPaise: number;
-      expensesRecordedPaise: number;
-      outstandingFreightPaise: number;
-    }>(`
+    database.getFirstAsync<{ tripCount: number }>('SELECT COUNT(*) AS tripCount FROM trips'),
+    database.getAllAsync<DashboardCurrencyTotal>(`
       SELECT
-        COUNT(*) AS tripCount,
-        COALESCE(SUM(t.agreed_freight_paise), 0) AS freightRecordedPaise,
-        (SELECT COALESCE(SUM(amount_paise), 0) FROM trip_expenses WHERE voided_at IS NULL) AS expensesRecordedPaise,
+        t.currency_code AS currencyCode,
+        COALESCE(SUM(t.agreed_freight_paise), 0) AS freightRecordedMinorUnits,
         COALESCE(SUM(MAX(
           0,
           t.agreed_freight_paise - COALESCE(c.total_collected_paise, 0)
-        )), 0) AS outstandingFreightPaise
+        )), 0) AS outstandingFreightMinorUnits,
+        COALESCE((
+          SELECT SUM(e.amount_paise)
+          FROM trip_expenses e
+          JOIN trips expense_trip ON expense_trip.id = e.trip_id
+          WHERE expense_trip.currency_code = t.currency_code
+            AND e.voided_at IS NULL
+        ), 0) AS expensesRecordedMinorUnits
       FROM trips t
       LEFT JOIN (
         SELECT trip_id, SUM(amount_paise) AS total_collected_paise
@@ -1495,6 +1531,8 @@ export async function getDashboardSummary(
         WHERE voided_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
+      GROUP BY t.currency_code
+      ORDER BY t.currency_code
     `),
     database.getFirstAsync<DashboardCurrentTrip>(`
       SELECT
@@ -1505,6 +1543,7 @@ export async function getDashboardSummary(
         t.destination,
         t.trip_date AS tripDate,
         t.agreed_freight_paise AS agreedFreightPaise,
+        t.currency_code AS currencyCode,
         t.status,
         t.notes,
         t.completed_at AS completedAt,
@@ -1533,6 +1572,7 @@ export async function getDashboardSummary(
           'Trip recorded' AS title,
           t.origin || ' → ' || t.destination AS description,
           t.agreed_freight_paise AS amountPaise,
+          t.currency_code AS currencyCode,
           t.trip_date AS activityDate,
           t.created_at AS recordedAt,
           t.id AS tripId
@@ -1546,6 +1586,7 @@ export async function getDashboardSummary(
           'Trip completed' AS title,
           t.origin || ' → ' || t.destination AS description,
           NULL AS amountPaise,
+          t.currency_code AS currencyCode,
           substr(t.completed_at, 1, 10) AS activityDate,
           t.completed_at AS recordedAt,
           t.id AS tripId
@@ -1563,6 +1604,7 @@ export async function getDashboardSummary(
           END AS title,
           t.origin || ' → ' || t.destination AS description,
           c.amount_paise AS amountPaise,
+          t.currency_code AS currencyCode,
           c.collected_at AS activityDate,
           c.created_at AS recordedAt,
           t.id AS tripId
@@ -1578,6 +1620,7 @@ export async function getDashboardSummary(
           'Trip expense · ' || replace(e.category, '_', ' ') AS title,
           t.origin || ' → ' || t.destination AS description,
           e.amount_paise AS amountPaise,
+          t.currency_code AS currencyCode,
           e.incurred_at AS activityDate,
           e.created_at AS recordedAt,
           t.id AS tripId
@@ -1593,6 +1636,7 @@ export async function getDashboardSummary(
           'Driver payment recorded' AS title,
           t.origin || ' → ' || t.destination AS description,
           p.amount_paise AS amountPaise,
+          t.currency_code AS currencyCode,
           p.paid_at AS activityDate,
           p.created_at AS recordedAt,
           t.id AS tripId
@@ -1606,12 +1650,15 @@ export async function getDashboardSummary(
     `),
   ]);
 
+  const inrTotals = currencyTotals.find((item) => item.currencyCode === 'INR');
   return {
     profile: profile ?? null,
-    tripCount: totals?.tripCount ?? 0,
-    freightRecordedPaise: totals?.freightRecordedPaise ?? 0,
-    expensesRecordedPaise: totals?.expensesRecordedPaise ?? 0,
-    outstandingFreightPaise: totals?.outstandingFreightPaise ?? 0,
+    tripCount: tripCountRow?.tripCount ?? 0,
+    currencyTotals,
+    // Backwards-compatible INR-only fields. Cross-currency dashboards use currencyTotals.
+    freightRecordedPaise: inrTotals?.freightRecordedMinorUnits ?? 0,
+    expensesRecordedPaise: inrTotals?.expensesRecordedMinorUnits ?? 0,
+    outstandingFreightPaise: inrTotals?.outstandingFreightMinorUnits ?? 0,
     currentTrip: currentTrip ?? null,
     recentActivity,
   };
@@ -1620,11 +1667,11 @@ export async function getDashboardSummary(
 
 export interface TruckDeskLocalExport {
   format: 'truck-desk-local-export';
-  formatVersion: 1 | 2;
+  formatVersion: 1 | 2 | 3;
   sourceDeviceId?: string | null;
   exportedAt: string;
   databaseSchemaVersion: number;
-  moneyUnit: 'INR paise';
+  moneyUnit: 'INR paise' | 'currency-specific minor units';
   source: 'local-device-sqlite';
   data: {
     trucks: Record<string, unknown>[];
@@ -1696,11 +1743,11 @@ export async function exportLocalBusinessData(
 
   return {
     format: 'truck-desk-local-export',
-    formatVersion: 2,
+    formatVersion: 3,
     sourceDeviceId: snapshot.sourceDeviceId,
     exportedAt: new Date().toISOString(),
     databaseSchemaVersion: snapshot.databaseSchemaVersion,
-    moneyUnit: 'INR paise',
+    moneyUnit: 'currency-specific minor units',
     source: 'local-device-sqlite',
     data: snapshot.data,
   };
