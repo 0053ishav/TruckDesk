@@ -45,7 +45,7 @@ export default async function DashboardPage() {
     supabase.from("drivers").select("id, name").eq("workspace_id", workspaceId).is("archived_at", null),
     supabase.from("vehicle_driver_assignments").select("vehicle_id, driver_id").eq("workspace_id", workspaceId).is("assigned_to", null),
     supabase.from("trips").select("id, origin, destination, start_date, status, agreed_freight_paise, vehicle_id, driver_id").eq("workspace_id", workspaceId).order("start_date", { ascending: false }),
-    supabase.from("trip_collections").select("trip_id, amount_paise").eq("workspace_id", workspaceId).is("voided_at", null),
+    supabase.from("trip_collections").select("trip_id, amount_paise, collection_date").eq("workspace_id", workspaceId).is("voided_at", null),
     supabase.from("expenses").select("id, category, amount_paise, expense_date, trip_id, notes").eq("workspace_id", workspaceId).is("voided_at", null).order("expense_date", { ascending: false }),
   ]);
 
@@ -67,7 +67,7 @@ export default async function DashboardPage() {
 
   const activity = [
     ...trips.map((trip) => ({ id: "trip-" + trip.id, title: trip.status === "completed" ? "Trip completed" : "Trip recorded", description: trip.origin + " → " + trip.destination, date: trip.start_date, amount: trip.agreed_freight_paise, kind: "trip" })),
-    ...collections.map((item, index) => ({ id: "collection-" + index + "-" + item.trip_id, title: "Freight collection", description: "Payment received against a trip", date: "", amount: item.amount_paise, kind: "collection" })),
+    ...collections.map((item, index) => ({ id: "collection-" + index + "-" + item.trip_id, title: "Freight collection", description: "Payment received against a trip", date: item.collection_date, amount: item.amount_paise, kind: "collection" })),
     ...expenses.map((item) => ({ id: "expense-" + item.id, title: "Expense recorded · " + item.category, description: item.notes || "Trip operating expense", date: item.expense_date, amount: item.amount_paise, kind: "expense" })),
   ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
