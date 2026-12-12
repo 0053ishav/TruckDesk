@@ -527,7 +527,7 @@ a { color: inherit; text-decoration: none; }
 .td-auth-form-heading > p:last-child { max-width: 390px; margin: 11px 0 0; color: var(--td-muted); font-size: 12px; line-height: 1.75; }
 .td-auth-clerk { width: 100%; }
 .td-clerk-root { width: 100%; }
-.td-clerk-card { width: 100%; padding: 0 !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+.td-clerk-card { width: 100%; padding: 22px 20px 18px !important; border: 0 !important; border-radius: 16px !important; background: transparent !important; box-shadow: none !important; }
 .td-clerk-header-title { display: none !important; }
 .td-clerk-header-subtitle { display: none !important; }
 .td-clerk-social-button { min-height: 46px !important; border: 1px solid var(--td-line-strong) !important; border-radius: 10px !important; background: var(--td-surface) !important; box-shadow: none !important; }
@@ -652,4 +652,14 @@ html[data-theme="dark"] .td-clerk-badge {
   background: #403321 !important;
   border-color: #795b32 !important;
   color: #fff1d8 !important;
+}
+
+
+/* Keep every Clerk element comfortably inset from the auth card edge. */
+.td-clerk-root { box-sizing: border-box !important; padding: 10px !important; }
+.td-clerk-card { box-sizing: border-box !important; }
+.td-clerk-card > * { min-width: 0; }
+@media (max-width: 700px) {
+  .td-clerk-root { padding: 8px !important; }
+  .td-clerk-card { padding: 18px 16px 16px !important; }
 }
