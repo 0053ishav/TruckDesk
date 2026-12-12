@@ -139,8 +139,8 @@ function buildCurrencyTotals(data: {
     if (currency) ensure(currency).expensesMinorUnits += item.amount_paise as number;
   }
   for (const item of data.driverSettlements) {
-    settlementTrips.set(item.id as string, item.trip_id as string);
     if (item.voided_at) continue;
+    settlementTrips.set(item.id as string, item.trip_id as string);
     const currency = tripCurrencies.get(item.trip_id as string);
     if (currency) ensure(currency).driverDueMinorUnits += item.amount_due_paise as number;
   }
