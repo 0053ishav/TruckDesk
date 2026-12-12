@@ -368,5 +368,5 @@ export async function restoreLocalBusinessData(
     }
   });
 
-  return { ...summary, totalsPaise: verifiedTotalsPaise, cloudReconciliationAvailable: Boolean(payload.sourceDeviceId), restoredAt: new Date().toISOString() };
+  return { ...summary, totalsByCurrency: verifiedTotalsByCurrency, cloudReconciliationAvailable: Boolean(payload.sourceDeviceId), restoredAt: new Date().toISOString() };
 }
