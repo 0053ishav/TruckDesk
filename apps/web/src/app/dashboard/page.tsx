@@ -3,11 +3,12 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/sign-out-button";
+import { formatMoney } from "@truck-desk/domain";
 
 export const instant = false;
 
 function money(paise: number) {
-  return new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(paise / 100);
+  return formatMoney(paise, "INR");
 }
 
 function dateLabel(value: string) {
