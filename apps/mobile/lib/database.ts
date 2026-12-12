@@ -1666,7 +1666,7 @@ export interface TruckDeskLocalExport {
   sourceDeviceId?: string | null;
   exportedAt: string;
   databaseSchemaVersion: number;
-  moneyUnit: 'currency-specific minor units';
+  moneyUnit: 'INR paise' | 'currency-specific minor units';
   source: 'local-device-sqlite';
   data: {
     trucks: Record<string, unknown>[];
