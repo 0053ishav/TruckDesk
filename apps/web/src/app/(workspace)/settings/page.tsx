@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { SettingsForm } from "./settings-form";
@@ -22,7 +23,7 @@ export default async function SettingsPage() {
 
   return <main className="min-h-screen bg-[var(--td-page)] px-4 py-8 text-[var(--td-text)] sm:px-6">
     <div className="mx-auto max-w-3xl">
-      <a href="/dashboard" className="text-sm font-bold text-[#47719a] hover:underline">← Back to overview</a>
+      <Link href="/dashboard" className="text-sm font-bold text-[#47719a] hover:underline">← Back to overview</Link>
       <header className="mt-6 mb-7"><p className="text-[10px] font-black tracking-[.18em] text-[var(--td-muted)]">WORKSPACE CONTROL</p><h1 className="mt-2 text-3xl font-black tracking-tight">Settings</h1><p className="mt-2 text-sm text-[var(--td-muted)]">Manage appearance and currency preferences across Truck Desk.</p></header>
       <SettingsForm initialTheme={theme} initialBusinessCurrency={businessCurrency} />
     </div>
