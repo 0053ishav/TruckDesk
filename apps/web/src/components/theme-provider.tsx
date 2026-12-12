@@ -2,20 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from "react";
 import type { ThemePreference } from "@truck-desk/domain";
-import { getThemePreference } from "@/app/settings/actions";
 
 type ThemeContextValue = { theme: ThemePreference; setTheme: (value: ThemePreference) => void };
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: PropsWithChildren) {
   const [theme, setThemeState] = useState<ThemePreference>("system");
-  useEffect(() => {
-    let active = true;
-    void getThemePreference().then((remoteTheme) => {
-      if (active && (remoteTheme === "light" || remoteTheme === "dark" || remoteTheme === "system")) setThemeState(remoteTheme);
-    }).catch(() => { /* Fall back to the operating-system theme when offline. */ });
-    return () => { active = false; };
-  }, []);
   useEffect(() => {
     const root = document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
