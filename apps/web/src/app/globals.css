@@ -663,3 +663,34 @@ html[data-theme="dark"] .td-clerk-badge {
   .td-clerk-root { padding: 8px !important; }
   .td-clerk-card { padding: 18px 16px 16px !important; }
 }
+
+
+/* Clerk's "Last used" chip can contain nested text with its own foreground. */
+.td-clerk-badge,
+.td-clerk-badge *,
+.td-clerk-root [class*="badge"],
+.td-clerk-root [class*="Badge"] {
+  color: #172d3e !important;
+  -webkit-text-fill-color: #172d3e !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+.td-clerk-badge,
+.td-clerk-root [class*="badge"],
+.td-clerk-root [class*="Badge"] {
+  background: #f4d7a8 !important;
+  border: 1px solid #d58a32 !important;
+  border-radius: 999px !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  line-height: 1.25 !important;
+  padding: 3px 8px !important;
+  min-width: max-content !important;
+}
+html[data-theme="dark"] .td-clerk-badge,
+html[data-theme="dark"] .td-clerk-badge *,
+html[data-theme="dark"] .td-clerk-root [class*="badge"],
+html[data-theme="dark"] .td-clerk-root [class*="Badge"] {
+  color: #172d3e !important;
+  -webkit-text-fill-color: #172d3e !important;
+}
