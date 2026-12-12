@@ -8,7 +8,7 @@ import test from 'node:test';
 import { calculateTripFinancials } from '../../../packages/domain/src/finance.ts';
 import { formatRupeeInput } from '../lib/money-input.ts';
 import { backupTruckProfileToCloud } from '../lib/cloud-backup.ts';
-import { applyCloudChange, normalizeRegistration } from '../lib/automatic-sync.ts';
+import { applyCloudChange, normalizeRegistration, runAutomaticWorkspaceSync } from '../lib/automatic-sync.ts';
 import { backupTripsToCloud } from '../lib/trip-cloud-backup.ts';
 import { backupTripCollectionsToCloud } from '../lib/collection-cloud-backup.ts';
 import { backupTripExpensesToCloud } from '../lib/expense-cloud-backup.ts';
@@ -95,6 +95,8 @@ class FakeSupabaseQuery {
     this.table = table;
     this.filters = [];
     this.pendingInsert = null;
+    this.pendingUpdate = null;
+    this.inserted = false;
   }
 
   select() { return this; }
@@ -123,14 +125,44 @@ class FakeSupabaseQuery {
   }
 
   async maybeSingle() {
-    return { data: this.matchingRows()[0] ?? null, error: null };
+    const row = this.matchingRows()[0] ?? null;
+    if (row && this.pendingUpdate) Object.assign(row, this.pendingUpdate);
+    return { data: row, error: null };
+  }
+
+  update(values) {
+    this.pendingUpdate = values;
+    return this;
+  }
+
+  persistInsert() {
+    if (!this.pendingInsert || this.inserted) return;
+    const prefix = {
+      trip_collections: 'collection', expenses: 'expense', driver_settlements: 'settlement',
+      driver_settlement_payments: 'payment', vehicles: 'vehicle', drivers: 'driver', trips: 'trip',
+      vehicle_driver_assignments: 'assignment',
+    }[this.table] ?? 'record';
+    const createdAt = this.pendingInsert.created_at ?? '2026-12-07T12:00:00.000Z';
+    this.client.tables[this.table].push({
+      ...this.pendingInsert,
+      id: this.pendingInsert.id ?? `remote-${prefix}-${this.client.tables[this.table].length + 1}`,
+      created_at: createdAt,
+      updated_at: this.pendingInsert.updated_at ?? createdAt,
+      voided_at: this.pendingInsert.voided_at ?? null,
+      void_reason: this.pendingInsert.void_reason ?? null,
+    });
+    this.inserted = true;
   }
 
   then(resolve, reject) {
-    return Promise.resolve({ data: this.matchingRows(), error: null }).then(resolve, reject);
+    this.persistInsert();
+    const rows = this.matchingRows();
+    if (this.pendingUpdate) for (const row of rows) Object.assign(row, this.pendingUpdate);
+    return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
   }
 
   async single() {
+    this.persistInsert();
     const prefix = {
       trip_collections: 'collection',
       expenses: 'expense',
@@ -147,8 +179,8 @@ class FakeSupabaseQuery {
       voided_at: null,
       void_reason: null,
     };
-    this.client.tables[this.table].push(row);
-    return { data: row, error: null };
+    if (!this.inserted) this.client.tables[this.table].push(row);
+    return { data: this.client.tables[this.table].at(-1), error: null };
   }
 }
 
@@ -169,6 +201,11 @@ class FakeSupabase {
   from(table) {
     return new FakeSupabaseQuery(this, table);
   }
+
+  async rpc(name, args) {
+    assert.equal(name, 'pull_workspace_changes');
+    return { data: { workspace_id: args.p_workspace_id, next_cursor: args.p_after_revision, changes: [] }, error: null };
+  }
 }
 
 async function seedTruckAndDriver(database) {
@@ -181,6 +218,97 @@ async function seedTruckAndDriver(database) {
     driverNotes: '',
   });
 }
+
+
+test('automatic sync uploads a driver payment void using its mutable void timestamp', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-10',
+      agreedFreightPaise: 1000000,
+      notes: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 500000,
+      note: 'Driver due',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 200000,
+      paidDate: '2026-12-10',
+      note: 'Part payment',
+    });
+    const settlement = await database.getFirstAsync(
+      'SELECT created_at, updated_at FROM driver_settlements WHERE id = ?', settlementId,
+    );
+    const payment = await database.getFirstAsync(
+      'SELECT created_at FROM driver_settlement_payments WHERE id = ?', paymentId,
+    );
+    const remoteUpdatedAt = '2026-12-10T10:00:00.000Z';
+    const voidedAt = '2026-12-11T10:00:00.000Z';
+    const workspaceId = 'workspace-1';
+
+    await database.runAsync(
+      `INSERT INTO sync_record_mappings (
+        workspace_id, entity_type, local_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, 'settlement', ?, 'remote-settlement-1', ?, ?)`,
+      workspaceId, settlementId, settlement.updated_at, settlement.updated_at,
+    );
+    await database.runAsync(
+      `INSERT INTO sync_record_mappings (
+        workspace_id, entity_type, local_id, remote_id, last_local_updated_at, last_remote_updated_at
+      ) VALUES (?, 'payment', ?, 'remote-payment-1', ?, ?)`,
+      workspaceId, paymentId, payment.created_at, remoteUpdatedAt,
+    );
+
+    const supabase = new FakeSupabase('owner-1', workspaceId);
+    supabase.tables.driver_settlements.push({
+      id: 'remote-settlement-1', workspace_id: workspaceId, trip_id: 'remote-trip-1',
+      driver_id: 'remote-driver-1', amount_due_paise: 500000, created_at: settlement.created_at,
+      updated_at: settlement.updated_at, voided_at: null, void_reason: null,
+    });
+    supabase.tables.driver_settlement_payments.push({
+      id: 'remote-payment-1', workspace_id: workspaceId, settlement_id: 'remote-settlement-1',
+      amount_paise: 200000, payment_date: '2026-12-10', notes: 'Part payment',
+      created_at: payment.created_at, updated_at: remoteUpdatedAt, voided_at: null, void_reason: null,
+    });
+
+    await database.runAsync(
+      'UPDATE driver_settlement_payments SET voided_at = ?, void_reason = ? WHERE id = ?',
+      voidedAt, 'Entered against the wrong settlement', paymentId,
+    );
+
+    const pendingBeforeSync = await database.getFirstAsync(
+      "SELECT COUNT(*) AS count FROM sync_outbox WHERE entity_type = 'driver_settlement_payment' AND delivered_at IS NULL",
+    );
+    assert.equal(pendingBeforeSync.count, 1);
+
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', workspaceId);
+
+    const cloudPayment = supabase.tables.driver_settlement_payments.find((row) => row.id === 'remote-payment-1');
+    assert.equal(cloudPayment.voided_at, voidedAt);
+    assert.equal(cloudPayment.void_reason, 'Entered against the wrong settlement');
+    assert.ok(cloudPayment.updated_at > remoteUpdatedAt);
+
+    const mapping = await database.getFirstAsync(
+      "SELECT last_local_updated_at FROM sync_record_mappings WHERE workspace_id = ? AND entity_type = 'payment' AND local_id = ?",
+      workspaceId, paymentId,
+    );
+    assert.equal(mapping.last_local_updated_at, voidedAt);
+
+    const pendingAfterSync = await database.getFirstAsync(
+      "SELECT COUNT(*) AS count FROM sync_outbox WHERE entity_type = 'driver_settlement_payment' AND delivered_at IS NULL",
+    );
+    assert.equal(pendingAfterSync.count, 0);
+  } finally {
+    database.close();
+  }
+});
 
 test('truck profile and trip cloud backups are idempotent and keep local records intact', async () => {
   const database = new NodeSqliteAdapter();
