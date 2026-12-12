@@ -12,6 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
+import { formatMoney as formatCurrency } from '@truck-desk/domain';
 
 import { DateField } from '@/components/DateField';
 
@@ -55,11 +56,7 @@ function rupeesToPaise(value: string): number | null {
 }
 
 function formatMoney(amountPaise: number): string {
-  return (amountPaise / 100).toLocaleString('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 2,
-  });
+  return formatCurrency(amountPaise, 'INR');
 }
 
 function formatDate(value: string): string {
