@@ -3,12 +3,17 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/sign-out-button";
-import { formatMoney } from "@truck-desk/domain";
+import { formatMoney, type CurrencyCode } from "@truck-desk/domain";
 
-export const instant = false;
+export const dynamic = "force-dynamic";
 
-function money(paise: number) {
-  return formatMoney(paise, "INR");
+function money(minorUnits: number, currency: CurrencyCode = "INR") {
+  return formatMoney(minorUnits, currency);
+}
+
+function moneyByCurrency(totals: Map<string, number>) {
+  const entries = [...totals.entries()].filter(([, amount]) => amount !== 0);
+  return entries.length ? entries.map(([currency, amount]) => money(amount, currency as CurrencyCode)).join(" · ") : money(0, "INR");
 }
 
 function dateLabel(value: string) {
@@ -45,7 +50,7 @@ export default async function DashboardPage() {
     supabase.from("vehicles").select("id, registration_number_display, nickname").eq("workspace_id", workspaceId).is("archived_at", null).order("created_at", { ascending: true }),
     supabase.from("drivers").select("id, name").eq("workspace_id", workspaceId).is("archived_at", null),
     supabase.from("vehicle_driver_assignments").select("vehicle_id, driver_id").eq("workspace_id", workspaceId).is("assigned_to", null),
-    supabase.from("trips").select("id, origin, destination, start_date, status, agreed_freight_paise, vehicle_id, driver_id").eq("workspace_id", workspaceId).order("start_date", { ascending: false }),
+    supabase.from("trips").select("id, origin, destination, start_date, status, agreed_freight_paise, currency_code, vehicle_id, driver_id").eq("workspace_id", workspaceId).order("start_date", { ascending: false }),
     supabase.from("trip_collections").select("trip_id, amount_paise, collection_date").eq("workspace_id", workspaceId).is("voided_at", null),
     supabase.from("expenses").select("id, category, amount_paise, expense_date, trip_id, notes").eq("workspace_id", workspaceId).not("trip_id", "is", null).is("voided_at", null).order("expense_date", { ascending: false }),
   ]);
@@ -62,14 +67,24 @@ export default async function DashboardPage() {
   const activeTrip = trips.find((trip) => trip.status === "in_progress");
   const collectedByTrip = new Map<string, number>();
   for (const collection of collections) collectedByTrip.set(collection.trip_id, (collectedByTrip.get(collection.trip_id) ?? 0) + collection.amount_paise);
-  const freightRecorded = trips.reduce((total, trip) => total + trip.agreed_freight_paise, 0);
-  const outstanding = trips.reduce((total, trip) => total + Math.max(0, trip.agreed_freight_paise - (collectedByTrip.get(trip.id) ?? 0)), 0);
-  const expensesRecorded = expenses.reduce((total, expense) => total + expense.amount_paise, 0);
+  const currencyByTrip = new Map(trips.map((trip) => [trip.id, trip.currency_code || "INR"]));
+  const freightByCurrency = new Map<string, number>();
+  const outstandingByCurrency = new Map<string, number>();
+  const expensesByCurrency = new Map<string, number>();
+  for (const trip of trips) {
+    const currency = currencyByTrip.get(trip.id) ?? "INR";
+    freightByCurrency.set(currency, (freightByCurrency.get(currency) ?? 0) + trip.agreed_freight_paise);
+    outstandingByCurrency.set(currency, (outstandingByCurrency.get(currency) ?? 0) + Math.max(0, trip.agreed_freight_paise - (collectedByTrip.get(trip.id) ?? 0)));
+  }
+  for (const expense of expenses) {
+    const currency = currencyByTrip.get(expense.trip_id) ?? "INR";
+    expensesByCurrency.set(currency, (expensesByCurrency.get(currency) ?? 0) + expense.amount_paise);
+  }
 
   const activity = [
-    ...trips.map((trip) => ({ id: "trip-" + trip.id, title: trip.status === "completed" ? "Trip completed" : "Trip recorded", description: trip.origin + " → " + trip.destination, date: trip.start_date, amount: trip.agreed_freight_paise, kind: "trip" })),
-    ...collections.map((item, index) => ({ id: "collection-" + index + "-" + item.trip_id, title: "Freight collection", description: "Payment received against a trip", date: item.collection_date, amount: item.amount_paise, kind: "collection" })),
-    ...expenses.map((item) => ({ id: "expense-" + item.id, title: "Expense recorded · " + item.category, description: item.notes || "Trip operating expense", date: item.expense_date, amount: item.amount_paise, kind: "expense" })),
+    ...trips.map((trip) => ({ id: "trip-" + trip.id, title: trip.status === "completed" ? "Trip completed" : "Trip recorded", description: trip.origin + " → " + trip.destination, date: trip.start_date, amount: trip.agreed_freight_paise, currencyCode: trip.currency_code || "INR", kind: "trip" })),
+    ...collections.map((item, index) => ({ id: "collection-" + index + "-" + item.trip_id, title: "Freight collection", description: "Payment received against a trip", date: item.collection_date, amount: item.amount_paise, currencyCode: currencyByTrip.get(item.trip_id) ?? "INR", kind: "collection" })),
+    ...expenses.map((item) => ({ id: "expense-" + item.id, title: "Expense recorded · " + item.category, description: item.notes || "Trip operating expense", date: item.expense_date, amount: item.amount_paise, currencyCode: currencyByTrip.get(item.trip_id) ?? "INR", kind: "expense" })),
   ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
 
   return (
@@ -92,18 +107,18 @@ export default async function DashboardPage() {
         <section className="space-y-3"><div className="flex items-end justify-between"><h2 className="text-base font-extrabold">Business overview</h2><span className="text-[10px] font-semibold text-[#8a97a8]">Recorded figures only · All time</span></div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Metric label="Trips recorded" value={String(trips.length)} note="All saved trips" />
-            <Metric label="Agreed freight" value={money(freightRecorded)} note="Total agreed across trips" />
-            <Metric label="Outstanding freight" value={money(outstanding)} note="Still to collect" />
-            <Metric label="Expenses recorded" value={money(expensesRecorded)} note="Trip expenses only" />
+            <Metric label="Agreed freight" value={moneyByCurrency(freightByCurrency)} note="Total agreed across trips" />
+            <Metric label="Outstanding freight" value={moneyByCurrency(outstandingByCurrency)} note="Still to collect" />
+            <Metric label="Expenses recorded" value={moneyByCurrency(expensesByCurrency)} note="Trip expenses only" />
           </div>
         </section>
 
         <section className="space-y-3"><div className="flex items-end justify-between"><h2 className="text-base font-extrabold">Current trip</h2><span className="text-[10px] font-semibold text-[#8a97a8]">Saved trip status</span></div>
-          {activeTrip ? <article className="rounded-2xl border border-[#e8edf3] bg-white p-5"><div className="flex items-center justify-between gap-3"><span className="rounded-full bg-[#eaf4ee] px-3 py-1 text-[9px] font-extrabold tracking-wider text-[#26724e]">IN PROGRESS</span><span className="text-xs text-[#8794a5]">{dateLabel(activeTrip.start_date)}</span></div><h3 className="mt-4 text-lg font-extrabold">{activeTrip.origin} <span className="text-[#9aa7b5]">→</span> {activeTrip.destination}</h3><div className="mt-5 grid grid-cols-3 gap-3 border-t border-[#edf0f4] pt-4"><div><p className="text-[9px] font-extrabold text-[#8290a3]">AGREED FREIGHT</p><p className="mt-1 text-sm font-extrabold">{money(activeTrip.agreed_freight_paise)}</p></div><div><p className="text-[9px] font-extrabold text-[#8290a3]">COLLECTED</p><p className="mt-1 text-sm font-extrabold">{money(collectedByTrip.get(activeTrip.id) ?? 0)}</p></div><div><p className="text-[9px] font-extrabold text-[#8290a3]">TO COLLECT</p><p className="mt-1 text-sm font-extrabold text-[#b77928]">{money(Math.max(0, activeTrip.agreed_freight_paise - (collectedByTrip.get(activeTrip.id) ?? 0)))}</p></div></div></article> : <div className="rounded-2xl border border-dashed border-[#d5dde7] bg-white p-5"><p className="font-bold">No active trip</p><p className="mt-1 text-sm text-[#718096]">Create a trip in the Truck Desk mobile app to see its route and freight position here.</p></div>}
+          {activeTrip ? <article className="rounded-2xl border border-[#e8edf3] bg-white p-5"><div className="flex items-center justify-between gap-3"><span className="rounded-full bg-[#eaf4ee] px-3 py-1 text-[9px] font-extrabold tracking-wider text-[#26724e]">IN PROGRESS</span><span className="text-xs text-[#8794a5]">{dateLabel(activeTrip.start_date)}</span></div><h3 className="mt-4 text-lg font-extrabold">{activeTrip.origin} <span className="text-[#9aa7b5]">→</span> {activeTrip.destination}</h3><div className="mt-5 grid grid-cols-3 gap-3 border-t border-[#edf0f4] pt-4"><div><p className="text-[9px] font-extrabold text-[#8290a3]">AGREED FREIGHT</p><p className="mt-1 text-sm font-extrabold">{money(activeTrip.agreed_freight_paise, (activeTrip.currency_code || "INR") as CurrencyCode)}</p></div><div><p className="text-[9px] font-extrabold text-[#8290a3]">COLLECTED</p><p className="mt-1 text-sm font-extrabold">{money(collectedByTrip.get(activeTrip.id) ?? 0, (activeTrip.currency_code || "INR") as CurrencyCode)}</p></div><div><p className="text-[9px] font-extrabold text-[#8290a3]">TO COLLECT</p><p className="mt-1 text-sm font-extrabold text-[#b77928]">{money(Math.max(0, activeTrip.agreed_freight_paise - (collectedByTrip.get(activeTrip.id) ?? 0)), (activeTrip.currency_code || "INR") as CurrencyCode)}</p></div></div></article> : <div className="rounded-2xl border border-dashed border-[#d5dde7] bg-white p-5"><p className="font-bold">No active trip</p><p className="mt-1 text-sm text-[#718096]">Create a trip in the Truck Desk mobile app to see its route and freight position here.</p></div>}
         </section>
 
         <section className="space-y-3"><div className="flex items-end justify-between"><h2 className="text-base font-extrabold">Recent activity</h2><span className="text-[10px] font-semibold text-[#8a97a8]">Latest saved entries</span></div>
-          {activity.length ? <div className="divide-y divide-[#edf0f4] rounded-2xl border border-[#e8edf3] bg-white px-4">{activity.map((item) => <div key={item.id} className="flex items-center gap-3 py-4"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f1f4f8] text-lg">{item.kind === "trip" ? "🛣️" : item.kind === "collection" ? "₹" : "↗"}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{item.title}</p><p className="truncate text-xs text-[#8794a5]">{item.description}</p>{item.date ? <p className="mt-1 text-[10px] text-[#9aa5b2]">{dateLabel(item.date)}</p> : null}</div><p className="shrink-0 text-xs font-extrabold">{money(item.amount)}</p></div>)}</div> : <div className="rounded-2xl border border-dashed border-[#d5dde7] bg-white p-5"><p className="font-bold">Nothing recorded yet</p><p className="mt-1 text-sm text-[#718096]">Trips, collections and expenses will appear here as they are saved and synced.</p></div>}
+          {activity.length ? <div className="divide-y divide-[#edf0f4] rounded-2xl border border-[#e8edf3] bg-white px-4">{activity.map((item) => <div key={item.id} className="flex items-center gap-3 py-4"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f1f4f8] text-lg">{item.kind === "trip" ? "🛣️" : item.kind === "collection" ? "₹" : "↗"}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{item.title}</p><p className="truncate text-xs text-[#8794a5]">{item.description}</p>{item.date ? <p className="mt-1 text-[10px] text-[#9aa5b2]">{dateLabel(item.date)}</p> : null}</div><p className="shrink-0 text-xs font-extrabold">{money(item.amount, item.currencyCode as CurrencyCode)}</p></div>)}</div> : <div className="rounded-2xl border border-dashed border-[#d5dde7] bg-white p-5"><p className="font-bold">Nothing recorded yet</p><p className="mt-1 text-sm text-[#718096]">Trips, collections and expenses will appear here as they are saved and synced.</p></div>}
         </section>
 
         <section className="grid gap-3 sm:grid-cols-2"><Link href="/vehicles" className="rounded-2xl border border-[#e8edf3] bg-white p-4 hover:border-[#b8c8da]"><p className="text-sm font-extrabold">Truck & driver profile <span className="float-right">→</span></p><p className="mt-1 text-xs text-[#8794a5]">Manage your vehicle register and driver assignments.</p></Link><div className="rounded-2xl border border-[#e8edf3] bg-white p-4"><p className="text-sm font-extrabold">Trips & expenses</p><p className="mt-1 text-xs text-[#8794a5]">Record and manage these in the Truck Desk Android app.</p></div></section>
