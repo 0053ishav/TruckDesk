@@ -98,7 +98,7 @@ function sumPaise(rows: ExportRow[], key: string): number {
   return rows.reduce((total, row) => {
     const next = total + (row[key] as number);
     if (!Number.isSafeInteger(next)) {
-      throw new Error(`Local restore file rejected: aggregate ${key} exceeds safe integer paise.`);
+      throw new Error(`Local restore file rejected: aggregate ${key} exceeds safe integer minor units.`);
     }
     return next;
   }, 0);
@@ -268,7 +268,7 @@ export async function restoreLocalBusinessData(
       'PRAGMA user_version',
     );
     if (version?.user_version !== 17) {
-      throw new Error('Restore requires the current database schema version 16.');
+      throw new Error('Restore requires the current database schema version 17.');
     }
 
     await assertEmptyTarget(transaction);
