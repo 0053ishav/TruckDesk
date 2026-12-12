@@ -48,23 +48,16 @@ export function getCurrencyMinorUnitDigits(currency: CurrencyCode): number {
   return fractionDigits(currency);
 }
 
-/**
- * Convert using an explicit caller-supplied snapshot rate.
- * Rate means target major units per one source major unit, e.g. "83.25".
- * No network lookup or implicit rate is performed.
- */
-export function convertMinorUnits(amount: bigint, from: CurrencyCode, to: CurrencyCode, rate: string): bigint {
-  if (from === to) return amount;
-  if (!/^\d+(?:\.\d{1,10})?$/.test(rate)) throw new Error("A positive decimal exchange rate is required.");
-  const [whole, decimal = ""] = rate.split(".");
-  const rateScale = BigInt(10) ** BigInt(decimal.length);
-  const rateNumerator = BigInt(whole) * rateScale + BigInt(decimal || "0");
-  if (rateNumerator <= BigInt(0)) throw new Error("Exchange rate must be greater than zero.");
-  const sourceScale = BigInt(10) ** BigInt(fractionDigits(from));
-  const targetScale = BigInt(10) ** BigInt(fractionDigits(to));
-  const numerator = amount * rateNumerator * targetScale;
-  const denominator = rateScale * sourceScale;
-  const sign = numerator < BigInt(0) ? -BigInt(1) : BigInt(1);
-  const absolute = numerator < BigInt(0) ? -numerator : numerator;
-  return sign * ((absolute + denominator / BigInt(2)) / denominator);
+
+/** Parse a major-unit input into exact integer minor units for the selected currency. */
+export function parseMoneyToMinorUnits(value: string, currency: CurrencyCode): number | null {
+  const normalized = value.trim().replace(/,/g, "");
+  const digits = fractionDigits(currency);
+  const pattern = digits === 0 ? /^\\d+$/ : new RegExp(`^\\\\d+(?:\\\\.\\\\d{1,${digits}})?$`);
+  if (!pattern.test(normalized)) return null;
+  const [whole, fraction = ""] = normalized.split(".");
+  const amount = BigInt(whole) * (BigInt(10) ** BigInt(digits)) +
+    BigInt((fraction + "0".repeat(digits)).slice(0, digits) || "0");
+  if (amount > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  return Number(amount);
 }
