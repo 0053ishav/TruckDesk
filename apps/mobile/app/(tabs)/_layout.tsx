@@ -6,7 +6,6 @@ import { useAppTheme } from '@/lib/theme';
 export default function TabLayout() {
   const insets = useSafeAreaInsets();
   const theme = useAppTheme();
-  const darkMode = theme.page === '#0B1421';
 
   return (
     <Tabs
