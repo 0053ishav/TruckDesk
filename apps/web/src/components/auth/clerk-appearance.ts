@@ -25,6 +25,7 @@ export const truckDeskClerkAppearance = {
     footerActionLink: "td-clerk-footer-link",
     badge: "td-clerk-badge",
     formFieldLabelRow: "td-clerk-field-label-row",
+    formFieldAction: "td-clerk-field-action",
     dividerLine: "td-clerk-divider-line",
     dividerText: "td-clerk-divider-text",
     identityPreviewText: "td-clerk-identity-text",
