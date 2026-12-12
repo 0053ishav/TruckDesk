@@ -512,7 +512,7 @@ test('local sync outbox durably captures inserts, updates and financial voids', 
   const database = new NodeSqliteAdapter();
   try {
     await initializeDatabase(database);
-    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 16);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 17);
     await seedTruckAndDriver(database);
     const profile = await getTruckDriverProfile(database);
     assert.ok(profile);
@@ -2606,6 +2606,7 @@ async function createCompleteRestoreFixture() {
     destination: 'Mumbai',
     tripDate: '2026-12-10',
     agreedFreightPaise: 12500000,
+    currencyCode: 'USD',
     notes: 'Atomic restore fixture',
   });
   await createTripCollection(source, tripId, {
@@ -2641,7 +2642,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 16);
+    assert.equal(preview.databaseSchemaVersion, 17);
     assert.equal(preview.counts.trips, 1);
     assert.equal(preview.totalsPaise.collections, 2500000);
 
@@ -2683,7 +2684,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     assert.equal(restoredTrip.id, tripId);
     assert.equal(restoredTrip.origin, 'Panipat');
     assert.equal(restoredTrip.agreed_freight_paise, 12500000);
-    assert.equal(restoredTrip.currency_code, 'INR');
+    assert.equal(restoredTrip.currency_code, 'USD');
 
     const safety = await target.getFirstAsync(
       'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
@@ -2729,6 +2730,8 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
     assert.equal(safety.restore_requires_cloud_reconciliation, 1);
     assert.equal(safety.restore_source_device_id, null);
     assert.deepEqual(await getCloudReconciliationStatus(target), { required: true, available: false });
+    const legacyTrip = await target.getFirstAsync('SELECT currency_code FROM trips WHERE id = ?', legacy.data.trips[0].id);
+    assert.equal(legacyTrip.currency_code, 'INR', 'legacy exports without a currency default to INR');
     await assert.rejects(assertCloudBackupAllowed(target), /Cloud backup is paused/);
   } finally {
     source.close();
