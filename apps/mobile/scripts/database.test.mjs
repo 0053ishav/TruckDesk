@@ -2670,13 +2670,14 @@ test('atomic restore preserves operational records and pauses cloud backup in th
       driver_settlements: 1,
       driver_settlement_payments: 1,
     });
-    assert.deepEqual(result.totalsPaise, {
-      agreedFreight: 12500000,
-      collections: 2500000,
-      expenses: 500000,
-      driverDue: 1500000,
-      driverPayments: 300000,
-    });
+    assert.deepEqual(result.totalsByCurrency, [{
+      currencyCode: 'USD',
+      agreedFreightMinorUnits: 12500000,
+      collectionsMinorUnits: 2500000,
+      expensesMinorUnits: 500000,
+      driverDueMinorUnits: 1500000,
+      driverPaymentsMinorUnits: 300000,
+    }]);
     assert.equal(result.cloudBackupPaused, true);
     assert.equal(result.cloudReconciliationAvailable, true);
 
