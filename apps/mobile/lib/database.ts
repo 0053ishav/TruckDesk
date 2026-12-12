@@ -1,4 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
+import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
 
 export interface TruckDriverProfile {
   truckId: string;
@@ -571,13 +572,24 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
     DROP TRIGGER IF EXISTS trg_sync_outbox_trucks_delete;
   `,
 },
+  {
+    version: 17,
+    name: 'store currency on each trip',
+    sql: `
+      ALTER TABLE trips ADD COLUMN currency_code TEXT NOT NULL DEFAULT 'INR'
+        CHECK (currency_code IN ('INR','USD','EUR','GBP','AED','SAR','CAD','AUD','JPY','BHD','KWD'));
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
+    `,
+  },
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
   { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
-  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
+  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
   { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
   { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
   { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
@@ -969,7 +981,7 @@ export async function createTrip(
   ) {
     throw new Error('Enter a valid trip date.');
   }
-  if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
+  if (!SUPPORTED_CURRENCIES.includes(input.currencyCode)) throw new Error('Choose a supported trip currency.');\n  if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
     throw new Error('Enter a valid freight amount in rupees.');
   }
 
