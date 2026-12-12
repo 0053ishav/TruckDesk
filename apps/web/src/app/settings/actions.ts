@@ -38,3 +38,14 @@ export async function savePreferences(input: {
   revalidatePath("/dashboard");
   return { ok: true };
 }
+
+export async function getThemePreference() {
+  const { userId } = await auth();
+  if (!userId) return null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.from("profiles").select("theme_preference").eq("id", userId).maybeSingle();
+  if (error) return null;
+  return data?.theme_preference === "light" || data?.theme_preference === "dark" || data?.theme_preference === "system"
+    ? data.theme_preference as ThemePreference
+    : null;
+}
