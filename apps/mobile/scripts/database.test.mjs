@@ -806,7 +806,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 3);
-    assert.equal(exported.databaseSchemaVersion, 16);
+    assert.equal(exported.databaseSchemaVersion, 17);
     assert.equal(exported.moneyUnit, 'currency-specific minor units');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
@@ -846,13 +846,15 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 17;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 12 or newer/);
+    unsupported.databaseSchemaVersion = 18;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17/);
 
     const legacy = structuredClone(valid);
     legacy.formatVersion = 1;
     legacy.databaseSchemaVersion = 11;
+    legacy.moneyUnit = 'INR paise';
     delete legacy.sourceDeviceId;
+    for (const row of legacy.data.trips) delete row.currency_code;
     for (const row of legacy.data.trucks) delete row.is_active;
     for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
       for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; }
@@ -2527,6 +2529,45 @@ test('dashboard summary aggregates recorded figures, clamps freight outstanding 
     const afterCompletion = await getDashboardSummary(database);
     assert.equal(afterCompletion.currentTrip?.id, firstTripId);
     assert.equal(afterCompletion.tripCount, 2);
+  } finally {
+    database.close();
+  }
+});
+
+test('dashboard keeps financial totals separated by trip currency', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const inrTrip = await createTrip(database, {
+      origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-08',
+      agreedFreightPaise: 100000, currencyCode: 'INR', notes: '',
+    });
+    const usdTrip = await createTrip(database, {
+      origin: 'Dubai', destination: 'Abu Dhabi', tripDate: '2026-12-09',
+      agreedFreightPaise: 200000, currencyCode: 'USD', notes: '',
+    });
+    await createTripCollection(database, inrTrip, {
+      amountPaise: 30000, collectionType: 'advance', collectionDate: '2026-12-08', note: '',
+    });
+    await createTripCollection(database, usdTrip, {
+      amountPaise: 50000, collectionType: 'advance', collectionDate: '2026-12-09', note: '',
+    });
+    await createTripExpense(database, inrTrip, {
+      amountPaise: 10000, category: 'diesel', expenseDate: '2026-12-08', note: '',
+    });
+    await createTripExpense(database, usdTrip, {
+      amountPaise: 25000, category: 'toll', expenseDate: '2026-12-09', note: '',
+    });
+
+    const summary = await getDashboardSummary(database);
+    assert.deepEqual(summary.currencyTotals, [
+      { currencyCode: 'INR', freightRecordedMinorUnits: 100000, expensesRecordedMinorUnits: 10000, outstandingFreightMinorUnits: 70000 },
+      { currencyCode: 'USD', freightRecordedMinorUnits: 200000, expensesRecordedMinorUnits: 25000, outstandingFreightMinorUnits: 150000 },
+    ]);
+    assert.equal(summary.freightRecordedPaise, 100000, 'legacy summary fields are INR-only');
+    assert.equal(summary.expensesRecordedPaise, 10000, 'legacy summary fields are INR-only');
+    assert.equal(summary.outstandingFreightPaise, 70000, 'legacy summary fields are INR-only');
   } finally {
     database.close();
   }
