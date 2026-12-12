@@ -20,7 +20,7 @@ export default function OnboardingPage() {
         body: { displayName: displayName.trim(), workspaceName: workspaceName.trim() },
       });
       if (invokeError) throw invokeError;
-      router.replace("/"); router.refresh();
+      router.replace("/dashboard"); router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Owner setup failed. Please try again.");
     } finally { setBusy(false); }
