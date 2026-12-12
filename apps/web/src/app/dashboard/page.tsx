@@ -76,7 +76,7 @@ export default async function DashboardPage() {
       <div className="mx-auto max-w-5xl space-y-6">
         <header className="flex items-center justify-between">
           <div><p className="text-sm font-black tracking-[.16em] text-[#14243a]">TRUCK DESK</p><p className="mt-1 text-[10px] font-extrabold tracking-[.16em] text-[#8290a3]">OWNER WORKSPACE</p></div>
-          <div className="flex items-center gap-3"><span className="hidden text-sm font-semibold text-[#718096] sm:inline">{profile?.display_name || "Owner"}</span><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#e5ebf3] text-xs font-black text-[#263d5a]">TD</div><SignOutButton /></div>
+          <div className="flex items-center gap-3"><Link href="/settings" className="rounded-lg border border-[#e5eaf0] bg-white px-3 py-2 text-xs font-bold text-[#53697d] hover:border-[#b8c8da]">Settings</Link><span className="hidden text-sm font-semibold text-[#718096] sm:inline">{profile?.display_name || "Owner"}</span><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#e5ebf3] text-xs font-black text-[#263d5a]">TD</div><SignOutButton /></div>
         </header>
 
         <section className="space-y-1"><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Your business, at a glance.</h1><p className="text-sm leading-6 text-[#718096]">A clear view of your truck, trips and recorded money movements.</p></section>
