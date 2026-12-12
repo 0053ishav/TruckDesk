@@ -161,13 +161,13 @@ export default function TruckScreen() {
 
       <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
         <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>PREFERENCES</Text>
-        <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme} darkMode={darkMode}
+        <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme} darkMode={darkMode} darkMode={darkMode}
           options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
           onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save appearance.')); }} />
-        <PreferenceChoices title="Preferred display currency" description="Saved to your account. This does not convert existing INR records." selected={preferences.displayCurrency} darkMode={darkMode}
+        <PreferenceChoices title="Preferred display currency" description="Saved to your account. This does not convert existing INR records." selected={preferences.displayCurrency} darkMode={darkMode} darkMode={darkMode}
           options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
           onSelect={(value) => { void preferences.setDisplayCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save display currency.')); }} />
-        <PreferenceChoices title="Workspace business currency" description={isWorkspaceOwner ? "Workspace default for future multi-currency workflows. Existing financial records remain INR." : "Only the workspace owner can change this setting."} selected={preferences.businessCurrency} darkMode={darkMode}
+        <PreferenceChoices title="Workspace business currency" description={isWorkspaceOwner ? "Workspace default for future multi-currency workflows. Existing financial records remain INR." : "Only the workspace owner can change this setting."} selected={preferences.businessCurrency} darkMode={darkMode} darkMode={darkMode}
           options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
           onSelect={(value) => { if (isWorkspaceOwner) void preferences.setBusinessCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save business currency.')); }} />
         <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Automatic exchange rates are not connected. Truck Desk never changes an original amount when a preference is edited.</Text>
