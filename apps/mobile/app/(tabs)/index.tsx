@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import { formatMoney as formatCurrency } from '@truck-desk/domain';
 
 import {
   getDashboardSummary,
@@ -10,11 +11,7 @@ import {
 } from '@/lib/database';
 
 function formatMoney(amountPaise: number): string {
-  return new Intl.NumberFormat('en-IN', {
-    style: 'currency',
-    currency: 'INR',
-    maximumFractionDigits: 2,
-  }).format(amountPaise / 100);
+  return formatCurrency(amountPaise, 'INR');
 }
 
 function formatDate(value: string): string {
