@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/sign-out-button";
 import { formatMoney, type CurrencyCode } from "@truck-desk/domain";
 
-export const dynamic = "force-dynamic";
 
 function money(minorUnits: number, currency: CurrencyCode = "INR") {
   return formatMoney(minorUnits, currency);
@@ -31,6 +31,7 @@ function Metric({ label, value, note }: { label: string; value: string; note: st
 }
 
 export default async function DashboardPage() {
+  await connection();
   const { userId } = await auth();
   if (!userId) redirect("/login?redirect_url=%2Fdashboard");
 
