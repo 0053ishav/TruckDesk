@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { convertMinorUnits, formatMoney, getCurrencyMinorUnitDigits } from "../currency";
+import { formatMoney, getCurrencyMinorUnitDigits, parseMoneyToMinorUnits } from "../currency";
 
 describe("currency helpers", () => {
   it("formats INR using Indian grouping", () => {
@@ -10,13 +10,16 @@ describe("currency helpers", () => {
     expect(getCurrencyMinorUnitDigits("BHD")).toBe(3);
     expect(getCurrencyMinorUnitDigits("INR")).toBe(2);
   });
-  it("converts only when an explicit rate is supplied", () => {
-    expect(convertMinorUnits(10000n, "INR", "USD", "0.012").toString()).toBe("120");
-    expect(() => convertMinorUnits(100n, "INR", "USD", "")).toThrow();
+  it("parses exact minor units using the selected currency precision", () => {
+    expect(parseMoneyToMinorUnits("123.45", "INR")).toBe(12345);
+    expect(parseMoneyToMinorUnits("123", "JPY")).toBe(123);
+    expect(parseMoneyToMinorUnits("1.234", "BHD")).toBe(1234);
+    expect(parseMoneyToMinorUnits("1.234", "INR")).toBeNull();
+    expect(parseMoneyToMinorUnits("1.1", "JPY")).toBeNull();
   });
-  it("does not mutate the source amount", () => {
-    const original = 25000n;
-    convertMinorUnits(original, "INR", "AED", "0.044");
-    expect(original).toBe(25000n);
+  it("rejects unsafe amounts and malformed input", () => {
+    expect(parseMoneyToMinorUnits("90071992547409.92", "INR")).toBeNull();
+    expect(parseMoneyToMinorUnits("-12", "INR")).toBeNull();
+    expect(parseMoneyToMinorUnits("1.2.3", "INR")).toBeNull();
   });
 });
