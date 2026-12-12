@@ -18,6 +18,7 @@ import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { createTrip, listDrivers, type CreateTripInput, type DriverRecord } from '@/lib/database';
 import { CURRENCY_LABELS, SUPPORTED_CURRENCIES, parseMoneyToMinorUnits, type CurrencyCode } from '@truck-desk/domain';
+import { usePreferences } from '@/lib/preferences';
 
 function localDateString(): string {
   const date = new Date();
@@ -76,8 +77,9 @@ function FormField({
 export default function TripCreateScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
+  const { businessCurrency } = usePreferences();
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
-  const [form, setForm] = useState<CreateTripInput>(emptyForm);
+  const [form, setForm] = useState<CreateTripInput>(() => ({ ...emptyForm(), currencyCode: businessCurrency }));
   const [freightText, setFreightText] = useState('');
   const [currencyOptionsVisible, setCurrencyOptionsVisible] = useState(false);
   const [showDriverOptions, setShowDriverOptions] = useState(false);
