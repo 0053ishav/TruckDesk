@@ -710,3 +710,22 @@ html[data-theme="dark"] .td-clerk-root [class*="Badge"] {
   border-color: var(--td-focus);
   background: var(--td-subtle);
 }
+
+
+/* Make Clerk's built-in password recovery action visible and on-brand. */
+.td-clerk-field-action {
+  color: var(--td-primary-hover) !important;
+  font-size: 11px !important;
+  font-weight: 800 !important;
+  text-decoration: none !important;
+  text-underline-offset: 3px !important;
+}
+.td-clerk-field-action:hover {
+  color: var(--td-text-strong) !important;
+  text-decoration: underline !important;
+}
+.td-clerk-field-action:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--td-focus) !important;
+  outline-offset: 3px !important;
+}
