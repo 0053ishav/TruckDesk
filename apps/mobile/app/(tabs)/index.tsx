@@ -2,16 +2,25 @@ import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Link, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { formatMoney as formatCurrency } from '@truck-desk/domain';
+import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
+import { useAppTheme } from '@/lib/theme';
 
 import {
   getDashboardSummary,
   type DashboardActivityRecord,
   type DashboardSummary,
+  type DashboardCurrencyTotal,
 } from '@/lib/database';
 
-function formatMoney(amountPaise: number): string {
-  return formatCurrency(amountPaise, 'INR');
+function formatMoney(amountMinorUnits: number, currency: CurrencyCode): string {
+  return formatCurrency(amountMinorUnits, currency);
+}
+
+function formatGroupedMoney(totals: DashboardCurrencyTotal[], field: 'freightRecordedMinorUnits' | 'expensesRecordedMinorUnits' | 'outstandingFreightMinorUnits'): string {
+  const populated = totals.filter((item) => item[field] !== 0);
+  return populated.length
+    ? populated.map((item) => formatMoney(item[field], item.currencyCode)).join(' · ')
+    : formatMoney(0, 'INR');
 }
 
 function formatDate(value: string): string {
@@ -26,24 +35,26 @@ function formatDate(value: string): string {
 }
 
 function SectionHeading({ title, detail }: { title: string; detail?: string }) {
+  const theme = useAppTheme();
   return (
     <View style={styles.sectionHeading}>
-      <Text style={styles.sectionTitle}>{title}</Text>
-      {detail ? <Text style={styles.sectionDetail}>{detail}</Text> : null}
+      <Text style={[styles.sectionTitle, { color: theme.text }]}>{title}</Text>
+      {detail ? <Text style={[styles.sectionDetail, { color: theme.muted }]}>{detail}</Text> : null}
     </View>
   );
 }
 
-function ActivityIcon({ type }: { type: DashboardActivityRecord['type'] }) {
+function ActivityIcon({ type, currencyCode }: { type: DashboardActivityRecord['type']; currencyCode: CurrencyCode }) {
+  const theme = useAppTheme();
   const icon = type === 'trip_created' || type === 'trip_completed'
     ? '🛣️'
     : type === 'freight_collection'
-      ? '₹'
+      ? currencyCode
       : type === 'trip_expense'
         ? '↗'
         : '🤝';
   return (
-    <View style={styles.activityIcon}>
+    <View style={[styles.activityIcon, { backgroundColor: theme.subtle }]} >
       <Text style={styles.activityEmoji}>{icon}</Text>
     </View>
   );
@@ -58,17 +69,19 @@ function MetricCard({
   value: string;
   note: string;
 }) {
+  const theme = useAppTheme();
   return (
-    <View style={styles.metricCard}>
-      <Text style={styles.metricLabel}>{label}</Text>
-      <Text style={styles.metricValue} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
-      <Text style={styles.metricNote}>{note}</Text>
+    <View style={[styles.metricCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+      <Text style={[styles.metricLabel, { color: theme.muted }]}>{label}</Text>
+      <Text style={[styles.metricValue, { color: theme.text }]} numberOfLines={1} adjustsFontSizeToFit>{value}</Text>
+      <Text style={[styles.metricNote, { color: theme.muted }]}>{note}</Text>
     </View>
   );
 }
 
 export default function HomeScreen() {
   const database = useSQLiteContext();
+  const theme = useAppTheme();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -106,31 +119,31 @@ export default function HomeScreen() {
     },
     {
       label: 'Agreed freight',
-      value: formatMoney(summary.freightRecordedPaise),
-      note: 'Total agreed across trips',
+      value: formatGroupedMoney(summary.currencyTotals, 'freightRecordedMinorUnits'),
+      note: 'Totals grouped by currency',
     },
     {
       label: 'Outstanding freight',
-      value: formatMoney(summary.outstandingFreightPaise),
-      note: 'Still to collect',
+      value: formatGroupedMoney(summary.currencyTotals, 'outstandingFreightMinorUnits'),
+      note: 'Grouped by currency · no conversion',
     },
     {
       label: 'Expenses recorded',
-      value: formatMoney(summary.expensesRecordedPaise),
-      note: 'Trip expenses only',
+      value: formatGroupedMoney(summary.currencyTotals, 'expensesRecordedMinorUnits'),
+      note: 'Trip expenses grouped by currency',
     },
   ] : [];
 
   return (
     <ScrollView
-      style={styles.screen}
+      style={[styles.screen, { backgroundColor: theme.page }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
       <View style={styles.header}>
         <View>
-          <Text style={styles.brand}>TRUCK DESK</Text>
-          <Text style={styles.headerSubtitle}>OWNER WORKSPACE</Text>
+          <Text style={[styles.brand, { color: theme.primary }]}>TRUCK DESK</Text>
+          <Text style={[styles.headerSubtitle, { color: theme.muted }]}>OWNER WORKSPACE</Text>
         </View>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>TD</Text>
@@ -138,8 +151,8 @@ export default function HomeScreen() {
       </View>
 
       <View style={styles.welcome}>
-        <Text style={styles.pageTitle}>Your business, at a glance.</Text>
-        <Text style={styles.pageSubtitle}>
+        <Text style={[styles.pageTitle, { color: theme.heading }]}>Your business, at a glance.</Text>
+        <Text style={[styles.pageSubtitle, { color: theme.muted }]}>
           A clear view of your truck, trips and recorded money movements.
         </Text>
       </View>
@@ -151,7 +164,7 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      <View style={styles.setupCard}>
+      <View style={[styles.setupCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <View style={styles.setupTopline}>
           <View style={styles.setupIcon}>
             <Text style={styles.setupEmoji}>🚚</Text>
@@ -161,10 +174,10 @@ export default function HomeScreen() {
             <Text style={styles.statusText}>{profile ? 'PROFILE SAVED' : 'SETUP PENDING'}</Text>
           </View>
         </View>
-        <Text style={styles.setupTitle}>
+        <Text style={[styles.setupTitle, { color: theme.text }]}>
           {profile ? (profile.nickname || profile.registrationNumber) : "Let's set up your truck"}
         </Text>
-        <Text style={styles.setupDescription}>
+        <Text style={[styles.setupDescription, { color: theme.muted }]}>
           {profile
             ? `Truck ${profile.registrationNumber} · Driver ${profile.driverName}`
             : "Add your truck and assigned driver's details to get your workspace ready."}
@@ -199,24 +212,24 @@ export default function HomeScreen() {
           <ActivityIndicator color="#315F91" />
         </View>
       ) : currentTrip ? (
-        <View style={styles.currentTripCard}>
+        <View style={[styles.currentTripCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
           <View style={styles.tripStatusRow}>
             <Text style={styles.tripStatus}>IN PROGRESS</Text>
             <Text style={styles.tripDate}>{formatDate(currentTrip.tripDate)}</Text>
           </View>
-          <Text style={styles.routeTitle}>{currentTrip.origin} → {currentTrip.destination}</Text>
+          <Text style={[styles.routeTitle, { color: theme.text }]}>{currentTrip.origin} → {currentTrip.destination}</Text>
           <View style={styles.tripMoneyRow}>
             <View style={styles.tripMoneyCell}>
               <Text style={styles.tripMoneyLabel}>AGREED FREIGHT</Text>
-              <Text style={styles.tripMoneyValue}>{formatMoney(currentTrip.agreedFreightPaise)}</Text>
+              <Text style={styles.tripMoneyValue}>{formatMoney(currentTrip.agreedFreightPaise, currentTrip.currencyCode)}</Text>
             </View>
             <View style={styles.tripMoneyCell}>
               <Text style={styles.tripMoneyLabel}>COLLECTED</Text>
-              <Text style={styles.tripMoneyValue}>{formatMoney(currentTrip.collectedFreightPaise)}</Text>
+              <Text style={styles.tripMoneyValue}>{formatMoney(currentTrip.collectedFreightPaise, currentTrip.currencyCode)}</Text>
             </View>
             <View style={styles.tripMoneyCell}>
               <Text style={styles.tripMoneyLabel}>TO COLLECT</Text>
-              <Text style={styles.tripMoneyOutstanding}>{formatMoney(currentTrip.outstandingFreightPaise)}</Text>
+              <Text style={styles.tripMoneyOutstanding}>{formatMoney(currentTrip.outstandingFreightPaise, currentTrip.currencyCode)}</Text>
             </View>
           </View>
           <Link href="/(tabs)/trips" style={styles.textLink}>Open trip records <Text style={styles.linkArrow}>→</Text></Link>
@@ -248,14 +261,14 @@ export default function HomeScreen() {
         <View style={styles.activityList}>
           {summary.recentActivity.map((activity) => (
             <View key={activity.id} style={styles.activityRow}>
-              <ActivityIcon type={activity.type} />
+              <ActivityIcon type={activity.type} currencyCode={activity.currencyCode} />
               <View style={styles.activityTextWrap}>
                 <Text style={styles.activityTitle}>{activity.title}</Text>
                 <Text style={styles.activityDescription}>{activity.description}</Text>
                 <Text style={styles.activityDate}>{formatDate(activity.activityDate)}</Text>
               </View>
               {activity.amountPaise !== null ? (
-                <Text style={styles.activityAmount}>{formatMoney(activity.amountPaise)}</Text>
+                <Text style={styles.activityAmount}>{formatMoney(activity.amountPaise, activity.currencyCode)}</Text>
               ) : null}
             </View>
           ))}
