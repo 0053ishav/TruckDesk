@@ -163,24 +163,12 @@ class FakeSupabaseQuery {
 
   async single() {
     this.persistInsert();
-    const prefix = {
-      trip_collections: 'collection',
-      expenses: 'expense',
-      driver_settlements: 'settlement',
-      driver_settlement_payments: 'payment',
-      vehicles: 'vehicle',
-      drivers: 'driver',
-      trips: 'trip',
-    }[this.table] ?? 'record';
-    const row = {
-      ...this.pendingInsert,
-      id: `remote-${prefix}-${this.client.tables[this.table].length + 1}`,
-      created_at: this.pendingInsert.created_at ?? '2026-12-07T12:00:00.000Z',
-      voided_at: null,
-      void_reason: null,
-    };
-    if (!this.inserted) this.client.tables[this.table].push(row);
-    return { data: this.client.tables[this.table].at(-1), error: null };
+    const rows = this.matchingRows();
+    if (this.pendingUpdate) for (const row of rows) Object.assign(row, this.pendingUpdate);
+    if (rows.length !== 1) {
+      return { data: null, error: { message: rows.length ? 'Multiple rows returned' : 'No rows found' } };
+    }
+    return { data: rows[0], error: null };
   }
 }
 
