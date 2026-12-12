@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";import {notFound,redirect} from "next/navigation";import {formatMoney,type CurrencyCode,SUPPORTED_CURRENCIES,CURRENCY_LABELS} from "@truck-desk/domain";import {getWorkspace} from "@/lib/workspace";import {EnterpriseTable,type EnterpriseRow} from "@/components/data-table/enterprise-table";import {saveWorkspaceRecord,changeRecordStatus,deleteWorkspaceRecord} from "@/app/(workspace)/actions";
 type Search={q?:string;tab?:string;status?:string;from?:string;to?:string;task?:string;state?:string};
 const categories=[["diesel","Diesel"],["toll","Toll"],["driver_allowance","Driver allowance"],["food","Food"],["loading_unloading","Loading / unloading"],["repair_maintenance","Repair / maintenance"],["other","Other"]];

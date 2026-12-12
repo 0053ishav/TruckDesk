@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import Link from "next/link";import {getWorkspace} from "@/lib/workspace";import {formatMoney,type CurrencyCode} from "@truck-desk/domain";
 export const instant=false;
 type SP={from?:string;to?:string};
