@@ -162,7 +162,11 @@ class FakeSupabaseQuery {
   }
 
   async single() {
+    const rowCountBeforeInsert = this.client.tables[this.table].length;
     this.persistInsert();
+    if (this.client.tables[this.table].length > rowCountBeforeInsert) {
+      return { data: this.client.tables[this.table].at(-1), error: null };
+    }
     const rows = this.matchingRows();
     if (this.pendingUpdate) for (const row of rows) Object.assign(row, this.pendingUpdate);
     if (rows.length !== 1) {
@@ -183,6 +187,7 @@ class FakeSupabase {
       expenses: [],
       driver_settlements: [],
       driver_settlement_payments: [],
+      vehicle_driver_assignments: [],
     };
   }
 
