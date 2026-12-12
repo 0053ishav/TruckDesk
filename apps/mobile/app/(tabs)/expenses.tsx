@@ -17,6 +17,7 @@ import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinor
 import { DateField } from '@/components/DateField';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAppTheme } from '@/lib/theme';
 
 import {
   createTripExpense,
@@ -62,6 +63,7 @@ function formatDate(value: string): string {
 export default function ExpensesScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
+  const theme = useAppTheme();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
   const [selectedTripId, setSelectedTripId] = useState('');
@@ -180,11 +182,11 @@ export default function ExpensesScreen() {
   const totalExpensesPaise = visibleExpenses.reduce((total, expense) => total + expense.amountPaise, 0);
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.page }]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <ScrollView style={styles.scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
       <Text style={styles.eyebrow}>MONEY MANAGEMENT</Text>
-      <Text style={styles.title}>Trip expenses</Text>
-      <Text style={styles.subtitle}>Record and review operating costs against the trip they belong to.</Text>
+      <Text style={[styles.title, { color: theme.heading }]}>Trip expenses</Text>
+      <Text style={[styles.subtitle, { color: theme.muted }]}>Record and review operating costs against the trip they belong to.</Text>
 
       <View style={styles.categoryWrap}>
         {CATEGORIES.map((item) => (
@@ -256,9 +258,9 @@ export default function ExpensesScreen() {
               </Pressable>
 
               {formVisible ? (
-                <View style={styles.formCard}>
+                <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                   <Text style={styles.formTitle}>{editingExpenseId ? 'Edit expense' : 'New trip expense'}</Text>
-                  <Text style={styles.fieldLabel}>CATEGORY</Text>
+                  <Text style={[styles.fieldLabel, { color: theme.muted }]}>CATEGORY</Text>
                   <View style={styles.categoryChoices}>
                     {CATEGORIES.map((item) => (
                       <Pressable
@@ -279,7 +281,7 @@ export default function ExpensesScreen() {
                     onChangeText={setAmount}
                     placeholder={selectedTrip?.currencyCode === "JPY" ? "e.g. 2500" : selectedTrip?.currencyCode === "BHD" || selectedTrip?.currencyCode === "KWD" ? "e.g. 2500.125" : "e.g. 2500.00"}
                     keyboardType="decimal-pad"
-                    style={styles.input}
+                    style={[styles.input, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]}
                   />
                   <DateField label="EXPENSE DATE" value={expenseDate} onChange={setExpenseDate} />
                   <Text style={styles.fieldLabel}>NOTE · OPTIONAL</Text>
@@ -302,7 +304,7 @@ export default function ExpensesScreen() {
                   <Text style={styles.cardDescription}>Add diesel, toll, allowance, or other trip costs. They will remain attached to this trip.</Text>
                 </View>
               ) : visibleExpenses.map((expense) => (
-                <View key={expense.id} style={styles.expenseCard}>
+                <View key={expense.id} style={[styles.expenseCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                   <View style={styles.expenseTop}>
                     <View style={styles.expenseDetails}>
                       <Text style={styles.expenseCategory}>{CATEGORY_LABELS[expense.category]}</Text>
