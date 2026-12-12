@@ -60,7 +60,7 @@ export default function PrivacyPolicyPage() {
 
       <section>
         <h2>6. Sharing and disclosure</h2>
-        <p>We do not sell personal information. Information may be processed by infrastructure providers that help operate Truck Desk, disclosed when required by law, or shared when necessary to protect the service, its users or another person's rights. We do not make your private workspace records public.</p>
+        <p>We do not sell personal information. Information may be processed by infrastructure providers that help operate Truck Desk, disclosed when required by law, or shared when necessary to protect the service, its users or another person&apos;s rights. We do not make your private workspace records public.</p>
       </section>
 
       <section>
