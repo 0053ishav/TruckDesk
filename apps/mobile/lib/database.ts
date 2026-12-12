@@ -935,7 +935,7 @@ export interface CreateTripInput {
   destination: string;
   tripDate: string;
   agreedFreightPaise: number;
-  currencyCode: CurrencyCode;
+  currencyCode?: CurrencyCode;
   notes: string;
 }
 
@@ -986,7 +986,8 @@ export async function createTrip(
   ) {
     throw new Error('Enter a valid trip date.');
   }
-  if (!SUPPORTED_TRIP_CURRENCIES.includes(input.currencyCode)) throw new Error('Choose a supported trip currency.');
+  const currencyCode = input.currencyCode ?? 'INR';
+  if (!SUPPORTED_TRIP_CURRENCIES.includes(currencyCode)) throw new Error('Choose a supported trip currency.');
   if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
     throw new Error('Enter a valid freight amount.');
   }
@@ -1017,7 +1018,7 @@ export async function createTrip(
     destination,
     tripDate,
     input.agreedFreightPaise,
-    input.currencyCode,
+    currencyCode,
     input.notes.trim() || null,
     now,
     now,
