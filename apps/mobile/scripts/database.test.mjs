@@ -805,9 +805,9 @@ test('local business export is versioned and includes every operational ledger',
     );
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
-    assert.equal(exported.formatVersion, 2);
+    assert.equal(exported.formatVersion, 3);
     assert.equal(exported.databaseSchemaVersion, 16);
-    assert.equal(exported.moneyUnit, 'INR paise');
+    assert.equal(exported.moneyUnit, 'currency-specific minor units');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
     assert.ok(Number.isNaN(Date.parse(exported.exportedAt)) === false);
@@ -967,7 +967,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 16);
+    assert.equal(version.user_version, 17);
 
     await seedTruckAndDriver(database);
 
