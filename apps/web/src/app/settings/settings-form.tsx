@@ -6,11 +6,10 @@ import { savePreferences } from "./actions";
 import { useThemePreference } from "@/components/theme-provider";
 
 export function SettingsForm({ initialTheme, initialDisplayCurrency, initialBusinessCurrency }: {
-  initialTheme: ThemePreference; initialDisplayCurrency: CurrencyCode; initialBusinessCurrency: CurrencyCode;
+  initialTheme: ThemePreference; initialBusinessCurrency: CurrencyCode;
 }) {
   const { setTheme } = useThemePreference();
   const [theme, setThemeValue] = useState(initialTheme);
-  const [displayCurrency, setDisplayCurrency] = useState<CurrencyCode>(initialDisplayCurrency);
   const [businessCurrency, setBusinessCurrency] = useState<CurrencyCode>(initialBusinessCurrency);
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
@@ -18,7 +17,7 @@ export function SettingsForm({ initialTheme, initialDisplayCurrency, initialBusi
   function submit() {
     setMessage("");
     startTransition(async () => {
-      const result = await savePreferences({ theme, displayCurrency, businessCurrency });
+      const result = await savePreferences({ theme, businessCurrency });
       if (result.ok) {
         setTheme(theme);
         setMessage("Preferences saved.");
@@ -37,12 +36,7 @@ export function SettingsForm({ initialTheme, initialDisplayCurrency, initialBusi
     <section className="rounded-2xl border border-[var(--td-line)] bg-[var(--td-surface)] p-5 sm:p-6">
       <h2 className="text-base font-extrabold">Currency preferences</h2>
       <p className="mt-1 text-sm text-[var(--td-muted)]">Choose your preferred appearance and the default denomination for new trips. Each trip can use a different currency.</p>
-      <label className="mt-5 block text-sm font-bold">Personal display preference (not used for conversion)
-        <select value={displayCurrency} onChange={(event) => setDisplayCurrency(event.target.value as CurrencyCode)} className="mt-2 block h-11 w-full rounded-xl border border-[var(--td-line)] bg-[var(--td-input)] px-3 text-sm">
-          {SUPPORTED_CURRENCIES.map((currency) => <option key={currency} value={currency}>{CURRENCY_LABELS[currency]}</option>)}
-        </select>
-      </label>
-      <label className="mt-4 block text-sm font-bold">Default currency for new trips
+      <label className="mt-5 block text-sm font-bold">Default currency for new trips
         <select value={businessCurrency} onChange={(event) => setBusinessCurrency(event.target.value as CurrencyCode)} className="mt-2 block h-11 w-full rounded-xl border border-[var(--td-line)] bg-[var(--td-input)] px-3 text-sm">
           {SUPPORTED_CURRENCIES.map((currency) => <option key={currency} value={currency}>{CURRENCY_LABELS[currency]}</option>)}
         </select>
