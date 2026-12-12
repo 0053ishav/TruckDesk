@@ -5,6 +5,8 @@ import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
 import { getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
+import { usePreferences } from '@/lib/preferences';
+import { CURRENCY_LABELS, SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
 
 type ProfileSummary = {
   registrationNumber: string;
@@ -38,9 +40,35 @@ function SettingsRow({
   );
 }
 
+
+function PreferenceChoices({ title, description, selected, options, onSelect }: {
+  title: string;
+  description: string;
+  selected: string;
+  options: readonly { label: string; value: string }[];
+  onSelect: (value: string) => void;
+}) {
+  return (
+    <View style={styles.preferenceBlock}>
+      <Text style={styles.rowTitle}>{title}</Text>
+      <Text style={styles.rowDescription}>{description}</Text>
+      <View style={styles.preferenceOptions}>
+        {options.map((option) => (
+          <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: selected === option.value }}
+            onPress={() => onSelect(option.value)}
+            style={[styles.preferenceOption, selected === option.value && styles.preferenceOptionSelected]}>
+            <Text style={[styles.preferenceOptionText, selected === option.value && styles.preferenceOptionTextSelected]}>{option.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export default function TruckScreen() {
   const database = useSQLiteContext();
-  const { session, signOut } = useAuth();
+  const { session, signOut, isWorkspaceOwner } = useAuth();
+  const preferences = usePreferences();
   const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -128,8 +156,16 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={styles.groupTitle}>PREFERENCES</Text>
-        <SettingsRow icon={{ ios: 'globe', android: 'language', web: 'language' }} title="Language" description="English is active · Hindi is planned" value="EN" />
-        <SettingsRow icon={{ ios: 'paintbrush.pointed', android: 'palette', web: 'palette' }} title="Appearance" description="Truck Desk light theme" value="LIGHT" />
+        <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme}
+          options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
+          onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save appearance.')); }} />
+        <PreferenceChoices title="Preferred display currency" description="Saved to your account. This does not convert existing INR records." selected={preferences.displayCurrency}
+          options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
+          onSelect={(value) => { void preferences.setDisplayCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save display currency.')); }} />
+        <PreferenceChoices title="Workspace business currency" description={isWorkspaceOwner ? "Workspace default for future multi-currency workflows. Existing financial records remain INR." : "Only the workspace owner can change this setting."} selected={preferences.businessCurrency}
+          options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
+          onSelect={(value) => { if (isWorkspaceOwner) void preferences.setBusinessCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save business currency.')); }} />
+        <Text style={styles.aboutNote}>Automatic exchange rates are not connected. Truck Desk never changes an original amount when a preference is edited.</Text>
       </View>
 
       <View style={styles.settingsGroup}>
@@ -202,6 +238,12 @@ const styles = StyleSheet.create({
   settingsGroup: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', paddingHorizontal: 14, paddingVertical: 12, gap: 0 },
   groupTitle: { color: '#8290A3', fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginBottom: 5 },
   settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 64, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#F0F2F5' },
+  preferenceBlock: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F2F5', gap: 6 },
+  preferenceOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 5 },
+  preferenceOption: { borderWidth: 1, borderColor: '#E1E7EE', backgroundColor: '#F7F9FC', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 },
+  preferenceOptionSelected: { borderColor: '#315F91', backgroundColor: '#EAF1F8' },
+  preferenceOptionText: { color: '#718096', fontSize: 10, fontWeight: '800' },
+  preferenceOptionTextSelected: { color: '#244C75' },
   rowIcon: { width: 30, alignItems: 'center' },
   rowContent: { flex: 1, gap: 3 },
   rowTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
