@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useFocusEffect, router } from 'expo-router';
 import {
   ActivityIndicator,
@@ -91,10 +91,7 @@ export default function TripCreateScreen() {
   const [loadingDrivers, setLoadingDrivers] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
-
-  useEffect(() => {
-    if (!currencyTouched) setForm((current) => ({ ...current, currencyCode: businessCurrency }));
-  }, [businessCurrency, currencyTouched]);
+  const selectedCurrency = currencyTouched ? form.currencyCode : businessCurrency;
 
   useFocusEffect(
     useCallback(() => {
@@ -127,9 +124,9 @@ export default function TripCreateScreen() {
   }
 
   async function handleCreateTrip() {
-    const amount = parseMoneyToMinorUnits(freightText, form.currencyCode);
+    const amount = parseMoneyToMinorUnits(freightText, selectedCurrency);
     if (amount === null) {
-      showAlert({ title: 'Check freight amount', message: `Enter a valid ${form.currencyCode} amount${form.currencyCode === 'JPY' ? ' without decimals' : form.currencyCode === 'BHD' || form.currencyCode === 'KWD' ? ' with up to three decimals' : ' with up to two decimals'}.` });
+      showAlert({ title: 'Check freight amount', message: `Enter a valid ${selectedCurrency} amount${selectedCurrency === 'JPY' ? ' without decimals' : selectedCurrency === 'BHD' || selectedCurrency === 'KWD' ? ' with up to three decimals' : ' with up to two decimals'}.` });
       return;
     }
     if (!form.driverId) {
@@ -139,7 +136,7 @@ export default function TripCreateScreen() {
 
     setSaving(true);
     try {
-      await createTrip(database, { ...form, agreedFreightPaise: amount });
+      await createTrip(database, { ...form, currencyCode: selectedCurrency, agreedFreightPaise: amount });
       showAlert({
         title: 'Trip created',
         message: 'The trip is now saved as in progress.',
@@ -174,7 +171,7 @@ export default function TripCreateScreen() {
           <View style={styles.field}>
             <Text style={styles.fieldLabel}>TRIP CURRENCY</Text>
             <Pressable accessibilityRole="button" onPress={() => setCurrencyOptionsVisible((open) => !open)} style={[styles.driverDropdown, { backgroundColor: theme.input, borderColor: theme.line }]}>
-              <Text style={styles.driverDropdownValue}>{CURRENCY_LABELS[form.currencyCode]}</Text>
+              <Text style={styles.driverDropdownValue}>{CURRENCY_LABELS[selectedCurrency]}</Text>
               <SymbolView name={{ ios: currencyOptionsVisible ? 'chevron.up' : 'chevron.down', android: currencyOptionsVisible ? 'expand_less' : 'expand_more', web: currencyOptionsVisible ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
             </Pressable>
             {currencyOptionsVisible ? <View style={[styles.driverOptions, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -189,7 +186,7 @@ export default function TripCreateScreen() {
             </View> : null}
             <Text style={styles.formHint}>All collections, trip expenses and driver settlement entries for this trip use this currency.</Text>
           </View>
-          <FormField label={`AGREED FREIGHT (${form.currencyCode})`} value={freightText} onChangeText={setFreightText} placeholder={form.currencyCode === 'JPY' ? 'e.g. 45000' : form.currencyCode === 'BHD' || form.currencyCode === 'KWD' ? 'e.g. 45000.125' : 'e.g. 45000.00'} keyboardType="decimal-pad" theme={theme} />
+          <FormField label={`AGREED FREIGHT (${selectedCurrency})`} value={freightText} onChangeText={setFreightText} placeholder={selectedCurrency === 'JPY' ? 'e.g. 45000' : selectedCurrency === 'BHD' || selectedCurrency === 'KWD' ? 'e.g. 45000.125' : 'e.g. 45000.00'} keyboardType="decimal-pad" theme={theme} />
           <FormField label="NOTES · OPTIONAL" value={form.notes} onChangeText={(value) => updateForm('notes', value)} placeholder="Customer, load or other useful details" multiline theme={theme} />
 
           <View style={styles.field}>
