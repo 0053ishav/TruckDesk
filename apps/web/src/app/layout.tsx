@@ -23,7 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         {publishableKey ? (
           <ClerkProvider publishableKey={publishableKey}><ThemeProvider>{children}</ThemeProvider></ClerkProvider>
-        ) : <ThemeProvider initialTheme={initialTheme}>{children}</ThemeProvider>}
+        ) : <ThemeProvider>{children}</ThemeProvider>}
       </body>
     </html>
   );
