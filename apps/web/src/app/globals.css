@@ -250,7 +250,6 @@ html[data-theme="dark"] {
 }
 body { background: var(--td-page); color: var(--td-text); }
 html[data-theme="dark"] .bg-white { background-color: var(--td-surface) !important; }
-html[data-theme="dark"] [class*="bg-[#f4f6f9]"],
 html[data-theme="dark"] [class*="bg-[#f4f6f9]"] { background-color: var(--td-page) !important; }
 html[data-theme="dark"] [class*="text-[#172b45]"],
 html[data-theme="dark"] [class*="text-[#14243a]"],
