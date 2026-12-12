@@ -249,14 +249,14 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     const driverId = await localIdForParent(db, workspaceId, 'driver', p.driver_id);
     if (!truckId || !driverId) throw new Error('A cloud trip arrived before its truck or driver. It will retry automatically.');
     await db.runAsync(
-      `INSERT INTO trips (id, truck_id, driver_id, origin, destination, trip_date, agreed_freight_paise,
+      `INSERT INTO trips (id, truck_id, driver_id, origin, destination, trip_date, agreed_freight_paise, currency_code,
         status, notes, completed_at, created_at, updated_at)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET truck_id=excluded.truck_id, driver_id=excluded.driver_id,
          origin=excluded.origin, destination=excluded.destination, trip_date=excluded.trip_date,
          agreed_freight_paise=excluded.agreed_freight_paise, currency_code=excluded.currency_code, status=excluded.status, notes=excluded.notes,
          completed_at=excluded.completed_at, updated_at=excluded.updated_at`,
-      localId, truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise,
+      localId, truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise, p.currency_code ?? 'INR',
       p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at,
     );
   } else if (entity === 'collection') {
