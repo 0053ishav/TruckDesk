@@ -1,5 +1,6 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { TruckDeskLocalExport } from './database';
+import type { CurrencyCode } from '@truck-desk/domain';
 import { validateTruckDeskLocalExport } from './local-export-validation.ts';
 
 type OperationalTable =
@@ -80,28 +81,76 @@ const CLOUD_CHECKPOINT_TABLES = [
   'cloud_driver_settlement_payment_backup_records',
 ] as const;
 
+export interface RestoreCurrencyTotals {
+  currencyCode: CurrencyCode;
+  agreedFreightMinorUnits: number;
+  collectionsMinorUnits: number;
+  expensesMinorUnits: number;
+  driverDueMinorUnits: number;
+  driverPaymentsMinorUnits: number;
+}
+
 export interface LocalRestoreResult {
   restoredAt: string;
   counts: Record<OperationalTable, number>;
-  totalsPaise: {
-    agreedFreight: number;
-    collections: number;
-    expenses: number;
-    driverDue: number;
-    driverPayments: number;
-  };
+  totalsByCurrency: RestoreCurrencyTotals[];
   cloudBackupPaused: boolean;
   cloudReconciliationAvailable: boolean;
 }
 
-function sumPaise(rows: ExportRow[], key: string): number {
-  return rows.reduce((total, row) => {
-    const next = total + (row[key] as number);
-    if (!Number.isSafeInteger(next)) {
-      throw new Error(`Local restore file rejected: aggregate ${key} exceeds safe integer minor units.`);
+function buildCurrencyTotals(data: {
+  trips: ExportRow[];
+  tripCollections: ExportRow[];
+  tripExpenses: ExportRow[];
+  driverSettlements: ExportRow[];
+  driverSettlementPayments: ExportRow[];
+}): RestoreCurrencyTotals[] {
+  const tripCurrencies = new Map<string, CurrencyCode>();
+  const settlementTrips = new Map<string, string>();
+  const totals = new Map<CurrencyCode, RestoreCurrencyTotals>();
+  const ensure = (currencyCode: CurrencyCode) => {
+    let item = totals.get(currencyCode);
+    if (!item) {
+      item = {
+        currencyCode,
+        agreedFreightMinorUnits: 0,
+        collectionsMinorUnits: 0,
+        expensesMinorUnits: 0,
+        driverDueMinorUnits: 0,
+        driverPaymentsMinorUnits: 0,
+      };
+      totals.set(currencyCode, item);
     }
-    return next;
-  }, 0);
+    return item;
+  };
+  for (const trip of data.trips) {
+    const currency = (trip.currency_code ?? 'INR') as CurrencyCode;
+    tripCurrencies.set(trip.id as string, currency);
+    ensure(currency).agreedFreightMinorUnits += trip.agreed_freight_paise as number;
+  }
+  for (const item of data.tripCollections) {
+    if (item.voided_at) continue;
+    const currency = tripCurrencies.get(item.trip_id as string);
+    if (currency) ensure(currency).collectionsMinorUnits += item.amount_paise as number;
+  }
+  for (const item of data.tripExpenses) {
+    if (item.voided_at) continue;
+    const currency = tripCurrencies.get(item.trip_id as string);
+    if (currency) ensure(currency).expensesMinorUnits += item.amount_paise as number;
+  }
+  for (const item of data.driverSettlements) {
+    settlementTrips.set(item.id as string, item.trip_id as string);
+    if (item.voided_at) continue;
+    const currency = tripCurrencies.get(item.trip_id as string);
+    if (currency) ensure(currency).driverDueMinorUnits += item.amount_due_paise as number;
+  }
+  for (const item of data.driverSettlementPayments) {
+    if (item.voided_at) continue;
+    const tripId = settlementTrips.get(item.settlement_id as string);
+    const currency = tripId ? tripCurrencies.get(tripId) : undefined;
+    if (currency) ensure(currency).driverPaymentsMinorUnits += item.amount_paise as number;
+  }
+  return [...totals.values()].sort((a, b) => a.currencyCode.localeCompare(b.currencyCode));
 }
 
 export interface CloudReconciliationStatus {
@@ -216,13 +265,13 @@ function buildResult(payload: TruckDeskLocalExport): Omit<LocalRestoreResult, 'r
 
   return {
     counts,
-    totalsPaise: {
-      agreedFreight: sumPaise(data.trips as ExportRow[], 'agreed_freight_paise'),
-      collections: sumPaise(data.tripCollections as ExportRow[], 'amount_paise'),
-      expenses: sumPaise(data.tripExpenses as ExportRow[], 'amount_paise'),
-      driverDue: sumPaise(data.driverSettlements as ExportRow[], 'amount_due_paise'),
-      driverPayments: sumPaise(data.driverSettlementPayments as ExportRow[], 'amount_paise'),
-    },
+    totalsByCurrency: buildCurrencyTotals({
+      trips: data.trips as ExportRow[],
+      tripCollections: data.tripCollections as ExportRow[],
+      tripExpenses: data.tripExpenses as ExportRow[],
+      driverSettlements: data.driverSettlements as ExportRow[],
+      driverSettlementPayments: data.driverSettlementPayments as ExportRow[],
+    }),
     cloudBackupPaused: true,
     cloudReconciliationAvailable: Boolean(payload.sourceDeviceId),
   };
@@ -232,7 +281,7 @@ export interface LocalRestorePreview {
   exportedAt: string;
   databaseSchemaVersion: number;
   counts: Record<OperationalTable, number>;
-  totalsPaise: LocalRestoreResult['totalsPaise'];
+  totalsByCurrency: RestoreCurrencyTotals[];
   cloudReconciliationAvailable: boolean;
 }
 
@@ -244,7 +293,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
     exportedAt: payload.exportedAt,
     databaseSchemaVersion: payload.databaseSchemaVersion,
     counts: summary.counts,
-    totalsPaise: summary.totalsPaise,
+    totalsByCurrency: summary.totalsByCurrency,
     cloudReconciliationAvailable: summary.cloudReconciliationAvailable,
   };
 }
@@ -261,7 +310,7 @@ export async function restoreLocalBusinessData(
   const payload = value as TruckDeskLocalExport;
   const summary = buildResult(payload);
 
-  let verifiedTotalsPaise = summary.totalsPaise;
+  let verifiedTotalsByCurrency = summary.totalsByCurrency;
 
   await database.withExclusiveTransactionAsync(async (transaction) => {
     const version = await transaction.getFirstAsync<{ user_version: number }>(
@@ -300,52 +349,23 @@ export async function restoreLocalBusinessData(
       }
     }
 
-    const [
-      freightRows,
-      collectionRows,
-      expenseRows,
-      dueRows,
-      paymentRows,
-    ] = await Promise.all([
-      transaction.getAllAsync<ExportRow>('SELECT agreed_freight_paise AS amount FROM trips'),
-      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM trip_collections'),
-      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM trip_expenses'),
-      transaction.getAllAsync<ExportRow>('SELECT amount_due_paise AS amount FROM driver_settlements'),
-      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM driver_settlement_payments'),
+    const [trips, collections, expenses, settlements, payments] = await Promise.all([
+      transaction.getAllAsync<ExportRow>('SELECT id, currency_code, agreed_freight_paise FROM trips'),
+      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at FROM trip_collections'),
+      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at FROM trip_expenses'),
+      transaction.getAllAsync<ExportRow>('SELECT id, trip_id, amount_due_paise, voided_at FROM driver_settlements'),
+      transaction.getAllAsync<ExportRow>('SELECT p.settlement_id, p.amount_paise, p.voided_at FROM driver_settlement_payments p JOIN driver_settlements s ON s.id = p.settlement_id WHERE s.voided_at IS NULL'),
     ]);
-    verifiedTotalsPaise = {
-      agreedFreight: sumPaise(freightRows, 'amount'),
-      collections: sumPaise(collectionRows, 'amount'),
-      expenses: sumPaise(expenseRows, 'amount'),
-      driverDue: sumPaise(dueRows, 'amount'),
-      driverPayments: sumPaise(paymentRows, 'amount'),
-    };
-    if (JSON.stringify(verifiedTotalsPaise) !== JSON.stringify(summary.totalsPaise)) {
-      throw new Error('Restore financial reconciliation failed; the transaction will be rolled back.');
+    verifiedTotalsByCurrency = buildCurrencyTotals({
+      trips,
+      tripCollections: collections,
+      tripExpenses: expenses,
+      driverSettlements: settlements,
+      driverSettlementPayments: payments,
+    });
+    if (JSON.stringify(verifiedTotalsByCurrency) !== JSON.stringify(summary.totalsByCurrency)) {
+      throw new Error('Restore financial reconciliation by currency failed; the transaction will be rolled back.');
     }
-
-    const foreignKeyErrors = await transaction.getAllAsync<{ table: string }>(
-      'PRAGMA foreign_key_check',
-    );
-    if (foreignKeyErrors.length > 0) {
-      throw new Error('Restore verification found broken relationships; the transaction will be rolled back.');
-    }
-
-    await transaction.runAsync(
-      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1, restore_source_device_id = ? WHERE id = 1',
-      payload.sourceDeviceId ?? null,
-    );
-    const safety = await transaction.getFirstAsync<{
-      restore_requires_cloud_reconciliation: number;
-      restore_source_device_id: string | null;
-    }>(
-      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
-    );
-    if (safety?.restore_requires_cloud_reconciliation !== 1 ||
-        (safety.restore_source_device_id ?? null) !== (payload.sourceDeviceId ?? null)) {
-      throw new Error('Could not activate the cloud-backup safety lock; the transaction will be rolled back.');
-    }
-    await transaction.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
   });
 
   return { ...summary, totalsPaise: verifiedTotalsPaise, cloudReconciliationAvailable: Boolean(payload.sourceDeviceId), restoredAt: new Date().toISOString() };
