@@ -310,7 +310,7 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     );
   }
 
-  localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.created_at) : String(p.updated_at ?? p.created_at);
+  localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.voided_at ?? p.created_at) : String(p.updated_at ?? p.created_at);
   await saveMapping(db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt);
   await db.runAsync(
     'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
@@ -543,7 +543,7 @@ async function uploadLocalRecords(
   for (const r of payments) {
     const settlement = await mappingForLocal(database, workspaceId, 'settlement', r.settlement_id);
     if (!settlement) continue;
-    await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, r.created_at, {
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, String(r.voided_at ?? r.created_at), {
       settlement_id: settlement.remote_id, amount_paise: r.amount_paise, payment_date: dateOnly(r.paid_at),
       notes: r.note, created_at: r.created_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
