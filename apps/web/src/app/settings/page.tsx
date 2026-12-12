@@ -5,6 +5,7 @@ import { SettingsForm } from "./settings-form";
 import { SUPPORTED_CURRENCIES, type CurrencyCode, type ThemePreference } from "@truck-desk/domain";
 
 export const metadata = { title: "Settings" };
+export const instant = false;
 
 export default async function SettingsPage() {
   const { userId } = await auth();
