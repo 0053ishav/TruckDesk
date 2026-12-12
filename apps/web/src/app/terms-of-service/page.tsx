@@ -53,9 +53,9 @@ export default function TermsOfServicePage() {
         <p>You must not:</p>
         <ul>
           <li>use Truck Desk for unlawful, fraudulent or deceptive activity;</li>
-          <li>attempt to access another person's account, workspace or records without authorization;</li>
+          <li>attempt to access another person&apos;s account, workspace or records without authorization;</li>
           <li>probe, disrupt, reverse engineer or interfere with the service or its security, except where applicable law permits;</li>
-          <li>upload malicious code or content that infringes another person's rights;</li>
+          <li>upload malicious code or content that infringes another person&apos;s rights;</li>
           <li>use Truck Desk as a substitute for statutory records, professional advice or official verification.</li>
         </ul>
       </section>
