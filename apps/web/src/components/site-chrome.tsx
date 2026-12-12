@@ -57,7 +57,7 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="footer-bottom">
-          <span>© {new Date().getFullYear()} Truck Desk. All rights reserved.</span>
+          <span>© Truck Desk. All rights reserved.</span>
           <span>Built for the people who keep goods moving.</span>
         </div>
         <p className="footer-disclaimer">
