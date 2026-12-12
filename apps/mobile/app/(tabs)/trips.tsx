@@ -15,6 +15,7 @@ import { formatMoney as formatCurrency, parseMoneyToMinorUnits } from '@truck-de
 
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAppTheme } from '@/lib/theme';
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
 import {
   listDriverSettlements,
@@ -114,6 +115,7 @@ export function TripCard({
   onAddSettlementPayment: (settlementId: string, amountPaise: number, paidDate: string, note: string) => Promise<void>;
 }) {
   const { showAlert } = useAppAlert();
+  const theme = useAppTheme();
   const active = trip.status === 'in_progress';
   const [showCollectionForm, setShowCollectionForm] = useState(false);
   const [collectionAmount, setCollectionAmount] = useState('');
@@ -516,6 +518,7 @@ export function TripCard({
 }
 
 export default function TripsScreen() {
+  const theme = useAppTheme();
   const database = useSQLiteContext();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
@@ -582,10 +585,10 @@ export default function TripsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
-        <Text style={styles.title}>Trips</Text>
+        <Text style={[styles.title, { color: theme.heading }]}>Trips</Text>
         <Text style={styles.subtitle}>Your active journeys and completed trip history.</Text>
         <Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={styles.newTripButton}>
           <Text style={styles.newTripButtonText}>+  New trip</Text>
@@ -600,7 +603,7 @@ export default function TripsScreen() {
         ) : (
           <>
             <View style={styles.sectionHeading}>
-              <Text style={styles.sectionTitle}>In progress</Text>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>In progress</Text>
               <Text style={styles.sectionCount}>{activeTrips.length}</Text>
             </View>
             {activeTrips.length ? activeTrips.map(renderTripCard) : (
