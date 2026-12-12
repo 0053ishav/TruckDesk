@@ -350,6 +350,12 @@ a { color: inherit; text-decoration: none; }
   color: var(--td-sidebar-text);
   border-color: rgb(255 255 255 / 10%);
 }
+.td-sidebar button {
+  border-color: rgb(255 255 255 / 18%);
+  background: transparent;
+  color: var(--td-sidebar-text);
+}
+.td-sidebar button:hover { background: rgb(255 255 255 / 9%); }
 .td-nav-active { background: var(--td-sidebar-raised); }
 .td-topbar {
   background: color-mix(in srgb, var(--td-surface) 94%, transparent);
