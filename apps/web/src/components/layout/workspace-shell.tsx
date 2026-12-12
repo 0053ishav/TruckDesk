@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { SignOutButton } from "@/components/sign-out-button";
 import { WorkspaceIcon, type WorkspaceIconName } from "@/components/layout/workspace-icon";
 
@@ -49,6 +49,9 @@ export function WorkspaceShell({
   const current = items
     .filter(item => path === item.href || (item.href !== "/dashboard" && path.startsWith(item.href + "/")))
     .sort((a, b) => b.href.length - a.href.length)[0] ?? items[0];
+  const currentGroup = groups.find(group => group.items.some(item => item.href === current.href)) ?? groups[0];
+  const [expandedGroup, setExpandedGroup] = useState(currentGroup.label);
+  useEffect(() => { setExpandedGroup(currentGroup.label); }, [currentGroup.label]);
 
   return (
     <div className="td-workspace min-h-screen bg-td-page text-td-text">
@@ -81,23 +84,32 @@ export function WorkspaceShell({
           <p className="mt-1 text-xs text-td-sidebar-muted">Owner workspace</p>
         </div>}
 
-        <nav aria-label="Workspace navigation" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4">
-          {groups.map(group => <section key={group.label}>
-            {!collapsed && <p className="mb-2 px-3 text-[11px] font-extrabold tracking-[.13em] text-td-sidebar-muted">{group.label}</p>}
-            <div className="space-y-1">
-              {group.items.map(item => {
-                const active = current.href === item.href;
-                return <Link key={item.href} href={item.href} title={collapsed ? item.label : undefined}
-                  onClick={() => setMobile(false)} aria-current={active ? "page" : undefined}
-                  className={`flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-semibold transition-colors
-                    ${active ? "td-nav-active text-white" : "text-td-sidebar-text hover:bg-white/10 hover:text-white"}`}>
-                  <span className="flex w-5 shrink-0 justify-center"><WorkspaceIcon name={item.icon} size={18} /></span>
-                  {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
-                  {active && !collapsed && <i className="h-1.5 w-1.5 shrink-0 rounded-full bg-td-accent" />}
-                </Link>;
-              })}
-            </div>
-          </section>)}
+        <nav aria-label="Workspace navigation" className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 py-4">
+          {groups.map(group => {
+            const expanded = collapsed || expandedGroup === group.label;
+            const groupId = "td-nav-" + group.label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+            return <section key={group.label}>
+              {!collapsed && <button type="button" aria-expanded={expanded} aria-controls={groupId}
+                onClick={() => setExpandedGroup(expanded ? "" : group.label)}
+                className="flex min-h-10 w-full items-center justify-between rounded-lg px-3 text-left text-[11px] font-extrabold tracking-[.13em] text-td-sidebar-muted hover:bg-white/5 hover:text-white">
+                <span>{group.label}</span>
+                <WorkspaceIcon name="chevron-right" size={14} className={`transition-transform ${expanded ? "rotate-90" : ""}`} />
+              </button>}
+              <div id={groupId} className={`space-y-1 ${expanded ? "" : "hidden"}`}>
+                {group.items.map(item => {
+                  const active = current.href === item.href;
+                  return <Link key={item.href} href={item.href} title={collapsed ? item.label : undefined}
+                    onClick={() => setMobile(false)} aria-current={active ? "page" : undefined}
+                    className={`flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-semibold transition-colors
+                      ${active ? "td-nav-active text-white" : "text-td-sidebar-text hover:bg-white/10 hover:text-white"}`}>
+                    <span className="flex w-5 shrink-0 justify-center"><WorkspaceIcon name={item.icon} size={18} /></span>
+                    {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+                    {active && !collapsed && <i className="h-1.5 w-1.5 shrink-0 rounded-full bg-td-accent" />}
+                  </Link>;
+                })}
+              </div>
+            </section>;
+          })}
         </nav>
 
         <div className="shrink-0 border-t border-white/10 p-3">
