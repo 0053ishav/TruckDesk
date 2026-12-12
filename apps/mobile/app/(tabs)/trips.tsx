@@ -16,7 +16,6 @@ import { formatMoney as formatCurrency, parseMoneyToMinorUnits } from '@truck-de
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
-import { formatRupeeInput } from '@/lib/money-input';
 import {
   listDriverSettlements,
   listTripCollections,
@@ -73,7 +72,7 @@ function FormField({
         accessibilityLabel={label}
         returnKeyType="done"
         value={value}
-        onChangeText={keyboardType === 'decimal-pad' ? (text) => onChangeText(formatRupeeInput(text)) : onChangeText}
+        onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor="#A0AAB7"
         keyboardType={keyboardType}
@@ -124,7 +123,7 @@ export function TripCard({
   const [savingCollection, setSavingCollection] = useState(false);
   const [showSettlementForm, setShowSettlementForm] = useState(false);
   const [showPaymentForm, setShowPaymentForm] = useState(false);
-  const [dueAmount, setDueAmount] = useState(settlement ? (settlement.amountDuePaise / 100).toFixed(2) : '');
+  const [dueAmount, setDueAmount] = useState(settlement ? (settlement.amountDuePaise / (10 ** (trip.currencyCode === 'JPY' ? 0 : trip.currencyCode === 'BHD' || trip.currencyCode === 'KWD' ? 3 : 2))).toFixed(trip.currencyCode === 'JPY' ? 0 : trip.currencyCode === 'BHD' || trip.currencyCode === 'KWD' ? 3 : 2) : '');
   const [settlementNote, setSettlementNote] = useState(settlement?.note ?? '');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentDate, setPaymentDate] = useState(localDateString());
