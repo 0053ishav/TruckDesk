@@ -445,3 +445,25 @@ a { color: inherit; text-decoration: none; }
 .td-sidebar [class~="text-[11px]"] { font-size: 10px; line-height: 1.4; }
 .td-sidebar [class~="text-[13px]"] { font-size: 12px; line-height: 1.4; }
 
+
+
+/* Keep the sidebar scrollable without showing browser scrollbar chrome. */
+.td-sidebar nav {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.td-sidebar nav::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* Explicitly bind primary-action foregrounds to the active theme tokens. */
+.td-workspace a.bg-td-primary,
+.td-workspace button.bg-td-primary {
+  color: var(--td-primary-text);
+}
+.td-workspace a.bg-td-primary:hover,
+.td-workspace button.bg-td-primary:hover {
+  color: var(--td-primary-text);
+}
