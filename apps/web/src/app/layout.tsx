@@ -36,8 +36,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={geistSans.variable + " " + geistMono.variable + " h-full antialiased"}>
       <body className="min-h-full flex flex-col">
         {publishableKey ? (
-          <ClerkProvider publishableKey={publishableKey}>{children}</ClerkProvider>
-        ) : children}
+          <ClerkProvider publishableKey={publishableKey}><ThemeProvider initialTheme={initialTheme}>{children}</ThemeProvider></ClerkProvider>
+        ) : <ThemeProvider initialTheme={initialTheme}>{children}</ThemeProvider>}
       </body>
     </html>
   );
