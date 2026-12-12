@@ -2561,7 +2561,7 @@ test('dashboard keeps financial totals separated by trip currency', async () => 
     });
 
     const summary = await getDashboardSummary(database);
-    assert.deepEqual(summary.currencyTotals, [
+    assert.deepEqual(summary.currencyTotals.map((item) => ({ ...item })), [
       { currencyCode: 'INR', freightRecordedMinorUnits: 100000, expensesRecordedMinorUnits: 10000, outstandingFreightMinorUnits: 70000 },
       { currencyCode: 'USD', freightRecordedMinorUnits: 200000, expensesRecordedMinorUnits: 25000, outstandingFreightMinorUnits: 150000 },
     ]);
