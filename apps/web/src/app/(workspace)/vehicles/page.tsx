@@ -4,6 +4,7 @@ import { createClient } from "@/lib/supabase/server";
 import { auth } from "@clerk/nextjs/server";
 import { SignOutButton } from "@/components/sign-out-button";
 import { archiveVehicle, assignDriver, createDriver, createVehicle, updateVehicle } from "./actions";
+import { ConfirmForm } from "@/components/forms/confirm-form";
 
 
 type PageProps = { searchParams: Promise<{ notice?: string; error?: string }> };
@@ -93,7 +94,7 @@ export default async function VehiclesPage({ searchParams }: PageProps) {
                       <p className="text-lg font-black tracking-wide">{vehicle.registration_number_display}</p>
                       <p className="mt-1 text-xs text-[#7c8b9b]">{vehicle.nickname || "Heavy commercial vehicle"}{vehicle.registration_state ? ` · ${vehicle.registration_state}` : ""}</p>
                     </div>
-                    <span className="rounded-full bg-[#edf3f8] px-3 py-1 text-[10px] font-extrabold tracking-wide text-[#315f91]">ACTIVE</span>
+                    <div className="flex flex-wrap items-center gap-3"><span className="rounded-full bg-[#edf3f8] px-3 py-1 text-[10px] font-extrabold tracking-wide text-[#315f91]">ACTIVE</span><Link href={"/vehicles/"+vehicle.id} className="text-xs font-bold text-[#315f91] hover:underline">View details →</Link></div>
                   </div>
                   <div className="mt-4 rounded-xl bg-[#f7f9fc] p-3">
                     <p className="text-[10px] font-extrabold tracking-wider text-[#8794a2]">CURRENT DRIVER</p>
@@ -132,11 +133,7 @@ export default async function VehiclesPage({ searchParams }: PageProps) {
                       </form>
                     ) : <p className="mt-3 text-xs text-[#7c8b9b]">Add a driver first, then assign them here.</p>}
                   </details>
-                  <form action={archiveVehicle} className="mt-4 border-t border-[#edf0f4] pt-3">
-                    <input type="hidden" name="vehicle_id" value={vehicle.id} />
-                    <button className="text-xs font-bold text-[#a34c43] hover:underline">Archive vehicle</button>
-                    <p className="mt-1 text-[11px] text-[#8794a2]">Archiving hides it from the active register. Existing trip history is retained.</p>
-                  </form>
+                  <div className="mt-4 border-t border-[#edf0f4] pt-3"><ConfirmForm action={archiveVehicle} fields={{vehicle_id:vehicle.id}} label="Archive vehicle" confirmation="Archive this vehicle? It will disappear from the active register; historical trips and documents remain." className="text-xs font-bold text-[#a34c43] hover:underline"/><p className="mt-1 text-[11px] text-[#8794a2]">Archiving hides it from the active register. Existing trip history is retained.</p></div>
                 </article>
               );
             })}
