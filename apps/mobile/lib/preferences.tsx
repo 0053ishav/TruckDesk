@@ -28,7 +28,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
 
   const applyTheme = useCallback((value: ThemePreference) => {
     setThemeState(value);
-    Appearance.setColorScheme(value === "system" ? null : value);
+    Appearance.setColorScheme(value === "system" ? "unspecified" : value);
   }, []);
 
   useEffect(() => {
