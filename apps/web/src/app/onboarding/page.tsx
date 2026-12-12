@@ -13,7 +13,12 @@ export default function OnboardingPage() {
     try { await signOut({ redirectUrl: "/login" }); }
     catch(cause) { setError(cause instanceof Error?cause.message:"Could not switch accounts. Please try again."); setBusy(false); }
   }
-  async function recoverPassword() {\n    setBusy(true); setError("");\n    try { await signOut({ redirectUrl: "/login" }); }\n    catch(cause) { setError(cause instanceof Error?cause.message:"Could not open password recovery. Please try again."); setBusy(false); }\n  }\n  async function submit(event:FormEvent<HTMLFormElement>) {
+  async function recoverPassword() {
+    setBusy(true); setError("");
+    try { await signOut({ redirectUrl: "/login" }); }
+    catch(cause) { setError(cause instanceof Error?cause.message:"Could not open password recovery. Please try again."); setBusy(false); }
+  }
+  async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError("");
     if(!isLoaded||!isSignedIn){setError("Sign in before setting up your workspace.");return;}
     if(displayName.trim().length<2||workspaceName.trim().length<2){setError("Both names must contain at least 2 characters.");return;}
