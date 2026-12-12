@@ -20,6 +20,7 @@ type StoredPreferences = { theme: ThemePreference; displayCurrency: CurrencyCode
 
 export function PreferencesProvider({ children }: PropsWithChildren) {
   const { session, workspaceId } = useAuth();
+  const userId = session?.user.id;
   const [theme, setThemeState] = useState<ThemePreference>(DEFAULT_USER_PREFERENCES.theme);
   const [displayCurrency, setDisplayCurrencyState] = useState<CurrencyCode>(DEFAULT_USER_PREFERENCES.displayCurrency);
   const [businessCurrency, setBusinessCurrencyState] = useState<CurrencyCode>(DEFAULT_WORKSPACE_PREFERENCES.businessCurrency);
@@ -48,13 +49,13 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
   }, [applyTheme]);
 
   useEffect(() => {
-    if (!session?.user.id || !workspaceId) return;
+    if (!userId || !workspaceId) return;
     let active = true;
     void (async () => {
       try {
         const supabase = getSupabaseClient();
         const [{ data: profile }, { data: workspace }] = await Promise.all([
-          supabase.from("profiles").select("theme_preference, display_currency").eq("id", session.user.id).maybeSingle(),
+          supabase.from("profiles").select("theme_preference, display_currency").eq("id", userId).maybeSingle(),
           supabase.from("workspaces").select("business_currency").eq("id", workspaceId).maybeSingle(),
         ]);
         if (!active) return;
@@ -66,7 +67,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
       }
     })();
     return () => { active = false; };
-  }, [session?.user.id, workspaceId, applyTheme]);
+  }, [userId, workspaceId, applyTheme]);
 
   const persist = useCallback(async (next: StoredPreferences) => {
     await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(next));
@@ -76,11 +77,11 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
     applyTheme(value);
     const next = { theme: value, displayCurrency, businessCurrency };
     await persist(next);
-    if (session?.user.id) {
+    if (userId) {
       const { error } = await getSupabaseClient().from("profiles").update({ theme_preference: value }).eq("id", session.user.id);
       if (error) throw error;
     }
-  }, [applyTheme, displayCurrency, businessCurrency, persist, session?.user.id]);
+  }, [applyTheme, displayCurrency, businessCurrency, persist, userId]);
 
   const setDisplayCurrency = useCallback(async (value: CurrencyCode) => {
     setDisplayCurrencyState(value);
@@ -89,7 +90,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
       const { error } = await getSupabaseClient().from("profiles").update({ display_currency: value }).eq("id", session.user.id);
       if (error) throw error;
     }
-  }, [theme, businessCurrency, persist, session?.user.id]);
+  }, [theme, businessCurrency, persist, userId]);
 
   const setBusinessCurrency = useCallback(async (value: CurrencyCode) => {
     setBusinessCurrencyState(value);
