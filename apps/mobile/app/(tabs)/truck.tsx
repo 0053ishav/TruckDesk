@@ -3,8 +3,8 @@ import { useFocusEffect, router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
-
 import { getTruckDriverProfile } from '@/lib/database';
+import { useAuth } from '@/lib/auth';
 
 type ProfileSummary = {
   registrationNumber: string;
@@ -40,6 +40,8 @@ function SettingsRow({
 
 export default function TruckScreen() {
   const database = useSQLiteContext();
+  const { session, signOut } = useAuth();
+  const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -137,16 +139,21 @@ export default function TruckScreen() {
       </View>
 
       <View style={styles.settingsGroup}>
-        <Text style={styles.groupTitle}>DATA & PRIVACY</Text>
-        <SettingsRow icon={{ ios: 'iphone', android: 'smartphone', web: 'smartphone' }} title="Storage location" description="Your records are stored locally on this device" value="LOCAL" />
-        <View style={styles.warningCard}>
-          <Text style={styles.warningTitle}>Backup is not available yet</Text>
-          <Text style={styles.warningText}>Records are not synced or backed up to an account. Keep another copy of important business records. Cloud backup and restore must be added before this app is used as the only record system.</Text>
-        </View>
-        <View style={styles.privacyCard}>
-          <Text style={styles.privacyTitle}>Keep sensitive documents out</Text>
-          <Text style={styles.privacyText}>Do not enter Aadhaar details, licence images, passwords or other identity documents in this prototype.</Text>
-        </View>
+        <Text style={styles.groupTitle}>ACCOUNT</Text>
+        <Text style={styles.accountEmail}>{session?.user.email ?? 'Signed-in owner'}</Text>
+        {signOutError ? <Text style={styles.errorText}>{signOutError}</Text> : null}
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setSignOutError('');
+            void signOut().catch((error: unknown) => {
+              setSignOutError(error instanceof Error ? error.message : 'Could not sign out.');
+            });
+          }}
+          style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
+        >
+          <Text style={styles.signOutButtonText}>Sign out of Truck Desk</Text>
+        </Pressable>
       </View>
 
       <View style={styles.settingsGroup}>
@@ -199,11 +206,8 @@ const styles = StyleSheet.create({
   rowContent: { flex: 1, gap: 3 },
   rowTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
   rowValue: { color: '#718096', fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
-  warningCard: { backgroundColor: '#FFF6E8', borderColor: '#F2D7A8', borderWidth: 1, borderRadius: 12, padding: 12, gap: 5, marginTop: 9 },
-  warningTitle: { color: '#80551B', fontSize: 11, fontWeight: '900' },
-  warningText: { color: '#805F32', fontSize: 10, lineHeight: 16 },
-  privacyCard: { backgroundColor: '#F7F9FC', borderRadius: 12, padding: 12, gap: 5, marginTop: 9 },
-  privacyTitle: { color: '#24364D', fontSize: 11, fontWeight: '900' },
-  privacyText: { color: '#7D8999', fontSize: 10, lineHeight: 16 },
   aboutNote: { color: '#7D8999', fontSize: 10, lineHeight: 16, paddingTop: 9 },
+  accountEmail: { color: '#24364D', fontSize: 12, fontWeight: '700', paddingVertical: 10 },
+  signOutButton: { minHeight: 44, borderWidth: 1, borderColor: '#E4B9B5', borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  signOutButtonText: { color: '#A52D2D', fontSize: 11, fontWeight: '900' },
 });

@@ -91,7 +91,6 @@ export default function TruckProfileScreen() {
   const [editingDriver, setEditingDriver] = useState(emptyNewDriver);
   const [savingDriverEdit, setSavingDriverEdit] = useState(false);
   const [loadError, setLoadError] = useState('');
-
   useFocusEffect(
     useCallback(() => {
       let active = true;

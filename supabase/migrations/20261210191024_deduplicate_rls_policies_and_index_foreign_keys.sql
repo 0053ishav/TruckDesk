@@ -1,0 +1,3 @@
+-- Remote migration 20261210191024_deduplicate_rls_policies_and_index_foreign_keys.
+-- Duplicate policies and missing FK indexes are already corrected in the squashed baseline.
+-- Intentional no-op to preserve deployed remote migration history.

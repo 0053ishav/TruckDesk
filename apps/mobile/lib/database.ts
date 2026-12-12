@@ -257,7 +257,431 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         ON drivers(is_active, name COLLATE NOCASE);
     `,
   },
+  {
+    version: 6,
+    name: 'account-bound cloud profile backup state',
+    sql: `
+      CREATE TABLE cloud_backup_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        user_id TEXT NOT NULL,
+        workspace_id TEXT NOT NULL,
+        device_id TEXT NOT NULL,
+        last_backup_at TEXT
+      );
+
+      CREATE TABLE cloud_backup_records (
+        entity_type TEXT NOT NULL CHECK (entity_type IN ('vehicle', 'driver')),
+        local_id TEXT NOT NULL,
+        source_record_id TEXT NOT NULL,
+        remote_id TEXT NOT NULL,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_updated_at TEXT NOT NULL,
+        PRIMARY KEY (entity_type, local_id),
+        UNIQUE (source_record_id),
+        UNIQUE (entity_type, remote_id)
+      );
+    `,
+  },
+  {
+    version: 7,
+    name: 'trip cloud backup checkpoints',
+    sql: `
+      ALTER TABLE cloud_backup_state ADD COLUMN last_trip_backup_at TEXT;
+
+      CREATE TABLE cloud_trip_backup_records (
+        trip_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_updated_at TEXT NOT NULL
+      );
+    `,
+  },
+  {
+    version: 8,
+    name: 'freight collection cloud backup checkpoints',
+    sql: `
+      ALTER TABLE cloud_backup_state ADD COLUMN last_collection_backup_at TEXT;
+
+      CREATE TABLE cloud_trip_collection_backup_records (
+        collection_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_created_at TEXT NOT NULL
+      );
+    `,
+  },
+  {
+    version: 9,
+    name: 'trip expense cloud backup checkpoints',
+    sql: `
+      ALTER TABLE cloud_backup_state ADD COLUMN last_expense_backup_at TEXT;
+
+      CREATE TABLE cloud_trip_expense_backup_records (
+        expense_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_created_at TEXT NOT NULL
+      );
+    `,
+  },
+  {
+    version: 10,
+    name: 'driver settlement and payment cloud backup checkpoints',
+    sql: `
+      ALTER TABLE cloud_backup_state ADD COLUMN last_driver_settlement_backup_at TEXT;
+
+      CREATE TABLE cloud_driver_settlement_backup_records (
+        settlement_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_updated_at TEXT NOT NULL,
+        last_remote_created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE cloud_driver_settlement_payment_backup_records (
+        payment_id TEXT PRIMARY KEY NOT NULL,
+        source_record_id TEXT NOT NULL UNIQUE,
+        remote_id TEXT NOT NULL UNIQUE,
+        last_local_created_at TEXT NOT NULL,
+        last_remote_created_at TEXT NOT NULL
+      );
+    `,
+  },
+  {
+    version: 11,
+    name: 'restore reconciliation safety marker',
+    sql: `
+      CREATE TABLE app_safety_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        restore_requires_cloud_reconciliation INTEGER NOT NULL DEFAULT 0
+          CHECK (restore_requires_cloud_reconciliation IN (0, 1))
+      );
+
+      INSERT OR IGNORE INTO app_safety_state (id, restore_requires_cloud_reconciliation)
+      VALUES (1, 0);
+    `,
+  },
+  {
+    version: 12,
+    name: 'restore source device provenance',
+    sql: `
+      ALTER TABLE app_safety_state ADD COLUMN restore_source_device_id TEXT;
+    `,
+  },
+  {
+    version: 13,
+    name: 'durable local sync outbox and pull cursor',
+    sql: `
+      CREATE TABLE sync_runtime_state (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        suppress_outbox INTEGER NOT NULL DEFAULT 0 CHECK (suppress_outbox IN (0, 1)),
+        last_pull_cursor TEXT,
+        last_successful_sync_at TEXT
+      );
+
+      INSERT OR IGNORE INTO sync_runtime_state (id, suppress_outbox)
+      VALUES (1, 0);
+
+      CREATE TABLE sync_outbox (
+        sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+        event_id TEXT NOT NULL UNIQUE,
+        entity_type TEXT NOT NULL CHECK (entity_type IN (
+          'truck', 'driver', 'truck_driver_assignment', 'trip',
+          'trip_collection', 'trip_expense', 'driver_settlement',
+          'driver_settlement_payment'
+        )),
+        record_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('insert', 'update', 'delete')),
+        payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+        created_at TEXT NOT NULL,
+        delivered_at TEXT,
+        attempts INTEGER NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+        last_error TEXT
+      );
+
+      CREATE INDEX idx_sync_outbox_pending
+        ON sync_outbox(sequence) WHERE delivered_at IS NULL;
+      CREATE INDEX idx_sync_outbox_record
+        ON sync_outbox(entity_type, record_id, sequence);
+    `,
+  },
+
+  {
+    version: 14,
+    name: 'workspace change inbox and workspace binding',
+    sql: `
+      ALTER TABLE sync_runtime_state ADD COLUMN sync_workspace_id TEXT;
+
+      CREATE TABLE sync_inbox (
+        workspace_id TEXT NOT NULL,
+        revision TEXT NOT NULL,
+        table_name TEXT NOT NULL CHECK (table_name IN (
+          'vehicles', 'drivers', 'vehicle_driver_assignments', 'trips',
+          'trip_collections', 'expenses', 'driver_settlements',
+          'driver_settlement_payments'
+        )),
+        record_id TEXT NOT NULL,
+        operation TEXT NOT NULL CHECK (operation IN ('INSERT', 'UPDATE', 'DELETE')),
+        payload_json TEXT NOT NULL CHECK (json_valid(payload_json)),
+        change_created_at TEXT NOT NULL,
+        received_at TEXT NOT NULL,
+        applied_at TEXT,
+        last_error TEXT,
+        PRIMARY KEY (workspace_id, revision)
+      );
+
+      CREATE INDEX idx_sync_inbox_pending
+        ON sync_inbox(workspace_id, revision) WHERE applied_at IS NULL;
+    `,
+  },
+{
+  version: 15,
+  name: 'automatic two-way sync identity and financial void history',
+  sql: `
+    CREATE TABLE sync_record_mappings (
+      workspace_id TEXT NOT NULL,
+      entity_type TEXT NOT NULL CHECK (entity_type IN (
+        'vehicle', 'driver', 'assignment', 'trip', 'collection',
+        'expense', 'settlement', 'payment'
+      )),
+      local_id TEXT NOT NULL,
+      remote_id TEXT NOT NULL,
+      last_local_updated_at TEXT NOT NULL,
+      last_remote_updated_at TEXT NOT NULL,
+      PRIMARY KEY (workspace_id, entity_type, local_id),
+      UNIQUE (workspace_id, entity_type, remote_id)
+    );
+
+    ALTER TABLE trip_collections ADD COLUMN voided_at TEXT;
+    ALTER TABLE trip_collections ADD COLUMN void_reason TEXT;
+    ALTER TABLE trip_expenses ADD COLUMN voided_at TEXT;
+    ALTER TABLE trip_expenses ADD COLUMN void_reason TEXT;
+
+    -- Rebuild the settlement ledgers so voided obligations remain in history
+    -- while a later replacement settlement can be recorded for the same trip.
+    ALTER TABLE driver_settlement_payments RENAME TO driver_settlement_payments_v14;
+    ALTER TABLE driver_settlements RENAME TO driver_settlements_v14;
+
+    CREATE TABLE driver_settlements (
+      id TEXT PRIMARY KEY NOT NULL,
+      trip_id TEXT NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+      amount_due_paise INTEGER NOT NULL CHECK (typeof(amount_due_paise) = 'integer' AND amount_due_paise >= 0),
+      note TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      voided_at TEXT,
+      void_reason TEXT
+    );
+
+    CREATE TABLE driver_settlement_payments (
+      id TEXT PRIMARY KEY NOT NULL,
+      settlement_id TEXT NOT NULL REFERENCES driver_settlements(id) ON DELETE CASCADE,
+      amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+      paid_at TEXT NOT NULL,
+      note TEXT,
+      created_at TEXT NOT NULL,
+      voided_at TEXT,
+      void_reason TEXT
+    );
+
+    INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at)
+      SELECT id, trip_id, amount_due_paise, note, created_at, updated_at
+        FROM driver_settlements_v14;
+    INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at)
+      SELECT id, settlement_id, amount_paise, paid_at, note, created_at
+        FROM driver_settlement_payments_v14;
+
+    DROP TABLE driver_settlement_payments_v14;
+    DROP TABLE driver_settlements_v14;
+
+    CREATE UNIQUE INDEX idx_driver_settlements_one_active_per_trip
+      ON driver_settlements(trip_id) WHERE voided_at IS NULL;
+    CREATE INDEX idx_settlement_payments_settlement_date
+      ON driver_settlement_payments(settlement_id, paid_at DESC);
+
+    DROP TRIGGER IF EXISTS trg_driver_settlements_due_insert;
+    CREATE TRIGGER trg_driver_settlements_due_insert
+    BEFORE INSERT ON driver_settlements
+    WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+      AND (typeof(NEW.amount_due_paise) != 'integer' OR NEW.amount_due_paise < 0)
+    BEGIN
+      SELECT RAISE(ABORT, 'driver settlement due must be a non-negative integer number of paise');
+    END;
+
+    DROP TRIGGER IF EXISTS trg_driver_settlements_due_update;
+    CREATE TRIGGER trg_driver_settlements_due_update
+    BEFORE UPDATE OF amount_due_paise ON driver_settlements
+    WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+      AND (typeof(NEW.amount_due_paise) != 'integer'
+      OR NEW.amount_due_paise < 0
+      OR NEW.amount_due_paise < COALESCE((
+        SELECT SUM(amount_paise) FROM driver_settlement_payments
+        WHERE settlement_id = OLD.id AND voided_at IS NULL
+      ), 0))
+    BEGIN
+      SELECT RAISE(ABORT, 'driver settlement due cannot be below payments already recorded');
+    END;
+
+    DROP TRIGGER IF EXISTS trg_driver_settlement_payments_amount_insert;
+    CREATE TRIGGER trg_driver_settlement_payments_amount_insert
+    BEFORE INSERT ON driver_settlement_payments
+    WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+      AND (typeof(NEW.amount_paise) != 'integer'
+      OR NEW.amount_paise <= 0
+      OR COALESCE((
+        SELECT SUM(amount_paise) FROM driver_settlement_payments
+        WHERE settlement_id = NEW.settlement_id AND voided_at IS NULL
+      ), 0) + NEW.amount_paise > COALESCE((
+        SELECT amount_due_paise FROM driver_settlements
+        WHERE id = NEW.settlement_id AND voided_at IS NULL
+      ), -1))
+    BEGIN
+      SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed amount due');
+    END;
+
+    DROP TRIGGER IF EXISTS trg_driver_settlement_payments_amount_update;
+    CREATE TRIGGER trg_driver_settlement_payments_amount_update
+    BEFORE UPDATE OF amount_paise, settlement_id ON driver_settlement_payments
+    WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+      AND (typeof(NEW.amount_paise) != 'integer'
+      OR NEW.amount_paise <= 0
+      OR COALESCE((
+        SELECT SUM(amount_paise) FROM driver_settlement_payments
+        WHERE settlement_id = NEW.settlement_id AND id != OLD.id AND voided_at IS NULL
+      ), 0) + NEW.amount_paise > COALESCE((
+        SELECT amount_due_paise FROM driver_settlements
+        WHERE id = NEW.settlement_id AND voided_at IS NULL
+      ), -1))
+    BEGIN
+      SELECT RAISE(ABORT, 'driver payment must be positive integer paise and cannot exceed active amount due');
+    END;
+  `,
+},
+{
+  version: 16,
+  name: 'mirror cloud vehicle archive state',
+  sql: `
+    ALTER TABLE trucks ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1
+      CHECK (is_active IN (0, 1));
+    DROP TRIGGER IF EXISTS trg_sync_outbox_trucks_insert;
+    DROP TRIGGER IF EXISTS trg_sync_outbox_trucks_update;
+    DROP TRIGGER IF EXISTS trg_sync_outbox_trucks_delete;
+  `,
+},
 ] as const;
+
+const SYNC_OUTBOX_TABLES = [
+  { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active'] },
+  { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
+  { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
+  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
+  { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
+  { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
+  { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
+  { table: 'driver_settlement_payments', entity: 'driver_settlement_payment', columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'] },
+] as const;
+
+async function installSyncOutboxTriggers(database: SQLiteDatabase): Promise<void> {
+  for (const item of SYNC_OUTBOX_TABLES) {
+    const columns = item.columns;
+    const newPayload = columns.map((column) => `'${column}', NEW.${column}`).join(', ');
+    const oldPayload = columns.map((column) => `'${column}', OLD.${column}`).join(', ');
+    for (const operation of ['insert', 'update', 'delete'] as const) {
+      const row = operation === 'delete' ? 'OLD' : 'NEW';
+      const payload = operation === 'delete' ? oldPayload : newPayload;
+      const trigger = `trg_sync_outbox_${item.table}_${operation}`;
+      await database.execAsync(`
+        CREATE TRIGGER IF NOT EXISTS ${trigger}
+        AFTER ${operation.toUpperCase()} ON ${item.table}
+        WHEN COALESCE((SELECT suppress_outbox FROM sync_runtime_state WHERE id = 1), 0) = 0
+        BEGIN
+          INSERT INTO sync_outbox (
+            event_id, entity_type, record_id, operation, payload_json, created_at
+          ) VALUES (
+            lower(hex(randomblob(16))),
+            '${item.entity}',
+            ${row}.id,
+            '${operation}',
+            json_object(${payload}),
+            strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+          );
+        END;
+      `);
+    }
+  }
+}
+
+export interface PendingSyncChange {
+  sequence: number;
+  event_id: string;
+  entity_type: string;
+  record_id: string;
+  operation: 'insert' | 'update' | 'delete';
+  payload_json: string;
+  created_at: string;
+  attempts: number;
+  last_error: string | null;
+}
+
+export async function listPendingSyncChanges(
+  database: SQLiteDatabase,
+  limit = 100,
+): Promise<PendingSyncChange[]> {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new Error('Sync queue page size must be between 1 and 500.');
+  }
+  return database.getAllAsync<PendingSyncChange>(
+    `SELECT sequence, event_id, entity_type, record_id, operation,
+            payload_json, created_at, attempts, last_error
+     FROM sync_outbox
+     WHERE delivered_at IS NULL
+     ORDER BY sequence ASC
+     LIMIT ?`,
+    limit,
+  );
+}
+
+export async function markSyncChangesDelivered(
+  database: SQLiteDatabase,
+  eventIds: string[],
+  deliveredAt = new Date().toISOString(),
+): Promise<void> {
+  if (eventIds.length === 0) return;
+  const placeholders = eventIds.map(() => '?').join(', ');
+  await database.runAsync(
+    `UPDATE sync_outbox SET delivered_at = ?, last_error = NULL
+     WHERE event_id IN (${placeholders}) AND delivered_at IS NULL`,
+    deliveredAt,
+    ...eventIds,
+  );
+}
+
+export async function recordSyncChangeFailure(
+  database: SQLiteDatabase,
+  eventId: string,
+  message: string,
+): Promise<void> {
+  await database.runAsync(
+    `UPDATE sync_outbox
+     SET attempts = attempts + 1, last_error = ?
+     WHERE event_id = ? AND delivered_at IS NULL`,
+    message.slice(0, 1000),
+    eventId,
+  );
+}
+
+export async function setSyncOutboxSuppressed(
+  database: SQLiteDatabase,
+  suppressed: boolean,
+): Promise<void> {
+  await database.runAsync(
+    'UPDATE sync_runtime_state SET suppress_outbox = ? WHERE id = 1',
+    suppressed ? 1 : 0,
+  );
+}
 
 export async function initializeDatabase(database: SQLiteDatabase): Promise<void> {
   await database.execAsync('PRAGMA foreign_keys = ON;');
@@ -283,6 +707,7 @@ export async function initializeDatabase(database: SQLiteDatabase): Promise<void
     });
   }
 
+  await installSyncOutboxTriggers(database);
   await database.execAsync('PRAGMA foreign_keys = ON;');
 }
 
@@ -361,7 +786,11 @@ export async function archiveDriver(
 export async function getTruckDriverProfile(
   database: SQLiteDatabase,
 ): Promise<TruckDriverProfile | null> {
-  return database.getFirstAsync<TruckDriverProfile>(`
+  const truckColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(trucks)');
+  const activeFilter = truckColumns.some((column) => column.name === 'is_active')
+    ? 'AND t.is_active = 1'
+    : '';
+  return (await database.getFirstAsync<TruckDriverProfile>(`
     SELECT
       t.id AS truckId,
       t.registration_number AS registrationNumber,
@@ -375,9 +804,9 @@ export async function getTruckDriverProfile(
     LEFT JOIN truck_driver_assignments a
       ON a.truck_id = t.id AND a.ended_at IS NULL
     LEFT JOIN drivers d ON d.id = a.driver_id
-    WHERE t.id = 'primary-truck'
+    WHERE t.id = 'primary-truck' ${activeFilter}
     LIMIT 1
-  `);
+  `)) ?? null;
 }
 
 export async function saveTruckDriverProfile(
@@ -406,6 +835,11 @@ export async function saveTruckDriverProfile(
       now,
       now,
     );
+
+    const truckColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(trucks)');
+    if (truckColumns.some((column) => column.name === 'is_active')) {
+      await database.runAsync("UPDATE trucks SET is_active = 1 WHERE id = 'primary-truck'");
+    }
 
     const currentAssignment = await database.getFirstAsync<{
       id: string;
@@ -619,9 +1053,15 @@ function isValidCalendarDate(value: string): boolean {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
 
+async function supportsFinancialVoidFields(database: SQLiteDatabase): Promise<boolean> {
+  const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  return (version?.user_version ?? 0) >= 15;
+}
+
 export async function listTripCollections(
   database: SQLiteDatabase,
 ): Promise<TripCollectionRecord[]> {
+  const hasVoids = await supportsFinancialVoidFields(database);
   return database.getAllAsync<TripCollectionRecord>(`
     SELECT
       id,
@@ -633,6 +1073,7 @@ export async function listTripCollections(
       created_at AS createdAt,
       updated_at AS updatedAt
     FROM trip_collections
+    ${hasVoids ? 'WHERE voided_at IS NULL' : ''}
     ORDER BY collected_at DESC, created_at DESC
   `);
 }
@@ -731,6 +1172,7 @@ export async function listTripExpenses(
   database: SQLiteDatabase,
   tripId?: string,
 ): Promise<TripExpenseRecord[]> {
+  const hasVoids = await supportsFinancialVoidFields(database);
   const sql = `
     SELECT
       id,
@@ -742,7 +1184,7 @@ export async function listTripExpenses(
       created_at AS createdAt,
       updated_at AS updatedAt
     FROM trip_expenses
-    ${tripId ? 'WHERE trip_id = ?' : ''}
+    ${hasVoids ? 'WHERE voided_at IS NULL' : 'WHERE 1 = 1'} ${tripId ? 'AND trip_id = ?' : ''}
     ORDER BY incurred_at DESC, created_at DESC
   `;
   return tripId
@@ -790,11 +1232,12 @@ export async function updateTripExpense(
   input: TripExpenseInput,
 ): Promise<void> {
   validateTripExpenseInput(input);
+  const hasVoids = await supportsFinancialVoidFields(database);
   const now = new Date().toISOString();
   const result = await database.runAsync(
     `UPDATE trip_expenses
      SET amount_paise = ?, category = ?, incurred_at = ?, note = ?, updated_at = ?
-     WHERE id = ?`,
+     WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     input.amountPaise,
     input.category,
     input.expenseDate.trim(),
@@ -811,10 +1254,16 @@ export async function deleteTripExpense(
   database: SQLiteDatabase,
   expenseId: string,
 ): Promise<void> {
-  const result = await database.runAsync(
-    'DELETE FROM trip_expenses WHERE id = ?',
-    expenseId,
-  );
+  const hasVoids = await supportsFinancialVoidFields(database);
+  const result = hasVoids
+    ? await database.runAsync(
+        'UPDATE trip_expenses SET voided_at = ?, void_reason = ?, updated_at = ? WHERE id = ? AND voided_at IS NULL',
+        new Date().toISOString(),
+        'Removed on this device; retained for financial history.',
+        new Date().toISOString(),
+        expenseId,
+      )
+    : await database.runAsync('DELETE FROM trip_expenses WHERE id = ?', expenseId);
   if (result.changes === 0) {
     throw new Error('Expense not found. Refresh the expense list and try again.');
   }
@@ -855,6 +1304,7 @@ export interface DriverSettlementPaymentInput {
 export async function listDriverSettlements(
   database: SQLiteDatabase,
 ): Promise<DriverSettlementRecord[]> {
+  const hasVoids = await supportsFinancialVoidFields(database);
   return database.getAllAsync<DriverSettlementRecord>(`
     SELECT
       s.id,
@@ -866,7 +1316,8 @@ export async function listDriverSettlements(
       s.created_at AS createdAt,
       s.updated_at AS updatedAt
     FROM driver_settlements s
-    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id
+    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id ${hasVoids ? 'AND p.voided_at IS NULL' : ''}
+    ${hasVoids ? 'WHERE s.voided_at IS NULL' : ''}
     GROUP BY s.id
     ORDER BY s.created_at DESC
   `);
@@ -876,6 +1327,7 @@ export async function listDriverSettlementPayments(
   database: SQLiteDatabase,
   settlementId?: string,
 ): Promise<DriverSettlementPaymentRecord[]> {
+  const hasVoids = await supportsFinancialVoidFields(database);
   const sql = `
     SELECT
       id,
@@ -885,7 +1337,7 @@ export async function listDriverSettlementPayments(
       note,
       created_at AS createdAt
     FROM driver_settlement_payments
-    ${settlementId ? 'WHERE settlement_id = ?' : ''}
+    ${hasVoids ? 'WHERE voided_at IS NULL' : 'WHERE 1 = 1'} ${settlementId ? 'AND settlement_id = ?' : ''}
     ORDER BY paid_at DESC, created_at DESC
   `;
   return settlementId
@@ -902,8 +1354,9 @@ export async function saveDriverSettlement(
     throw new Error('Enter a valid driver payment due in rupees.');
   }
   await assertTripExists(database, tripId);
+  const hasVoids = await supportsFinancialVoidFields(database);
   const existing = await database.getFirstAsync<{ id: string }>(
-    'SELECT id FROM driver_settlements WHERE trip_id = ?',
+    `SELECT id FROM driver_settlements WHERE trip_id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     tripId,
   );
   const now = new Date().toISOString();
@@ -945,14 +1398,15 @@ export async function createDriverSettlementPayment(
   if (!isValidCalendarDate(paidDate)) {
     throw new Error('Enter a valid driver payment date.');
   }
+  const hasVoids = await supportsFinancialVoidFields(database);
   const settlement = await database.getFirstAsync<{ id: string; amountDuePaise: number }>(
-    'SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ?',
+    `SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     settlementId,
   );
   if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
 
   const paid = await database.getFirstAsync<{ total: number }>(
-    'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ?',
+    `SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     settlementId,
   );
   const outstanding = settlement.amountDuePaise - (paid?.total ?? 0);
@@ -1029,7 +1483,7 @@ export async function getDashboardSummary(
       SELECT
         COUNT(*) AS tripCount,
         COALESCE(SUM(t.agreed_freight_paise), 0) AS freightRecordedPaise,
-        (SELECT COALESCE(SUM(amount_paise), 0) FROM trip_expenses) AS expensesRecordedPaise,
+        (SELECT COALESCE(SUM(amount_paise), 0) FROM trip_expenses WHERE voided_at IS NULL) AS expensesRecordedPaise,
         COALESCE(SUM(MAX(
           0,
           t.agreed_freight_paise - COALESCE(c.total_collected_paise, 0)
@@ -1038,6 +1492,7 @@ export async function getDashboardSummary(
       LEFT JOIN (
         SELECT trip_id, SUM(amount_paise) AS total_collected_paise
         FROM trip_collections
+        WHERE voided_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
     `),
@@ -1063,6 +1518,7 @@ export async function getDashboardSummary(
       LEFT JOIN (
         SELECT trip_id, SUM(amount_paise) AS total_collected_paise
         FROM trip_collections
+        WHERE voided_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
       WHERE t.status = 'in_progress'
@@ -1112,6 +1568,7 @@ export async function getDashboardSummary(
           t.id AS tripId
         FROM trip_collections c
         JOIN trips t ON t.id = c.trip_id
+        WHERE c.voided_at IS NULL
 
         UNION ALL
 
@@ -1126,6 +1583,7 @@ export async function getDashboardSummary(
           t.id AS tripId
         FROM trip_expenses e
         JOIN trips t ON t.id = e.trip_id
+        WHERE e.voided_at IS NULL
 
         UNION ALL
 
@@ -1141,6 +1599,7 @@ export async function getDashboardSummary(
         FROM driver_settlement_payments p
         JOIN driver_settlements s ON s.id = p.settlement_id
         JOIN trips t ON t.id = s.trip_id
+        WHERE p.voided_at IS NULL AND s.voided_at IS NULL
       )
       ORDER BY recordedAt DESC, id DESC
       LIMIT 8
@@ -1155,5 +1614,94 @@ export async function getDashboardSummary(
     outstandingFreightPaise: totals?.outstandingFreightPaise ?? 0,
     currentTrip: currentTrip ?? null,
     recentActivity,
+  };
+}
+
+
+export interface TruckDeskLocalExport {
+  format: 'truck-desk-local-export';
+  formatVersion: 1 | 2;
+  sourceDeviceId?: string | null;
+  exportedAt: string;
+  databaseSchemaVersion: number;
+  moneyUnit: 'INR paise';
+  source: 'local-device-sqlite';
+  data: {
+    trucks: Record<string, unknown>[];
+    drivers: Record<string, unknown>[];
+    truckDriverAssignments: Record<string, unknown>[];
+    trips: Record<string, unknown>[];
+    tripCollections: Record<string, unknown>[];
+    tripExpenses: Record<string, unknown>[];
+    driverSettlements: Record<string, unknown>[];
+    driverSettlementPayments: Record<string, unknown>[];
+  };
+}
+
+/**
+ * Export every operational business table from the local SQLite database.
+ * Device/account-specific cloud backup checkpoints are deliberately excluded.
+ * This is an export only; it does not upload, restore, or mutate any records.
+ */
+export async function exportLocalBusinessData(
+  database: SQLiteDatabase,
+): Promise<TruckDeskLocalExport> {
+  const snapshot: {
+    databaseSchemaVersion: number;
+    sourceDeviceId: string | null;
+    data?: TruckDeskLocalExport['data'];
+  } = { databaseSchemaVersion: 0, sourceDeviceId: null };
+
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    const version = await transaction.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+    snapshot.databaseSchemaVersion = version?.user_version ?? 0;
+    const backupState = await transaction.getFirstAsync<{ device_id: string }>(
+      'SELECT device_id FROM cloud_backup_state WHERE id = 1',
+    );
+    snapshot.sourceDeviceId = backupState?.device_id ?? null;
+
+    const [
+      trucks,
+      drivers,
+      truckDriverAssignments,
+      trips,
+      tripCollections,
+      tripExpenses,
+      driverSettlements,
+      driverSettlementPayments,
+    ] = await Promise.all([
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM trucks ORDER BY created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM drivers ORDER BY created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM truck_driver_assignments ORDER BY assigned_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM trips ORDER BY trip_date, created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM trip_collections ORDER BY collected_at, created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM trip_expenses ORDER BY incurred_at, created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlements ORDER BY created_at, id'),
+      transaction.getAllAsync<Record<string, unknown>>('SELECT * FROM driver_settlement_payments ORDER BY paid_at, created_at, id'),
+    ]);
+
+    snapshot.data = {
+      trucks,
+      drivers,
+      truckDriverAssignments,
+      trips,
+      tripCollections,
+      tripExpenses,
+      driverSettlements,
+      driverSettlementPayments,
+    };
+  });
+
+  if (!snapshot.data) throw new Error('Could not create a consistent local data export.');
+
+  return {
+    format: 'truck-desk-local-export',
+    formatVersion: 2,
+    sourceDeviceId: snapshot.sourceDeviceId,
+    exportedAt: new Date().toISOString(),
+    databaseSchemaVersion: snapshot.databaseSchemaVersion,
+    moneyUnit: 'INR paise',
+    source: 'local-device-sqlite',
+    data: snapshot.data,
   };
 }

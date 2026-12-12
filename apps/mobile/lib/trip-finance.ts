@@ -15,6 +15,7 @@ export type {
   TripExpense,
   TripFinancialInput,
   TripFinancialSummary,
+  TripDriverPayment,
   TripStatus,
 } from "@truck-desk/domain";
 

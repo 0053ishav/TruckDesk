@@ -1,0 +1,348 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
+import type { TruckDeskLocalExport } from './database';
+import { validateTruckDeskLocalExport } from './local-export-validation.ts';
+
+type OperationalTable =
+  | 'trucks'
+  | 'drivers'
+  | 'truck_driver_assignments'
+  | 'trips'
+  | 'trip_collections'
+  | 'trip_expenses'
+  | 'driver_settlements'
+  | 'driver_settlement_payments';
+
+type ExportRow = Record<string, string | number | null>;
+
+const TABLES: readonly {
+  exportKey: keyof TruckDeskLocalExport['data'];
+  table: OperationalTable;
+  columns: readonly string[];
+}[] = [
+  {
+    exportKey: 'trucks',
+    table: 'trucks',
+    columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at'],
+  },
+  {
+    exportKey: 'drivers',
+    table: 'drivers',
+    columns: ['id', 'name', 'phone', 'notes', 'is_active', 'created_at', 'updated_at'],
+  },
+  {
+    exportKey: 'truckDriverAssignments',
+    table: 'truck_driver_assignments',
+    columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'],
+  },
+  {
+    exportKey: 'trips',
+    table: 'trips',
+    columns: [
+      'id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date',
+      'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at',
+    ],
+  },
+  {
+    exportKey: 'tripCollections',
+    table: 'trip_collections',
+    columns: [
+      'id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note',
+      'created_at', 'updated_at', 'voided_at', 'void_reason',
+    ],
+  },
+  {
+    exportKey: 'tripExpenses',
+    table: 'trip_expenses',
+    columns: [
+      'id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note',
+      'created_at', 'updated_at', 'voided_at', 'void_reason',
+    ],
+  },
+  {
+    exportKey: 'driverSettlements',
+    table: 'driver_settlements',
+    columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'],
+  },
+  {
+    exportKey: 'driverSettlementPayments',
+    table: 'driver_settlement_payments',
+    columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'],
+  },
+] as const;
+
+const CLOUD_CHECKPOINT_TABLES = [
+  'cloud_backup_state',
+  'cloud_backup_records',
+  'cloud_trip_backup_records',
+  'cloud_trip_collection_backup_records',
+  'cloud_trip_expense_backup_records',
+  'cloud_driver_settlement_backup_records',
+  'cloud_driver_settlement_payment_backup_records',
+] as const;
+
+export interface LocalRestoreResult {
+  restoredAt: string;
+  counts: Record<OperationalTable, number>;
+  totalsPaise: {
+    agreedFreight: number;
+    collections: number;
+    expenses: number;
+    driverDue: number;
+    driverPayments: number;
+  };
+  cloudBackupPaused: boolean;
+  cloudReconciliationAvailable: boolean;
+}
+
+function sumPaise(rows: ExportRow[], key: string): number {
+  return rows.reduce((total, row) => {
+    const next = total + (row[key] as number);
+    if (!Number.isSafeInteger(next)) {
+      throw new Error(`Local restore file rejected: aggregate ${key} exceeds safe integer paise.`);
+    }
+    return next;
+  }, 0);
+}
+
+export interface CloudReconciliationStatus {
+  required: boolean;
+  available: boolean;
+}
+
+export async function getCloudReconciliationStatus(
+  database: SQLiteDatabase,
+): Promise<CloudReconciliationStatus> {
+  const safety = await database.getFirstAsync<{
+    restore_requires_cloud_reconciliation: number;
+    restore_source_device_id: string | null;
+  }>(
+    'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+  );
+  const required = safety?.restore_requires_cloud_reconciliation === 1;
+  return {
+    required,
+    available: required && Boolean(safety?.restore_source_device_id),
+  };
+}
+
+export interface LocalRestoreTargetStatus {
+  canRestore: boolean;
+  reason: string | null;
+}
+
+export async function getLocalRestoreTargetStatus(
+  database: SQLiteDatabase,
+): Promise<LocalRestoreTargetStatus> {
+  const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  if (version?.user_version !== 16) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 16.' };
+  }
+
+  for (const { table } of TABLES) {
+    const row = await database.getFirstAsync<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM ${table}`,
+    );
+    if ((row?.count ?? 0) !== 0) {
+      return {
+        canRestore: false,
+        reason: 'Restore is allowed only when all local business tables are empty.',
+      };
+    }
+  }
+
+  for (const table of CLOUD_CHECKPOINT_TABLES) {
+    const row = await database.getFirstAsync<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM ${table}`,
+    );
+    if ((row?.count ?? 0) !== 0) {
+      return {
+        canRestore: false,
+        reason: 'Restore is blocked because this device already has cloud backup checkpoints.',
+      };
+    }
+  }
+
+  const syncState = await database.getFirstAsync<{
+    sync_workspace_id: string | null;
+    last_pull_cursor: string | null;
+  }>(
+    'SELECT sync_workspace_id, last_pull_cursor FROM sync_runtime_state WHERE id = 1',
+  );
+  if (syncState?.sync_workspace_id || syncState?.last_pull_cursor) {
+    return {
+      canRestore: false,
+      reason: 'Restore is blocked because this device is already bound to cloud synchronization.',
+    };
+  }
+
+  for (const table of ['sync_outbox', 'sync_inbox']) {
+    const row = await database.getFirstAsync<{ count: number }>(
+      `SELECT COUNT(*) AS count FROM ${table}`,
+    );
+    if ((row?.count ?? 0) !== 0) {
+      return {
+        canRestore: false,
+        reason: 'Restore is blocked because this device already has pending synchronization records.',
+      };
+    }
+  }
+
+  const safety = await database.getFirstAsync<{
+    restore_requires_cloud_reconciliation: number;
+  }>(
+    'SELECT restore_requires_cloud_reconciliation FROM app_safety_state WHERE id = 1',
+  );
+  if (!safety || safety.restore_requires_cloud_reconciliation !== 0) {
+    return {
+      canRestore: false,
+      reason: 'Restore is blocked because the local restore safety state is not clean.',
+    };
+  }
+
+  return { canRestore: true, reason: null };
+}
+
+async function assertEmptyTarget(transaction: SQLiteDatabase): Promise<void> {
+  const status = await getLocalRestoreTargetStatus(transaction);
+  if (!status.canRestore) throw new Error(status.reason ?? 'Restore target is not available.');
+}
+
+function buildResult(payload: TruckDeskLocalExport): Omit<LocalRestoreResult, 'restoredAt'> {
+  const data = payload.data;
+  const counts = {} as Record<OperationalTable, number>;
+  for (const { exportKey, table } of TABLES) {
+    counts[table] = data[exportKey].length;
+  }
+
+  return {
+    counts,
+    totalsPaise: {
+      agreedFreight: sumPaise(data.trips as ExportRow[], 'agreed_freight_paise'),
+      collections: sumPaise(data.tripCollections as ExportRow[], 'amount_paise'),
+      expenses: sumPaise(data.tripExpenses as ExportRow[], 'amount_paise'),
+      driverDue: sumPaise(data.driverSettlements as ExportRow[], 'amount_due_paise'),
+      driverPayments: sumPaise(data.driverSettlementPayments as ExportRow[], 'amount_paise'),
+    },
+    cloudBackupPaused: true,
+    cloudReconciliationAvailable: Boolean(payload.sourceDeviceId),
+  };
+}
+
+export interface LocalRestorePreview {
+  exportedAt: string;
+  databaseSchemaVersion: number;
+  counts: Record<OperationalTable, number>;
+  totalsPaise: LocalRestoreResult['totalsPaise'];
+  cloudReconciliationAvailable: boolean;
+}
+
+export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview {
+  validateTruckDeskLocalExport(value);
+  const payload = value as TruckDeskLocalExport;
+  const summary = buildResult(payload);
+  return {
+    exportedAt: payload.exportedAt,
+    databaseSchemaVersion: payload.databaseSchemaVersion,
+    counts: summary.counts,
+    totalsPaise: summary.totalsPaise,
+    cloudReconciliationAvailable: summary.cloudReconciliationAvailable,
+  };
+}
+
+/**
+ * Restores a validated local export into an empty schema-v16 database.
+ * The data and durable cloud-backup pause marker commit or roll back together.
+ */
+export async function restoreLocalBusinessData(
+  database: SQLiteDatabase,
+  value: unknown,
+): Promise<LocalRestoreResult> {
+  validateTruckDeskLocalExport(value);
+  const payload = value as TruckDeskLocalExport;
+  const summary = buildResult(payload);
+
+  let verifiedTotalsPaise = summary.totalsPaise;
+
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    const version = await transaction.getFirstAsync<{ user_version: number }>(
+      'PRAGMA user_version',
+    );
+    if (version?.user_version !== 16) {
+      throw new Error('Restore requires the current database schema version 16.');
+    }
+
+    await assertEmptyTarget(transaction);
+    await transaction.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 1 WHERE id = 1');
+
+    for (const { exportKey, table, columns } of TABLES) {
+      const rows = payload.data[exportKey] as unknown as ExportRow[];
+      if (rows.length === 0) continue;
+      const restoreColumns = exportKey === 'trucks' && payload.databaseSchemaVersion >= 16
+        ? [...columns, 'is_active']
+        : columns;
+      const placeholders = restoreColumns.map(() => '?').join(', ');
+      const sql = `INSERT INTO ${table} (${restoreColumns.join(', ')}) VALUES (${placeholders})`;
+      for (const row of rows) {
+        await transaction.runAsync(sql, ...restoreColumns.map((column) => row[column] ?? null));
+      }
+    }
+
+    for (const { table } of TABLES) {
+      const row = await transaction.getFirstAsync<{ count: number }>(
+        `SELECT COUNT(*) AS count FROM ${table}`,
+      );
+      if ((row?.count ?? 0) !== summary.counts[table]) {
+        throw new Error(`Restore verification failed for ${table}; the transaction will be rolled back.`);
+      }
+    }
+
+    const [
+      freightRows,
+      collectionRows,
+      expenseRows,
+      dueRows,
+      paymentRows,
+    ] = await Promise.all([
+      transaction.getAllAsync<ExportRow>('SELECT agreed_freight_paise AS amount FROM trips'),
+      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM trip_collections'),
+      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM trip_expenses'),
+      transaction.getAllAsync<ExportRow>('SELECT amount_due_paise AS amount FROM driver_settlements'),
+      transaction.getAllAsync<ExportRow>('SELECT amount_paise AS amount FROM driver_settlement_payments'),
+    ]);
+    verifiedTotalsPaise = {
+      agreedFreight: sumPaise(freightRows, 'amount'),
+      collections: sumPaise(collectionRows, 'amount'),
+      expenses: sumPaise(expenseRows, 'amount'),
+      driverDue: sumPaise(dueRows, 'amount'),
+      driverPayments: sumPaise(paymentRows, 'amount'),
+    };
+    if (JSON.stringify(verifiedTotalsPaise) !== JSON.stringify(summary.totalsPaise)) {
+      throw new Error('Restore financial reconciliation failed; the transaction will be rolled back.');
+    }
+
+    const foreignKeyErrors = await transaction.getAllAsync<{ table: string }>(
+      'PRAGMA foreign_key_check',
+    );
+    if (foreignKeyErrors.length > 0) {
+      throw new Error('Restore verification found broken relationships; the transaction will be rolled back.');
+    }
+
+    await transaction.runAsync(
+      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1, restore_source_device_id = ? WHERE id = 1',
+      payload.sourceDeviceId ?? null,
+    );
+    const safety = await transaction.getFirstAsync<{
+      restore_requires_cloud_reconciliation: number;
+      restore_source_device_id: string | null;
+    }>(
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+    );
+    if (safety?.restore_requires_cloud_reconciliation !== 1 ||
+        (safety.restore_source_device_id ?? null) !== (payload.sourceDeviceId ?? null)) {
+      throw new Error('Could not activate the cloud-backup safety lock; the transaction will be rolled back.');
+    }
+    await transaction.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
+  });
+
+  return { ...summary, totalsPaise: verifiedTotalsPaise, cloudReconciliationAvailable: Boolean(payload.sourceDeviceId), restoredAt: new Date().toISOString() };
+}
