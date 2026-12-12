@@ -53,7 +53,7 @@ export function getCurrencyMinorUnitDigits(currency: CurrencyCode): number {
 export function parseMoneyToMinorUnits(value: string, currency: CurrencyCode): number | null {
   const normalized = value.trim().replace(/,/g, "");
   const digits = fractionDigits(currency);
-  const pattern = digits === 0 ? /^\\d+$/ : new RegExp(`^\\\\d+(?:\\\\.\\\\d{1,${digits}})?$`);
+  const pattern = new RegExp("^[0-9]+" + (digits === 0 ? "" : "(?:\\\\.[0-9]{1," + digits + "})?") + "$");
   if (!pattern.test(normalized)) return null;
   const [whole, fraction = ""] = normalized.split(".");
   const amount = BigInt(whole) * (BigInt(10) ** BigInt(digits)) +
