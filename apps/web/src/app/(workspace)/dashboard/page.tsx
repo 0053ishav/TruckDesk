@@ -1,131 +1,16 @@
-import Link from "next/link";
-import { redirect } from "next/navigation";
-import { auth } from "@clerk/nextjs/server";
-import { createClient } from "@/lib/supabase/server";
-import { SignOutButton } from "@/components/sign-out-button";
-import { formatMoney, type CurrencyCode } from "@truck-desk/domain";
-
-
-function money(minorUnits: number, currency: CurrencyCode = "INR") {
-  return formatMoney(minorUnits, currency);
-}
-
-function moneyByCurrency(totals: Map<string, number>) {
-  const entries = [...totals.entries()].filter(([, amount]) => amount !== 0);
-  return entries.length ? entries.map(([currency, amount]) => money(amount, currency as CurrencyCode)).join(" · ") : money(0, "INR");
-}
-
-function dateLabel(value: string) {
-  return new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value.slice(0, 10) + "T00:00:00"));
-}
-
-function Metric({ label, value, note }: { label: string; value: string; note: string }) {
-  return (
-    <article className="min-w-0 rounded-2xl border border-[var(--td-line)] bg-[var(--td-surface)] p-4 sm:p-5">
-      <p className="text-xs font-bold text-[var(--td-muted)]">{label}</p>
-      <p className="mt-3 truncate text-xl font-black tracking-tight text-[var(--td-text)] sm:text-2xl">{value}</p>
-      <p className="mt-2 text-[11px] text-[var(--td-muted)]">{note}</p>
-    </article>
-  );
-}
-
-export const instant = false;
-
-export default async function DashboardPage() {
-  const { userId } = await auth();
-  if (!userId) redirect("/login?redirect_url=%2Fdashboard");
-
-  const supabase = await createClient();
-  const [{ data: membership, error: membershipError }, { data: profile }] = await Promise.all([
-    supabase.from("workspace_members").select("workspace_id").eq("user_id", userId).eq("role", "owner").limit(1).maybeSingle(),
-    supabase.from("profiles").select("display_name").eq("id", userId).maybeSingle(),
-  ]);
-
-  if (membershipError) {
-    return <main className="min-h-screen bg-[#f4f6f9] p-6 text-[#172b45]"><section className="mx-auto mt-16 max-w-xl rounded-2xl border border-[#e5eaf0] bg-white p-7"><h1 className="text-xl font-extrabold">Dashboard unavailable</h1><p className="mt-2 text-sm text-[#718096]">We could not verify your workspace. Refresh and try again.</p></section></main>;
-  }
-  if (!membership) redirect("/onboarding");
-
-  const workspaceId = membership.workspace_id;
-  const [vehiclesResult, driversResult, assignmentsResult, tripsResult, collectionsResult, expensesResult] = await Promise.all([
-    supabase.from("vehicles").select("id, registration_number_display, nickname").eq("workspace_id", workspaceId).is("archived_at", null).order("created_at", { ascending: true }),
-    supabase.from("drivers").select("id, name").eq("workspace_id", workspaceId).is("archived_at", null),
-    supabase.from("vehicle_driver_assignments").select("vehicle_id, driver_id").eq("workspace_id", workspaceId).is("assigned_to", null),
-    supabase.from("trips").select("id, origin, destination, start_date, status, agreed_freight_paise, currency_code, vehicle_id, driver_id").eq("workspace_id", workspaceId).order("start_date", { ascending: false }),
-    supabase.from("trip_collections").select("trip_id, amount_paise, collection_date").eq("workspace_id", workspaceId).is("voided_at", null),
-    supabase.from("expenses").select("id, category, amount_paise, expense_date, trip_id, notes").eq("workspace_id", workspaceId).not("trip_id", "is", null).is("voided_at", null).order("expense_date", { ascending: false }),
-  ]);
-
-  const vehicles = vehiclesResult.data ?? [];
-  const drivers = driversResult.data ?? [];
-  const assignments = assignmentsResult.data ?? [];
-  const trips = tripsResult.data ?? [];
-  const collections = collectionsResult.data ?? [];
-  const expenses = expensesResult.data ?? [];
-  const vehicle = vehicles[0];
-  const assignment = vehicle ? assignments.find((item) => item.vehicle_id === vehicle.id) : undefined;
-  const driver = assignment ? drivers.find((item) => item.id === assignment.driver_id) : undefined;
-  const activeTrip = trips.find((trip) => trip.status === "in_progress");
-  const collectedByTrip = new Map<string, number>();
-  for (const collection of collections) collectedByTrip.set(collection.trip_id, (collectedByTrip.get(collection.trip_id) ?? 0) + collection.amount_paise);
-  const currencyByTrip = new Map(trips.map((trip) => [trip.id, trip.currency_code || "INR"]));
-  const freightByCurrency = new Map<string, number>();
-  const outstandingByCurrency = new Map<string, number>();
-  const expensesByCurrency = new Map<string, number>();
-  for (const trip of trips) {
-    const currency = currencyByTrip.get(trip.id) ?? "INR";
-    freightByCurrency.set(currency, (freightByCurrency.get(currency) ?? 0) + trip.agreed_freight_paise);
-    outstandingByCurrency.set(currency, (outstandingByCurrency.get(currency) ?? 0) + Math.max(0, trip.agreed_freight_paise - (collectedByTrip.get(trip.id) ?? 0)));
-  }
-  for (const expense of expenses) {
-    if (!expense.trip_id) continue;
-    const currency = currencyByTrip.get(expense.trip_id) ?? "INR";
-    expensesByCurrency.set(currency, (expensesByCurrency.get(currency) ?? 0) + expense.amount_paise);
-  }
-
-  const activity = [
-    ...trips.map((trip) => ({ id: "trip-" + trip.id, title: trip.status === "completed" ? "Trip completed" : "Trip recorded", description: trip.origin + " → " + trip.destination, date: trip.start_date, amount: trip.agreed_freight_paise, currencyCode: trip.currency_code || "INR", kind: "trip" })),
-    ...collections.map((item, index) => ({ id: "collection-" + index + "-" + item.trip_id, title: "Freight collection", description: "Payment received against a trip", date: item.collection_date, amount: item.amount_paise, currencyCode: currencyByTrip.get(item.trip_id) ?? "INR", kind: "collection" })),
-    ...expenses.filter((item) => item.trip_id !== null).map((item) => ({ id: "expense-" + item.id, title: "Expense recorded · " + item.category, description: item.notes || "Trip operating expense", date: item.expense_date, amount: item.amount_paise, currencyCode: currencyByTrip.get(item.trip_id!) ?? "INR", kind: "expense" })),
-  ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6);
-
-  return (
-    <main className="min-h-screen bg-[var(--td-page)] px-4 py-6 text-[var(--td-text)] sm:px-6 sm:py-8">
-      <div className="mx-auto max-w-5xl space-y-6">
-        <header className="flex items-center justify-between">
-          <div><p className="text-sm font-black tracking-[.16em] text-[var(--td-text)]">TRUCK DESK</p><p className="mt-1 text-[10px] font-extrabold tracking-[.16em] text-[var(--td-muted)]">OWNER WORKSPACE</p></div>
-          <div className="flex items-center gap-3"><Link href="/settings" className="rounded-lg border border-[#e5eaf0] bg-white px-3 py-2 text-xs font-bold text-[#53697d] hover:border-[#b8c8da]">Settings</Link><span className="hidden text-sm font-semibold text-[#718096] sm:inline">{profile?.display_name || "Owner"}</span><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--td-subtle)] text-xs font-black text-[#263d5a]">TD</div><SignOutButton /></div>
-        </header>
-
-        <section className="space-y-1"><h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Your business, at a glance.</h1><p className="text-sm leading-6 text-[#718096]">A clear view of your truck, trips and recorded money movements.</p></section>
-
-        <section className="rounded-2xl bg-[#172b45] p-5 text-white shadow-sm sm:p-6">
-          <div className="flex items-start justify-between gap-4"><div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#29415f] text-2xl">🚚</div><span className={"rounded-full px-3 py-1.5 text-[9px] font-extrabold tracking-[.1em] " + (vehicle ? "bg-[#244d45] text-[#d7f0e4]" : "bg-[#29415f] text-[#d9e2ef]")}>{vehicle ? "PROFILE SAVED" : "SETUP PENDING"}</span></div>
-          <h2 className="mt-4 text-xl font-extrabold">{vehicle ? (vehicle.nickname || vehicle.registration_number_display) : "Let's set up your truck"}</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-[#c2cddb]">{vehicle ? "Truck " + vehicle.registration_number_display + " · Driver " + (driver?.name || "Not assigned") : "Add your truck and assigned driver's details to get your workspace ready."}</p>
-          <Link href="/vehicles" className="mt-4 inline-flex min-h-10 items-center rounded-xl bg-white px-4 text-xs font-extrabold text-[#203c5c] hover:bg-[#edf2f7]">{vehicle ? "Edit truck & driver" : "Open truck profile"} <span className="ml-2">→</span></Link>
-        </section>
-
-        <section className="space-y-3"><div className="flex items-end justify-between"><h2 className="text-base font-extrabold">Business overview</h2><span className="text-[10px] font-semibold text-[var(--td-muted)]">Recorded figures only · All time</span></div>
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <Metric label="Trips recorded" value={String(trips.length)} note="All saved trips" />
-            <Metric label="Agreed freight" value={moneyByCurrency(freightByCurrency)} note="Total agreed across trips" />
-            <Metric label="Outstanding freight" value={moneyByCurrency(outstandingByCurrency)} note="Still to collect" />
-            <Metric label="Expenses recorded" value={moneyByCurrency(expensesByCurrency)} note="Trip expenses only" />
-          </div>
-        </section>
-
-        <section className="space-y-3"><div className="flex items-end justify-between"><h2 className="text-base font-extrabold">Current trip</h2><span className="text-[10px] font-semibold text-[#8a97a8]">Saved trip status</span></div>
-          {activeTrip ? <article className="rounded-2xl border border-[var(--td-line)] bg-[var(--td-surface)] p-5"><div className="flex items-center justify-between gap-3"><span className="rounded-full bg-[#eaf4ee] px-3 py-1 text-[9px] font-extrabold tracking-wider text-[#26724e]">IN PROGRESS</span><span className="text-xs text-[#8794a5]">{dateLabel(activeTrip.start_date)}</span></div><h3 className="mt-4 text-lg font-extrabold">{activeTrip.origin} <span className="text-[#9aa7b5]">→</span> {activeTrip.destination}</h3><div className="mt-5 grid grid-cols-3 gap-3 border-t border-[#edf0f4] pt-4"><div><p className="text-[9px] font-extrabold text-[#8290a3]">AGREED FREIGHT</p><p className="mt-1 text-sm font-extrabold">{money(activeTrip.agreed_freight_paise, (activeTrip.currency_code || "INR") as CurrencyCode)}</p></div><div><p className="text-[9px] font-extrabold text-[#8290a3]">COLLECTED</p><p className="mt-1 text-sm font-extrabold">{money(collectedByTrip.get(activeTrip.id) ?? 0, (activeTrip.currency_code || "INR") as CurrencyCode)}</p></div><div><p className="text-[9px] font-extrabold text-[#8290a3]">TO COLLECT</p><p className="mt-1 text-sm font-extrabold text-[#b77928]">{money(Math.max(0, activeTrip.agreed_freight_paise - (collectedByTrip.get(activeTrip.id) ?? 0)), (activeTrip.currency_code || "INR") as CurrencyCode)}</p></div></div></article> : <div className="rounded-2xl border border-dashed border-[#d5dde7] bg-white p-5"><p className="font-bold">No active trip</p><p className="mt-1 text-sm text-[#718096]">Create a trip in the Truck Desk mobile app to see its route and freight position here.</p></div>}
-        </section>
-
-        <section className="space-y-3"><div className="flex items-end justify-between"><h2 className="text-base font-extrabold">Recent activity</h2><span className="text-[10px] font-semibold text-[#8a97a8]">Latest saved entries</span></div>
-          {activity.length ? <div className="divide-y divide-[var(--td-line)] rounded-2xl border border-[#e8edf3] bg-white px-4">{activity.map((item) => <div key={item.id} className="flex items-center gap-3 py-4"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--td-subtle)] text-lg">{item.kind === "trip" ? "🛣️" : item.kind === "collection" ? "₹" : "↗"}</div><div className="min-w-0 flex-1"><p className="truncate text-sm font-bold">{item.title}</p><p className="truncate text-xs text-[#8794a5]">{item.description}</p>{item.date ? <p className="mt-1 text-[10px] text-[#9aa5b2]">{dateLabel(item.date)}</p> : null}</div><p className="shrink-0 text-xs font-extrabold">{money(item.amount, item.currencyCode as CurrencyCode)}</p></div>)}</div> : <div className="rounded-2xl border border-dashed border-[#d5dde7] bg-white p-5"><p className="font-bold">Nothing recorded yet</p><p className="mt-1 text-sm text-[#718096]">Trips, collections and expenses will appear here as they are saved and synced.</p></div>}
-        </section>
-
-        <section className="grid gap-3 sm:grid-cols-2"><Link href="/vehicles" className="rounded-2xl border border-[#e8edf3] bg-white p-4 hover:border-[#b8c8da]"><p className="text-sm font-extrabold">Truck & driver profile <span className="float-right">→</span></p><p className="mt-1 text-xs text-[#8794a5]">Manage your vehicle register and driver assignments.</p></Link><div className="rounded-2xl border border-[#e8edf3] bg-white p-4"><p className="text-sm font-extrabold">Trips & expenses</p><p className="mt-1 text-xs text-[#8794a5]">Record and manage these in the Truck Desk Android app.</p></div></section>
-        <p className="pb-3 text-center text-[10px] leading-5 text-[#9aa5b2]">Recorded operational figures only. This is not audited profit or live vehicle tracking.</p>
-      </div>
-    </main>
-  );
-}
+import Link from "next/link";import {getWorkspace} from "@/lib/workspace";import {formatMoney,type CurrencyCode} from "@truck-desk/domain";
+export const instant=false;
+type SP={from?:string;to?:string};
+const money=(n:number,c:string)=>formatMoney(n,c as CurrencyCode);
+const dateLabel=(v:string)=>new Intl.DateTimeFormat("en-IN",{day:"2-digit",month:"short",year:"numeric"}).format(new Date(v.slice(0,10)+"T00:00:00"));
+function Metric({label,value,note,href}:{label:string;value:string;note:string;href:string}){return <Link href={href} className="min-w-0 rounded-2xl border border-[#e2e8ef] bg-white p-4 transition hover:border-[#b9cad9] sm:p-5"><p className="text-xs font-bold text-[#78899a]">{label}</p><p className="mt-3 break-words text-xl font-black tracking-tight text-[#172b45] sm:text-2xl">{value}</p><p className="mt-2 text-[11px] text-[#8b98a6]">{note}</p></Link>}
+function Card({title,children,href}:{title:string;children:React.ReactNode;href?:string}){return <section className="overflow-hidden rounded-2xl border border-[#e2e8ef] bg-white"><div className="flex items-center justify-between border-b border-[#edf0f4] px-5 py-4"><h2 className="text-sm font-extrabold text-[#263e56]">{title}</h2>{href?<Link href={href} className="text-[11px] font-bold text-[#315f91]">View all →</Link>:null}</div><div className="p-5">{children}</div></section>}
+export default async function DashboardPage({searchParams}:{searchParams:Promise<SP>}){const sp=await searchParams;const {db,workspaceId,workspace,profile}=await getWorkspace();const [v,d,a,t,c,e,s,p,r]=await Promise.all([db.from("vehicles").select("*").eq("workspace_id",workspaceId).is("archived_at",null),db.from("drivers").select("*").eq("workspace_id",workspaceId).is("archived_at",null),db.from("vehicle_driver_assignments").select("*").eq("workspace_id",workspaceId).is("assigned_to",null),db.from("trips").select("*").eq("workspace_id",workspaceId).order("start_date",{ascending:false}),db.from("trip_collections").select("*").eq("workspace_id",workspaceId).is("voided_at",null).order("collection_date",{ascending:false}),db.from("expenses").select("*").eq("workspace_id",workspaceId).is("voided_at",null).not("trip_id","is",null).order("expense_date",{ascending:false}),db.from("driver_settlements").select("*").eq("workspace_id",workspaceId).is("voided_at",null),db.from("driver_settlement_payments").select("*").eq("workspace_id",workspaceId).is("voided_at",null).order("payment_date",{ascending:false}),db.from("reminders").select("*").eq("workspace_id",workspaceId).eq("status","upcoming").order("due_date")]);const vehicles=v.data??[],drivers=d.data??[],assignments=a.data??[],trips=t.data??[],collections=c.data??[],expenses=e.data??[],settlements=s.data??[],payments=p.data??[],reminders=r.data??[];const filtered=trips.filter((x:any)=>(!sp.from||x.start_date>=sp.from)&&(!sp.to||x.start_date<=sp.to));const ids=new Set(filtered.map((x:any)=>x.id));const codes=[...new Set(filtered.map((x:any)=>x.currency_code||"INR"))];const settlementById=new Map(settlements.map((x:any)=>[x.id,x]));const byCurrency=codes.map(code=>{const ts=filtered.filter((x:any)=>(x.currency_code||"INR")===code);const freight=ts.reduce((n:number,x:any)=>n+Number(x.agreed_freight_paise),0);const collected=collections.filter((x:any)=>ids.has(x.trip_id)&&ts.some((t:any)=>t.id===x.trip_id)).reduce((n:number,x:any)=>n+Number(x.amount_paise),0);const cost=expenses.filter((x:any)=>ids.has(x.trip_id)&&ts.some((t:any)=>t.id===x.trip_id)).reduce((n:number,x:any)=>n+Number(x.amount_paise),0);const own=settlements.filter((x:any)=>ids.has(x.trip_id)&&ts.some((t:any)=>t.id===x.trip_id));const due=own.reduce((n:number,x:any)=>n+Number(x.amount_due_paise||0),0);const paid=payments.filter((x:any)=>own.some((s:any)=>s.id===x.settlement_id)).reduce((n:number,x:any)=>n+Number(x.amount_paise),0);return {code,freight,collected,outstanding:Math.max(0,freight-collected),cost,due,paid};});const active=filtered.filter((x:any)=>x.status==="in_progress").length;const complete=filtered.filter((x:any)=>x.status==="completed").length;const cancelled=filtered.filter((x:any)=>x.status==="cancelled").length;const vMap=new Map(vehicles.map((x:any)=>[x.id,x.registration_number_display]));const dMap=new Map(drivers.map((x:any)=>[x.id,x.name]));const tMap=new Map(trips.map((x:any)=>[x.id,x]));const outstanding=filtered.map((x:any)=>{const received=collections.filter((c:any)=>c.trip_id===x.id).reduce((n:number,c:any)=>n+Number(c.amount_paise),0);return {...x,received,remaining:Math.max(0,Number(x.agreed_freight_paise)-received)}}).filter((x:any)=>x.remaining>0).sort((a:any,b:any)=>b.remaining-a.remaining).slice(0,6);const monthNames=Array.from({length:6},(_,i)=>{const dt=new Date();dt.setDate(1);dt.setMonth(dt.getMonth()-(5-i));return dt.toISOString().slice(0,7)});const monthLabel=(m:string)=>new Intl.DateTimeFormat("en-IN",{month:"short"}).format(new Date(m+"-01T00:00:00"));const recent=[...trips.map((x:any)=>({id:"t"+x.id,title:"Trip "+x.status.replaceAll("_"," "),detail:x.origin+" → "+x.destination,date:x.start_date,amount:x.agreed_freight_paise,code:x.currency_code||"INR",href:"/trips/"+x.id})),...collections.map((x:any)=>{const t:any=tMap.get(x.trip_id);return {id:"c"+x.id,title:"Freight collection",detail:t?t.origin+" → "+t.destination:"Trip collection",date:x.collection_date,amount:x.amount_paise,code:t?.currency_code||"INR",href:"/trips/"+x.trip_id+"?tab=collections"}}),...expenses.map((x:any)=>{const t:any=tMap.get(x.trip_id);return {id:"e"+x.id,title:"Expense · "+x.category,detail:t?t.origin+" → "+t.destination:"Trip expense",date:x.expense_date,amount:x.amount_paise,code:t?.currency_code||"INR",href:"/trips/"+x.trip_id+"?tab=expenses"}}),...payments.map((x:any)=>{const s:any=settlementById.get(x.settlement_id),t:any=s?tMap.get(s.trip_id):null;return {id:"p"+x.id,title:"Driver payment recorded",detail:t?t.origin+" → "+t.destination:"Settlement",date:x.payment_date,amount:x.amount_paise,code:t?.currency_code||"INR",href:s?"/trips/"+s.trip_id+"?tab=settlement":"/settlements"}})].sort((x:any,y:any)=>y.date.localeCompare(x.date)).slice(0,8);const firstVehicle=vehicles[0],firstAssignment=assignments.find((x:any)=>x.vehicle_id===firstVehicle?.id),firstDriver=drivers.find((x:any)=>x.id===firstAssignment?.driver_id);
+return <div className="mx-auto max-w-[1500px] space-y-6"><header className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-[10px] font-extrabold tracking-[.17em] text-[#8291a2]">BUSINESS PERFORMANCE</p><h1 className="mt-2 text-2xl font-black tracking-tight text-[#172b45] sm:text-3xl">Good day, {profile.display_name||"Owner"}.</h1><p className="mt-2 text-sm text-[#718096]">{workspace.name} · Recorded operations and money movements.</p></div><div className="flex flex-wrap gap-2"><Link href="/trips" className="rounded-lg bg-[#244c75] px-4 py-2.5 text-xs font-extrabold text-white">Create trip +</Link><Link href="/collections" className="rounded-lg border border-[#dce4ec] bg-white px-4 py-2.5 text-xs font-bold text-[#40566d]">Record collection</Link></div></header>
+<form className="flex flex-wrap items-end gap-3 rounded-xl border border-[#e2e8ef] bg-white p-4"><label className="grid gap-1 text-[10px] font-bold text-[#7b8b9c]">TRIP START FROM<input type="date" name="from" defaultValue={sp.from||""} className="h-9 rounded-lg border border-[#dce4ec] px-3 text-xs text-[#172b45]"/></label><label className="grid gap-1 text-[10px] font-bold text-[#7b8b9c]">TRIP START TO<input type="date" name="to" defaultValue={sp.to||""} className="h-9 rounded-lg border border-[#dce4ec] px-3 text-xs text-[#172b45]"/></label><button className="h-9 rounded-lg bg-[#edf3f8] px-4 text-xs font-bold text-[#315f91]">Apply range</button><Link href="/dashboard" className="pb-2 text-xs font-bold text-[#718096]">All time</Link><span className="pb-2 text-[10px] text-[#8b98a6]">Range filters trips by start date; related financial entries follow those trips.</span></form>
+<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"><Metric label="Fleet" value={String(vehicles.length)} note="Active vehicles in workspace" href="/vehicles"/><Metric label="Drivers" value={String(drivers.length)} note="Active driver profiles" href="/drivers"/><Metric label="Active trips" value={String(active)} note={complete+" completed · "+cancelled+" cancelled in range"} href="/trips"/><Metric label="Upcoming reminders" value={String(reminders.filter((x:any)=>x.due_date>=new Date().toISOString().slice(0,10)).length)} note="Owner-entered dates" href="/reminders"/></div>
+<div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{byCurrency.flatMap(s=>[{label:"Freight agreed · "+s.code,value:money(s.freight,s.code),note:"Agreed amount, not cash received",href:"/trips"},{label:"Freight collected · "+s.code,value:money(s.collected,s.code),note:"Money recorded as received",href:"/collections"},{label:"Outstanding freight · "+s.code,value:money(s.outstanding,s.code),note:"Still to collect",href:"/collections"},{label:"Trip expenses · "+s.code,value:money(s.cost,s.code),note:"Trip operating costs",href:"/expenses"}]).map(x=><Metric key={x.label} {...x}/>)}</div>
+<div className="grid gap-5 xl:grid-cols-[1.2fr_.8fr]"><Card title="Collections trend · last 6 months"><div className="space-y-5">{codes.length?codes.map(code=>{const values=monthNames.map(m=>collections.filter((x:any)=>ids.has(x.trip_id)&&(tMap.get(x.trip_id)?.currency_code||"INR")===code&&x.collection_date.slice(0,7)===m).reduce((n:number,x:any)=>n+Number(x.amount_paise),0));const max=Math.max(1,...values);return <div key={code}><div className="mb-3 flex items-center justify-between"><p className="text-xs font-extrabold text-[#40566d]">{code}</p><p className="text-[10px] text-[#8794a5]">Cash received by collection date</p></div><div className="grid grid-cols-6 gap-2">{values.map((n,i)=><div key={monthNames[i]} className="flex flex-col items-center gap-2"><div className="flex h-24 w-full items-end rounded-md bg-[#f3f6f9]"><div title={money(n,code)} className="w-full rounded-md bg-[#527da3]" style={{height:Math.max(3,n/max*100)+"%"}}/></div><span className="text-[9px] text-[#8794a5]">{monthLabel(monthNames[i])}</span></div>)}</div><p className="mt-2 text-right text-xs font-bold text-[#526579]">{money(values.reduce((n,x)=>n+x,0),code)}</p></div>}):<p className="text-sm text-[#8794a5]">No trips in this date range.</p>}</div></Card><Card title="Trip status"><div className="grid grid-cols-3 gap-2">{[{name:"In progress",value:active},{name:"Completed",value:complete},{name:"Cancelled",value:cancelled}].map(x=><div key={x.name} className="rounded-xl bg-[#f6f8fa] p-3"><p className="text-[10px] font-bold text-[#8291a2]">{x.name}</p><p className="mt-2 text-2xl font-black text-[#243d55]">{x.value}</p></div>)}</div><div className="mt-5 space-y-2"><Link href="/vehicles" className="block rounded-lg bg-[#f6f8fa] px-3 py-3 text-xs font-bold text-[#40566d]">Manage fleet →</Link><Link href="/drivers" className="block rounded-lg bg-[#f6f8fa] px-3 py-3 text-xs font-bold text-[#40566d]">Manage drivers →</Link><Link href="/reports" className="block rounded-lg bg-[#f6f8fa] px-3 py-3 text-xs font-bold text-[#40566d]">Open reports →</Link></div></Card></div>
+<div className="grid gap-5 xl:grid-cols-2"><Card title="Outstanding freight by trip" href="/collections">{outstanding.length?<div className="divide-y divide-[#edf0f4]">{outstanding.map((x:any)=><Link key={x.id} href={"/trips/"+x.id} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0"><div className="min-w-0"><p className="truncate text-xs font-extrabold text-[#40566d]">{x.origin} → {x.destination}</p><p className="mt-1 text-[10px] text-[#8794a5]">{vMap.get(x.vehicle_id)||"Vehicle"} · {dateLabel(x.start_date)}</p></div><p className="shrink-0 text-xs font-black text-[#98631d]">{money(x.remaining,x.currency_code||"INR")}</p></Link>)}</div>:<p className="text-sm text-[#8794a5]">No outstanding freight in this range.</p>}</Card><Card title="Upcoming vehicle reminders" href="/reminders">{reminders.length?<div className="divide-y divide-[#edf0f4]">{reminders.slice(0,6).map((x:any)=><Link key={x.id} href={"/vehicles/"+x.vehicle_id+"?tab=reminders"} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"><div><p className="text-xs font-bold text-[#40566d]">{x.task_type}</p><p className="mt-1 text-[10px] text-[#8794a5]">{vMap.get(x.vehicle_id)||"Vehicle"} · User-entered</p></div><span className="text-xs font-extrabold text-[#98631d]">{dateLabel(x.due_date)}</span></Link>)}</div>:<p className="text-sm text-[#8794a5]">No reminders added yet. Reminder dates are entered by your workspace.</p>}</Card></div>
+<div className="grid gap-5 xl:grid-cols-[1.1fr_.9fr]"><Card title="Recent business activity" href="/trips">{recent.length?<div className="divide-y divide-[#edf0f4]">{recent.map((x:any)=><Link key={x.id} href={x.href} className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"><div className="min-w-0"><p className="truncate text-xs font-extrabold text-[#40566d]">{x.title}</p><p className="mt-1 truncate text-[10px] text-[#8794a5]">{x.detail} · {dateLabel(x.date)}</p></div><p className="shrink-0 text-xs font-bold text-[#40566d]">{money(x.amount,x.code)}</p></Link>)}</div>:<p className="text-sm text-[#8794a5]">No activity recorded yet.</p>}</Card><Card title="Fleet at a glance" href="/vehicles">{firstVehicle?<><p className="text-lg font-black text-[#243d55]">{firstVehicle.nickname||firstVehicle.registration_number_display}</p><p className="mt-1 text-xs text-[#8794a5]">{firstVehicle.registration_number_display} · {firstVehicle.registration_state||"State not set"}</p><div className="mt-4 rounded-xl bg-[#f6f8fa] p-3"><p className="text-[10px] font-extrabold text-[#8291a2]">CURRENT DRIVER</p><p className="mt-1 text-sm font-bold text-[#40566d]">{firstDriver?.name||"No driver assigned"}</p></div></>:<><p className="text-sm font-bold text-[#40566d]">No vehicles added</p><Link href="/vehicles" className="mt-3 inline-block text-xs font-bold text-[#315f91]">Add first vehicle →</Link></>}</Card></div>
+<p className="text-center text-[10px] leading-5 text-[#9aa5b2]">Recorded operational figures only. Freight agreed is not collected revenue. Trip contribution is not net profit. Truck Desk does not provide live government or GPS status.</p></div>}
