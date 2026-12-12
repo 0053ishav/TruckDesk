@@ -1,5 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
+import type { CurrencyCode } from '@truck-desk/domain';
+
+const SUPPORTED_TRIP_CURRENCIES = ['INR', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'CAD', 'AUD', 'JPY', 'BHD', 'KWD'] as const;
 
 export interface TruckDriverProfile {
   truckId: string;
@@ -984,9 +986,9 @@ export async function createTrip(
   ) {
     throw new Error('Enter a valid trip date.');
   }
-  if (!SUPPORTED_CURRENCIES.includes(input.currencyCode)) throw new Error('Choose a supported trip currency.');
+  if (!SUPPORTED_TRIP_CURRENCIES.includes(input.currencyCode)) throw new Error('Choose a supported trip currency.');
   if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
-    throw new Error('Enter a valid freight amount in rupees.');
+    throw new Error('Enter a valid freight amount.');
   }
 
   const profile = await getTruckDriverProfile(database);
