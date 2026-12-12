@@ -24,7 +24,7 @@ function Metric({ label, value, note }: { label: string; value: string; note: st
   return (
     <article className="min-w-0 rounded-2xl border border-[var(--td-line)] bg-[var(--td-surface)] p-4 sm:p-5">
       <p className="text-xs font-bold text-[var(--td-muted)]">{label}</p>
-      <p className="mt-3 truncate text-xl font-black tracking-tight text-[#172b45] sm:text-2xl">{value}</p>
+      <p className="mt-3 truncate text-xl font-black tracking-tight text-[var(--td-text)] sm:text-2xl">{value}</p>
       <p className="mt-2 text-[11px] text-[var(--td-muted)]">{note}</p>
     </article>
   );
@@ -91,7 +91,7 @@ export default async function DashboardPage() {
     <main className="min-h-screen bg-[var(--td-page)] px-4 py-6 text-[var(--td-text)] sm:px-6 sm:py-8">
       <div className="mx-auto max-w-5xl space-y-6">
         <header className="flex items-center justify-between">
-          <div><p className="text-sm font-black tracking-[.16em] text-[#14243a]">TRUCK DESK</p><p className="mt-1 text-[10px] font-extrabold tracking-[.16em] text-[var(--td-muted)]">OWNER WORKSPACE</p></div>
+          <div><p className="text-sm font-black tracking-[.16em] text-[var(--td-text)]">TRUCK DESK</p><p className="mt-1 text-[10px] font-extrabold tracking-[.16em] text-[var(--td-muted)]">OWNER WORKSPACE</p></div>
           <div className="flex items-center gap-3"><Link href="/settings" className="rounded-lg border border-[#e5eaf0] bg-white px-3 py-2 text-xs font-bold text-[#53697d] hover:border-[#b8c8da]">Settings</Link><span className="hidden text-sm font-semibold text-[#718096] sm:inline">{profile?.display_name || "Owner"}</span><div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--td-subtle)] text-xs font-black text-[#263d5a]">TD</div><SignOutButton /></div>
         </header>
 
@@ -104,7 +104,7 @@ export default async function DashboardPage() {
           <Link href="/vehicles" className="mt-4 inline-flex min-h-10 items-center rounded-xl bg-white px-4 text-xs font-extrabold text-[#203c5c] hover:bg-[#edf2f7]">{vehicle ? "Edit truck & driver" : "Open truck profile"} <span className="ml-2">→</span></Link>
         </section>
 
-        <section className="space-y-3"><div className="flex items-end justify-between"><h2 className="text-base font-extrabold">Business overview</h2><span className="text-[10px] font-semibold text-[#8a97a8]">Recorded figures only · All time</span></div>
+        <section className="space-y-3"><div className="flex items-end justify-between"><h2 className="text-base font-extrabold">Business overview</h2><span className="text-[10px] font-semibold text-[var(--td-muted)]">Recorded figures only · All time</span></div>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Metric label="Trips recorded" value={String(trips.length)} note="All saved trips" />
             <Metric label="Agreed freight" value={moneyByCurrency(freightByCurrency)} note="Total agreed across trips" />
