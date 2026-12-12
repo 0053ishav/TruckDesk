@@ -10,6 +10,7 @@ export const config = {
     "/dashboard(.*)",
     "/onboarding(.*)",
     "/vehicles(.*)",
+    "/settings(.*)",
     "/login(.*)",
     "/sign-up(.*)",
   ],
