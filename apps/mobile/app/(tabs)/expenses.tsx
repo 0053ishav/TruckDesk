@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
-import { formatMoney as formatCurrency } from '@truck-desk/domain';
+import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 
 import { DateField } from '@/components/DateField';
 
@@ -47,17 +47,10 @@ function localDateString(): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
-function rupeesToPaise(value: string): number | null {
-  const normalized = value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
-  const [rupees, paise = ''] = normalized.split('.');
-  const amount = Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
-  return Number.isSafeInteger(amount) ? amount : null;
+function formatMoney(amountMinorUnits: number, currency: import('@truck-desk/domain').CurrencyCode): string {
+  return formatCurrency(amountMinorUnits, currency);
 }
 
-function formatMoney(amountPaise: number): string {
-  return formatCurrency(amountPaise, 'INR');
-}
 
 function formatDate(value: string): string {
   const date = new Date(`${value.slice(0, 10)}T00:00:00`);
@@ -127,7 +120,7 @@ export default function ExpensesScreen() {
 
   function startEdit(expense: TripExpenseRecord) {
     setEditingExpenseId(expense.id);
-    setAmount((expense.amountPaise / 100).toFixed(2));
+    setAmount((expense.amountPaise / (10 ** getCurrencyMinorUnitDigits(selectedTrip?.currencyCode ?? 'INR'))).toFixed(getCurrencyMinorUnitDigits(selectedTrip?.currencyCode ?? 'INR')));
     setCategory(expense.category);
     setExpenseDate(expense.expenseDate.slice(0, 10));
     setNote(expense.note ?? '');
@@ -136,9 +129,10 @@ export default function ExpensesScreen() {
 
   async function handleSave() {
     if (!selectedTripId) return;
-    const amountPaise = rupeesToPaise(amount);
+    const currency = selectedTrip?.currencyCode ?? 'INR';
+    const amountPaise = parseMoneyToMinorUnits(amount, currency);
     if (amountPaise === null || amountPaise <= 0) {
-      showAlert({ title: 'Check expense amount', message: 'Enter an amount greater than zero, using up to two decimal places.' });
+      showAlert({ title: 'Check expense amount', message: 'Enter an amount greater than zero, using the selected currency's supported precision.' });
       return;
     }
     const input: TripExpenseInput = { amountPaise, category, expenseDate, note };
@@ -162,7 +156,7 @@ export default function ExpensesScreen() {
   function confirmDelete(expense: TripExpenseRecord) {
     showAlert({
       title: 'Delete this expense?',
-      message: `${CATEGORY_LABELS[expense.category]} · ${formatMoney(expense.amountPaise)} will be permanently deleted from this trip.`,
+      message: `${CATEGORY_LABELS[expense.category]} · ${formatMoney(expense.amountPaise, selectedTrip?.currencyCode ?? 'INR')} will be permanently deleted from this trip.`,
       actions: [
         { label: 'Keep expense', style: 'cancel' },
         {
@@ -238,7 +232,7 @@ export default function ExpensesScreen() {
               <View style={styles.summaryCard}>
                 <View>
                   <Text style={styles.summaryLabel}>TOTAL EXPENSES</Text>
-                  <Text style={styles.summaryValue}>{formatMoney(totalExpensesPaise)}</Text>
+                  <Text style={styles.summaryValue}>{formatMoney(totalExpensesPaise, selectedTrip?.currencyCode ?? 'INR')}</Text>
                 </View>
                 <Text style={styles.summaryCount}>{visibleExpenses.length} record{visibleExpenses.length === 1 ? '' : 's'}</Text>
               </View>
@@ -278,7 +272,7 @@ export default function ExpensesScreen() {
                       </Pressable>
                     ))}
                   </View>
-                  <Text style={styles.fieldLabel}>AMOUNT (₹)</Text>
+                  <Text style={styles.fieldLabel}>AMOUNT ({selectedTrip?.currencyCode ?? 'INR'})</Text>
                   <TextInput
                     accessibilityLabel="Expense amount in rupees"
                     value={amount}
