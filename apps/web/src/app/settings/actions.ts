@@ -7,21 +7,18 @@ import { createClient } from "@/lib/supabase/server";
 
 export async function savePreferences(input: {
   theme: string;
-  displayCurrency: string;
   businessCurrency: string;
 }) {
   const { userId } = await auth();
   if (!userId) return { ok: false, error: "Your session has expired. Sign in again." };
   if (!["light", "dark", "system"].includes(input.theme)) return { ok: false, error: "Choose a valid theme." };
-  if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(input.displayCurrency) ||
-      !(SUPPORTED_CURRENCIES as readonly string[]).includes(input.businessCurrency)) {
+  if (!(SUPPORTED_CURRENCIES as readonly string[]).includes(input.businessCurrency)) {
     return { ok: false, error: "Choose a supported currency." };
   }
 
   const supabase = await createClient();
   const { error: profileError } = await supabase.from("profiles").update({
     theme_preference: input.theme as ThemePreference,
-    display_currency: input.displayCurrency as CurrencyCode,
     updated_at: new Date().toISOString(),
   }).eq("id", userId);
   if (profileError) return { ok: false, error: "Could not save personal preferences." };
