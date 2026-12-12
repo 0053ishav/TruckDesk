@@ -8,7 +8,12 @@ export default function OnboardingPage() {
   const router=useRouter(); const {getToken,isLoaded,isSignedIn}=useAuth(); const {signOut}=useClerk();
   const [displayName,setDisplayName]=useState(""); const [workspaceName,setWorkspaceName]=useState("");
   const [busy,setBusy]=useState(false); const [error,setError]=useState("");
-  async function switchAccount() {\n    setBusy(true); setError("");\n    try { await signOut({ redirectUrl: "/login" }); }\n    catch(cause) { setError(cause instanceof Error?cause.message:"Could not switch accounts. Please try again."); setBusy(false); }\n  }\n  async function submit(event:FormEvent<HTMLFormElement>) {
+  async function switchAccount() {
+    setBusy(true); setError("");
+    try { await signOut({ redirectUrl: "/login" }); }
+    catch(cause) { setError(cause instanceof Error?cause.message:"Could not switch accounts. Please try again."); setBusy(false); }
+  }
+  async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError("");
     if(!isLoaded||!isSignedIn){setError("Sign in before setting up your workspace.");return;}
     if(displayName.trim().length<2||workspaceName.trim().length<2){setError("Both names must contain at least 2 characters.");return;}
