@@ -157,7 +157,7 @@ export function TripCard({
   async function handleSaveCollection() {
     const amountPaise = parseMoneyToMinorUnits(collectionAmount, trip.currencyCode);
     if (amountPaise === null || amountPaise <= 0) {
-      showAlert({ title: 'Check collection amount', message: 'Enter an amount greater than zero, using the selected currency's supported precision.' });
+      showAlert({ title: 'Check collection amount', message: 'Enter an amount greater than zero, using the selected currency precision.' });
       return;
     }
     setSavingCollection(true);
@@ -202,7 +202,7 @@ export function TripCard({
     if (!settlement) return;
     const amountPaise = parseMoneyToMinorUnits(paymentAmount, trip.currencyCode);
     if (amountPaise === null || amountPaise <= 0) {
-      showAlert({ title: 'Check payment amount', message: 'Enter an amount greater than zero, using the selected currency's supported precision.' });
+      showAlert({ title: 'Check payment amount', message: 'Enter an amount greater than zero, using the selected currency precision.' });
       return;
     }
     setSavingPayment(true);
