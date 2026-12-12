@@ -17,6 +17,9 @@ export function formatMoney(
   currency: CurrencyCode,
   locale = currency === "INR" ? "en-IN" : "en"
 ): string {
+  if (typeof amountMinorUnits === "number" && !Number.isSafeInteger(amountMinorUnits)) {
+    throw new Error("Money must be supplied as a safe integer number of minor units or as bigint.");
+  }
   const amount = typeof amountMinorUnits === "bigint" ? amountMinorUnits : BigInt(amountMinorUnits);
   const digits = fractionDigits(currency);
   const divisor = 10n ** BigInt(digits);
