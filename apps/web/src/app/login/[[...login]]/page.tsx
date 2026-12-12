@@ -11,7 +11,6 @@ export default function LoginPage() {
           path="/login"
           routing="path"
           signUpUrl="/sign-up"
-          fallbackRedirectUrl="/dashboard"
           forceRedirectUrl="/dashboard"
           fallbackRedirectUrl="/dashboard"
           appearance={truckDeskClerkAppearance}
