@@ -1006,23 +1006,28 @@ export async function createTrip(
   const id = createRecordId('trip');
   const now = new Date().toISOString();
 
-  await database.runAsync(
-    `INSERT INTO trips (
-      id, truck_id, driver_id, origin, destination, trip_date,
-      agreed_freight_paise, currency_code, status, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
-    id,
-    profile.truckId,
-    driverId,
-    origin,
-    destination,
-    tripDate,
-    input.agreedFreightPaise,
-    currencyCode,
-    input.notes.trim() || null,
-    now,
-    now,
-  );
+  const tripColumns = await database.getAllAsync<{ name: string }>('PRAGMA table_info(trips)');
+  const supportsTripCurrency = tripColumns.some((column) => column.name === 'currency_code');
+  if (supportsTripCurrency) {
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, currency_code, status, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+      id, profile.truckId, driverId, origin, destination, tripDate,
+      input.agreedFreightPaise, currencyCode, input.notes.trim() || null, now, now,
+    );
+  } else {
+    if (currencyCode !== 'INR') throw new Error('Update Truck Desk before creating a non-INR trip.');
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+      id, profile.truckId, driverId, origin, destination, tripDate,
+      input.agreedFreightPaise, input.notes.trim() || null, now, now,
+    );
+  }
 
   return id;
 }
