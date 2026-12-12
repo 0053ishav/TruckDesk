@@ -10,12 +10,6 @@ const STORAGE_KEY = "truckdesk.theme.v1";
 export function ThemeProvider({ initialTheme = "system", children }: PropsWithChildren<{ initialTheme?: ThemePreference }>) {
   const [theme, setThemeState] = useState<ThemePreference>(initialTheme);
   useEffect(() => {
-    try {
-      const stored = window.localStorage.getItem(STORAGE_KEY);
-      if (stored === "light" || stored === "dark" || stored === "system") setThemeState(stored);
-    } catch { /* Storage may be unavailable; use the server preference. */ }
-  }, []);
-  useEffect(() => {
     const root = document.documentElement;
     const resolved = theme === "system"
       ? (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light")
