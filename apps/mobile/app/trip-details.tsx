@@ -5,6 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAppTheme } from '@/lib/theme';
 import { TripCard } from './(tabs)/trips';
 import {
   completeTrip,
@@ -27,6 +28,7 @@ import {
 export default function TripDetailsScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
+  const theme = useAppTheme();
   const params = useLocalSearchParams<{ tripId: string }>();
   const tripId = Array.isArray(params.tripId) ? params.tripId[0] : params.tripId;
   const [trips, setTrips] = useState<TripRecord[]>([]);
@@ -129,14 +131,14 @@ export default function TripDetailsScreen() {
   }
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
           <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="#315F91" size={18} />
           <Text style={styles.backText}>Back to trips</Text>
         </Pressable>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
-        <Text style={styles.title}>Trip details</Text>
+        <Text style={[styles.title, { color: theme.heading }]}>Trip details</Text>
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator color="#315F91" />
@@ -145,8 +147,8 @@ export default function TripDetailsScreen() {
         ) : loadError ? (
           <Text style={styles.errorText}>{loadError}</Text>
         ) : !trip ? (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyTitle}>Trip not found</Text>
+          <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>Trip not found</Text>
             <Text style={styles.loadingText}>This trip may have been removed or is no longer available.</Text>
           </View>
         ) : (
