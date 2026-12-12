@@ -21,11 +21,13 @@ function SettingsRow({
   title,
   description,
   value,
+  darkMode = false,
 }: {
   icon: ComponentProps<typeof SymbolView>['name'];
   title: string;
   description: string;
   value?: string;
+  darkMode?: boolean;
 }) {
   return (
     <View style={styles.settingsRow}>
@@ -48,6 +50,7 @@ function PreferenceChoices({ title, description, selected, options, onSelect, da
   selected: string;
   options: readonly { label: string; value: string }[];
   onSelect: (value: string) => void;
+  darkMode?: boolean;
 }) {
   return (
     <View style={styles.preferenceBlock}>
