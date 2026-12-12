@@ -537,6 +537,7 @@ export type Database = {
       trips: {
         Row: {
           agreed_freight_paise: number
+          currency_code: string
           completed_at: string | null
           created_at: string
           destination: string
@@ -554,6 +555,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           agreed_freight_paise: number
+          currency_code?: string
+          currency_code?: string
           completed_at?: string | null
           created_at?: string
           destination: string
