@@ -10,7 +10,7 @@ export const CURRENCY_LABELS: Record<CurrencyCode, string> = {
 };
 
 const fractionDigits = (currency: CurrencyCode) =>
-  new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits;
+  new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 
 export function formatMoney(
   amountMinorUnits: number | bigint,
@@ -22,12 +22,12 @@ export function formatMoney(
   }
   const amount = typeof amountMinorUnits === "bigint" ? amountMinorUnits : BigInt(amountMinorUnits);
   const digits = fractionDigits(currency);
-  const divisor = 10n ** BigInt(digits);
+  const divisor = BigInt(10) ** BigInt(digits);
   const whole = amount / divisor;
   const remainder = amount % divisor;
-  const negative = amount < 0n;
-  const absoluteWhole = whole < 0n ? -whole : whole;
-  const absoluteRemainder = remainder < 0n ? -remainder : remainder;
+  const negative = amount < BigInt(0);
+  const absoluteWhole = whole < BigInt(0) ? -whole : whole;
+  const absoluteRemainder = remainder < BigInt(0) ? -remainder : remainder;
   const numeric = Number(absoluteWhole) + Number(absoluteRemainder) / Number(divisor);
   if (!Number.isSafeInteger(Number(absoluteWhole))) {
     const grouped = new Intl.NumberFormat(locale).format(absoluteWhole);
@@ -53,14 +53,14 @@ export function convertMinorUnits(amount: bigint, from: CurrencyCode, to: Curren
   if (from === to) return amount;
   if (!/^\d+(?:\.\d{1,10})?$/.test(rate)) throw new Error("A positive decimal exchange rate is required.");
   const [whole, decimal = ""] = rate.split(".");
-  const rateScale = 10n ** BigInt(decimal.length);
+  const rateScale = BigInt(10) ** BigInt(decimal.length);
   const rateNumerator = BigInt(whole) * rateScale + BigInt(decimal || "0");
-  if (rateNumerator <= 0n) throw new Error("Exchange rate must be greater than zero.");
-  const sourceScale = 10n ** BigInt(fractionDigits(from));
-  const targetScale = 10n ** BigInt(fractionDigits(to));
+  if (rateNumerator <= BigInt(0)) throw new Error("Exchange rate must be greater than zero.");
+  const sourceScale = BigInt(10) ** BigInt(fractionDigits(from));
+  const targetScale = BigInt(10) ** BigInt(fractionDigits(to));
   const numerator = amount * rateNumerator * targetScale;
   const denominator = rateScale * sourceScale;
-  const sign = numerator < 0n ? -1n : 1n;
-  const absolute = numerator < 0n ? -numerator : numerator;
-  return sign * ((absolute + denominator / 2n) / denominator);
+  const sign = numerator < BigInt(0) ? -BigInt(1) : BigInt(1);
+  const absolute = numerator < BigInt(0) ? -numerator : numerator;
+  return sign * ((absolute + denominator / BigInt(2)) / denominator);
 }
