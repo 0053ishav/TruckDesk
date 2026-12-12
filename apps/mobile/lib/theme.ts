@@ -1,17 +1,18 @@
 import { useColorScheme } from 'react-native';
 
+// Kept in sync with the web workspace semantic palette.
 export const APP_THEME_TOKENS = {
   light: {
-    page: '#F4F6F9', surface: '#FFFFFF', subtle: '#F1F4F8', input: '#FBFCFD',
-    text: '#172B45', heading: '#14243A', muted: '#718096', faint: '#8290A3',
-    line: '#E5EAF0', primary: '#244C75', primaryText: '#FFFFFF',
+    page: '#F3F5F7', surface: '#FFFFFF', subtle: '#EDF1F4', input: '#FFFFFF',
+    text: '#334B5E', heading: '#10283D', muted: '#52697D', faint: '#5F7485',
+    line: '#DFE6EB', primary: '#244C75', primaryText: '#FFFFFF',
     success: '#1D6A4B', danger: '#A52D2D',
   },
   dark: {
-    page: '#0B1421', surface: '#111E2E', subtle: '#18283A', input: '#0D1927',
-    text: '#E4EBF3', heading: '#E4EBF3', muted: '#9AABC0', faint: '#8799AD',
-    line: '#29394B', primary: '#315F91', primaryText: '#FFFFFF',
-    success: '#26724E', danger: '#F08B84',
+    page: '#0D1722', surface: '#142231', subtle: '#1C3042', input: '#101D2A',
+    text: '#DCE6EE', heading: '#F0F5F8', muted: '#B4C1CC', faint: '#A3B4C2',
+    line: '#2A3D4E', primary: '#83ABC9', primaryText: '#10283D',
+    success: '#7CC69A', danger: '#ED9292',
   },
 } as const;
 
