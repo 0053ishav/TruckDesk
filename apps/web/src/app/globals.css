@@ -392,3 +392,15 @@ html[data-theme="dark"] .td-workspace [class*="bg-[#edf3f8]"],
 html[data-theme="dark"] .td-workspace [class*="bg-[#eaf0f6]"] { background-color: var(--td-subtle) !important; }
 html[data-theme="dark"] .td-workspace [class*="text-white"] { color: #f8fafc; }
 html[data-theme="dark"] .td-workspace .bg-white { background-color: var(--td-surface) !important; }
+
+/* Primary action and chart accents share the same transport-blue scale. */
+.td-workspace [class*="bg-[#244c75]"],
+.td-workspace [class*="bg-[#315f91]"] { background-color: var(--td-primary) !important; }
+.td-workspace [class*="bg-[#527da3]"] { background-color: var(--td-primary) !important; }
+.td-workspace [class*="bg-[#f2a64a]"] { background-color: var(--td-accent) !important; }
+.td-workspace [class*="bg-[#294968]"] { background-color: var(--td-sidebar-raised) !important; }
+.td-workspace [class*="border-[#dce4ec]"],
+.td-workspace [class*="border-[#e2e8ef]"] { border-color: var(--td-line) !important; }
+.td-workspace [class*="hover:border-[#b9cad9]"]:hover { border-color: var(--td-line-strong) !important; }
+.td-workspace button:not(:disabled):hover,
+.td-workspace a[class*="bg-[#244c75]"]:hover { filter: brightness(1.06); }
