@@ -1,13 +1,14 @@
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { SettingsForm } from "./settings-form";
 import { SUPPORTED_CURRENCIES, type CurrencyCode, type ThemePreference } from "@truck-desk/domain";
 
 export const metadata = { title: "Settings" };
-export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
+  await connection();
   const { userId } = await auth();
   if (!userId) redirect("/login?redirect_url=%2Fsettings");
   const supabase = await createClient();
