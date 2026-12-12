@@ -1,9 +1,11 @@
 import { SignIn } from "@clerk/nextjs";
 import { Suspense } from "react";
+import { AuthScreen } from "@/components/auth/auth-screen";
+import { truckDeskClerkAppearance } from "@/components/auth/clerk-appearance";
 
 export default function LoginPage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-[#f4f7fa] px-5 py-12">
+    <AuthScreen mode="signin">
       <Suspense>
         <SignIn
           path="/login"
@@ -11,8 +13,9 @@ export default function LoginPage() {
           signUpUrl="/sign-up"
           forceRedirectUrl="/dashboard"
           fallbackRedirectUrl="/dashboard"
+          appearance={truckDeskClerkAppearance}
         />
       </Suspense>
-    </main>
+    </AuthScreen>
   );
 }

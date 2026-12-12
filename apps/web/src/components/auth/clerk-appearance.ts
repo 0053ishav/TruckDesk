@@ -1,0 +1,28 @@
+export const truckDeskClerkAppearance = {
+  variables: {
+    colorPrimary: "#D58A32",
+    colorBackground: "#FFFFFF",
+    colorText: "#172D3E",
+    colorTextSecondary: "#647887",
+    colorInputBackground: "#F4F6F7",
+    colorInputText: "#172D3E",
+    borderRadius: "12px",
+    fontFamily: "inherit",
+  },
+  elements: {
+    rootBox: "td-clerk-root",
+    card: "td-clerk-card",
+    headerTitle: "td-clerk-header-title",
+    headerSubtitle: "td-clerk-header-subtitle",
+    socialButtonsBlockButton: "td-clerk-social-button",
+    socialButtonsBlockButtonText: "td-clerk-social-button-text",
+    formFieldLabel: "td-clerk-field-label",
+    formFieldInput: "td-clerk-field-input",
+    formButtonPrimary: "td-clerk-primary-button",
+    footerActionLink: "td-clerk-footer-link",
+    dividerLine: "td-clerk-divider-line",
+    dividerText: "td-clerk-divider-text",
+    identityPreviewText: "td-clerk-identity-text",
+    identityPreviewEditButton: "td-clerk-identity-edit",
+  },
+};
