@@ -12,6 +12,7 @@ import { initializeDatabase } from "@/lib/database";
 import { useColorScheme } from "@/components/useColorScheme";
 import { AppAlertProvider } from "@/components/alert-dialog/AppAlertProvider";
 import { AuthProvider, useAuth } from "@/lib/auth";
+import { PreferencesProvider } from "@/lib/preferences";
 import { getSupabaseClient } from "@/lib/supabase";
 import { runAutomaticWorkspaceSync } from "@/lib/automatic-sync";
 export { ErrorBoundary } from "expo-router";
@@ -27,7 +28,7 @@ export default function RootLayout() {
   </View>;
   return <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
     <SQLiteProvider databaseName="truck-desk.db" onInit={initializeDatabase}>
-      <AuthProvider><RootLayoutNav /></AuthProvider>
+      <AuthProvider><PreferencesProvider><RootLayoutNav /></PreferencesProvider></AuthProvider>
     </SQLiteProvider>
   </ClerkProvider>;
 }
