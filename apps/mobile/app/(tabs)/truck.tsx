@@ -6,6 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
 import { usePreferences } from '@/lib/preferences';
+import { useColorScheme } from '@/components/useColorScheme';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
 
 type ProfileSummary = {
@@ -69,6 +70,7 @@ export default function TruckScreen() {
   const database = useSQLiteContext();
   const { session, signOut, isWorkspaceOwner } = useAuth();
   const preferences = usePreferences();
+  const darkMode = useColorScheme() === 'dark';
   const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -100,14 +102,14 @@ export default function TruckScreen() {
   );
 
   return (
-    <ScrollView style={styles.screen} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <Text style={styles.eyebrow}>TRUCK DESK</Text>
-      <Text style={styles.title}>Settings</Text>
-      <Text style={styles.subtitle}>Manage your vehicle, driver and app information from one place.</Text>
+    <ScrollView style={[styles.screen, darkMode && styles.darkScreen]} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <Text style={[styles.eyebrow, darkMode && styles.darkMuted]}>TRUCK DESK</Text>
+      <Text style={[styles.title, darkMode && styles.darkText]}>Settings</Text>
+      <Text style={[styles.subtitle, darkMode && styles.darkMuted]}>Manage your vehicle, driver and app information from one place.</Text>
 
       {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
 
-      <View style={styles.section}>
+      <View style={[styles.section, darkMode && styles.darkCard]}>
         <View style={styles.sectionHeading}>
           <View style={styles.sectionIcon}>
             <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={22} />
@@ -126,7 +128,7 @@ export default function TruckScreen() {
         {loading ? (
           <View style={styles.loading}><ActivityIndicator color="#315F91" /><Text style={styles.loadingText}>Loading profile…</Text></View>
         ) : profile ? (
-          <View style={styles.profileSummary}>
+          <View style={[styles.profileSummary, darkMode && styles.darkSubtle]}>
             <View style={styles.registrationRow}>
               <Text style={styles.profileRegistration}>{profile.registrationNumber}</Text>
               <SymbolView name={{ ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' }} tintColor="#25845B" size={17} />
@@ -138,7 +140,7 @@ export default function TruckScreen() {
             {profile.driverPhone ? <Text style={styles.profilePhone}>{profile.driverPhone}</Text> : null}
           </View>
         ) : (
-          <View style={styles.emptyProfile}>
+          <View style={[styles.emptyProfile, darkMode && styles.darkSubtle]}>
             <Text style={styles.rowDescription}>Add your truck registration and assigned driver to get started.</Text>
           </View>
         )}
@@ -154,7 +156,7 @@ export default function TruckScreen() {
         </Pressable>
       </View>
 
-      <View style={styles.settingsGroup}>
+      <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
         <Text style={styles.groupTitle}>PREFERENCES</Text>
         <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme}
           options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
@@ -203,6 +205,11 @@ export default function TruckScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F6F9' },
+  darkScreen: { backgroundColor: '#0B1421' },
+  darkCard: { backgroundColor: '#111E2E', borderColor: '#29394B' },
+  darkSubtle: { backgroundColor: '#18283A' },
+  darkText: { color: '#E4EBF3' },
+  darkMuted: { color: '#9AABC0' },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 14 },
   eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
