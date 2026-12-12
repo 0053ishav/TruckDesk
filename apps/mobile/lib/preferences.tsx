@@ -49,7 +49,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
   }, [applyTheme]);
 
   useEffect(() => {
-    if (!userId || !workspaceId) return;
+    if (!ready || !userId || !workspaceId) return;
     let active = true;
     void (async () => {
       try {
@@ -67,7 +67,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
       }
     })();
     return () => { active = false; };
-  }, [userId, workspaceId, applyTheme]);
+  }, [ready, userId, workspaceId, applyTheme]);
 
   const persist = useCallback(async (next: StoredPreferences) => {
     await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(next));
@@ -78,7 +78,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
     const next = { theme: value, displayCurrency, businessCurrency };
     await persist(next);
     if (userId) {
-      const { error } = await getSupabaseClient().from("profiles").update({ theme_preference: value }).eq("id", session.user.id);
+      const { error } = await getSupabaseClient().from("profiles").update({ theme_preference: value, updated_at: new Date().toISOString() }).eq("id", userId);
       if (error) throw error;
     }
   }, [applyTheme, displayCurrency, businessCurrency, persist, userId]);
@@ -86,8 +86,8 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
   const setDisplayCurrency = useCallback(async (value: CurrencyCode) => {
     setDisplayCurrencyState(value);
     await persist({ theme, displayCurrency: value, businessCurrency });
-    if (session?.user.id) {
-      const { error } = await getSupabaseClient().from("profiles").update({ display_currency: value }).eq("id", session.user.id);
+    if (userId) {
+      const { error } = await getSupabaseClient().from("profiles").update({ display_currency: value, updated_at: new Date().toISOString() }).eq("id", userId);
       if (error) throw error;
     }
   }, [theme, businessCurrency, persist, userId]);
@@ -96,7 +96,7 @@ export function PreferencesProvider({ children }: PropsWithChildren) {
     setBusinessCurrencyState(value);
     await persist({ theme, displayCurrency, businessCurrency: value });
     if (workspaceId) {
-      const { error } = await getSupabaseClient().from("workspaces").update({ business_currency: value }).eq("id", workspaceId);
+      const { error } = await getSupabaseClient().from("workspaces").update({ business_currency: value, updated_at: new Date().toISOString() }).eq("id", workspaceId);
       if (error) throw error;
     }
   }, [theme, displayCurrency, persist, workspaceId]);
