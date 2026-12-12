@@ -42,7 +42,7 @@ function SettingsRow({
 }
 
 
-function PreferenceChoices({ title, description, selected, options, onSelect }: {
+function PreferenceChoices({ title, description, selected, options, onSelect, darkMode = false }: {
   title: string;
   description: string;
   selected: string;
@@ -172,7 +172,7 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>VEHICLE MANAGEMENT</Text>
-        <SettingsRow icon={{ ios: 'doc.text', android: 'description', web: 'description' }} title="Documents & compliance" description="RC, insurance, fitness, permit and PUC records" value="PLANNED" />
+        <SettingsRow icon={{ ios: 'doc.text', android: 'description', web: 'description' }} title="Documents & compliance" description="RC, insurance, fitness, permit and PUC records" value="PLANNED" darkMode={darkMode} />
         <SettingsRow icon={{ ios: 'wrench.and.screwdriver', android: 'build', web: 'build' }} title="Maintenance" description="Service history, costs and next service reminders" value="PLANNED" />
       </View>
 
@@ -196,7 +196,7 @@ export default function TruckScreen() {
 
       <View style={styles.settingsGroup}>
         <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>ABOUT</Text>
-        <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" />
+        <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" darkMode={darkMode} />
         <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Built for owner-operated transport businesses. Financial figures are based on information entered by the owner and are not audited accounts or official compliance status.</Text>
       </View>
     </ScrollView>
