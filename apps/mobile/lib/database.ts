@@ -919,6 +919,7 @@ export interface TripRecord {
   destination: string;
   tripDate: string;
   agreedFreightPaise: number;
+  currencyCode: CurrencyCode;
   status: TripStatus;
   notes: string | null;
   completedAt: string | null;
@@ -932,6 +933,7 @@ export interface CreateTripInput {
   destination: string;
   tripDate: string;
   agreedFreightPaise: number;
+  currencyCode: CurrencyCode;
   notes: string;
 }
 
@@ -949,6 +951,7 @@ export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]>
       t.destination,
       t.trip_date AS tripDate,
       t.agreed_freight_paise AS agreedFreightPaise,
+      t.currency_code AS currencyCode,
       t.status,
       t.notes,
       t.completed_at AS completedAt,
@@ -1002,8 +1005,8 @@ export async function createTrip(
   await database.runAsync(
     `INSERT INTO trips (
       id, truck_id, driver_id, origin, destination, trip_date,
-      agreed_freight_paise, status, notes, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+      agreed_freight_paise, currency_code, status, notes, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
     id,
     profile.truckId,
     driverId,
@@ -1011,6 +1014,7 @@ export async function createTrip(
     destination,
     tripDate,
     input.agreedFreightPaise,
+    input.currencyCode,
     input.notes.trim() || null,
     now,
     now,
