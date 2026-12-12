@@ -183,7 +183,7 @@ export function TripCard({
   async function handleSaveSettlementForm() {
     const amountDuePaise = parseMoneyToMinorUnits(dueAmount, trip.currencyCode);
     if (amountDuePaise === null) {
-      showAlert({ title: 'Check driver payment due', message: 'Enter zero or a positive amount in rupees, using the selected currency's supported precision.' });
+      showAlert({ title: 'Check driver payment due', message: 'Enter zero or a positive amount in the selected trip currency, using its supported precision.' });
       return;
     }
     setSavingSettlement(true);
@@ -354,7 +354,7 @@ export function TripCard({
               <Text style={[styles.collectionTypeChoiceText, collectionType === 'subsequent' && styles.collectionTypeChoiceTextSelected]}>Subsequent</Text>
             </Pressable>
           </View>
-          <FormField label="AMOUNT RECEIVED (₹)" value={collectionAmount} onChangeText={setCollectionAmount} placeholder="e.g. 15000" keyboardType="decimal-pad" />
+          <FormField label={`AMOUNT RECEIVED (${trip.currencyCode})`} value={collectionAmount} onChangeText={setCollectionAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 15000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 15000.125" : "e.g. 15000.00"} keyboardType="decimal-pad" />
           <DateField label="COLLECTION DATE" value={collectionDate} onChange={setCollectionDate} />
           <FormField label="NOTE · OPTIONAL" value={collectionNote} onChangeText={setCollectionNote} placeholder="Who paid or any reference" />
           <Pressable
@@ -459,7 +459,7 @@ export function TripCard({
                 {showPaymentForm ? (
                   <View style={styles.paymentForm}>
                     <Text style={styles.formTitle}>Record a payment</Text>
-                    <FormField label="AMOUNT PAID (₹)" value={paymentAmount} onChangeText={setPaymentAmount} placeholder="e.g. 5000" keyboardType="decimal-pad" />
+                    <FormField label={`AMOUNT PAID (${trip.currencyCode})`} value={paymentAmount} onChangeText={setPaymentAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 5000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 5000.125" : "e.g. 5000.00"} keyboardType="decimal-pad" />
                     <DateField label="PAYMENT DATE" value={paymentDate} onChange={setPaymentDate} />
                     <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
                     <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPaymentForm()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
@@ -485,7 +485,7 @@ export function TripCard({
         {showSettlementForm ? (
           <View style={styles.paymentForm}>
             <Text style={styles.formTitle}>{settlement ? 'Update agreed payment' : 'Agreed driver trip payment'}</Text>
-            <FormField label="AMOUNT DUE (₹)" value={dueAmount} onChangeText={setDueAmount} placeholder="e.g. 8000" keyboardType="decimal-pad" />
+            <FormField label={`AMOUNT DUE (${trip.currencyCode})`} value={dueAmount} onChangeText={setDueAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 8000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 8000.125" : "e.g. 8000.00"} keyboardType="decimal-pad" />
             <FormField label="NOTE · OPTIONAL" value={settlementNote} onChangeText={setSettlementNote} placeholder="Agreed trip payment details" />
             <Pressable accessibilityRole="button" disabled={savingSettlement} onPress={() => void handleSaveSettlementForm()} style={[styles.saveButton, savingSettlement && styles.disabledButton]}>
               <Text style={styles.saveButtonText}>{savingSettlement ? 'Saving…' : 'Save amount due'}</Text>
