@@ -18,7 +18,7 @@ The enterprise web workspace uses the existing Next.js App Router, Clerk session
 - No live challan, tax, permit or government status.
 - No payment processing, government login automation, OTP/CAPTCHA handling or unapproved APIs.
 - No audited accounting, GST, customer-level receivables or net-profit reporting. Customer entities and due dates are not present in the current data model.
-- Self-service account deletion is not enabled; deleting a Clerk identity and its workspace data requires a deliberate lifecycle workflow and private-file cleanup.
+- Self-service account deletion requires an exact confirmation phrase, inventories and removes private files, deletes the single owner workspace and profile under owner-scoped RLS policies, then deletes the Clerk identity. Accounts owning multiple workspaces require operator-assisted handling. Storage cleanup and database deletion are sequential rather than a single cross-service transaction; a partial failure is surfaced and requires operator assistance.
 - No deployment or physical device/browser acceptance test is implied by code commits.
 
 ## Acceptance checks still required
