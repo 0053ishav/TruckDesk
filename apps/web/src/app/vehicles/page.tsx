@@ -62,7 +62,7 @@ export default async function VehiclesPage({ searchParams }: PageProps) {
             <p className="mt-2 text-sm text-[#68798a]">Manage your workspace vehicle register and driver assignments.</p>
           </div>
           <div className="flex items-center gap-4">
-            <Link href="/" className="text-sm font-bold text-[#315f91] hover:underline">Dashboard</Link>
+            <Link href="/dashboard" className="text-sm font-bold text-[#315f91] hover:underline">Dashboard</Link>
             <SignOutButton />
           </div>
         </header>
