@@ -572,3 +572,16 @@ html[data-theme="dark"] .td-auth-form-panel { background: #0d1923; }
 html[data-theme="dark"] .td-clerk-social-button,
 html[data-theme="dark"] .td-clerk-field-input { background: #142533 !important; border-color: #405665 !important; }
 html[data-theme="dark"] .td-clerk-social-button-text { color: #f1f5f7 !important; }
+
+/* First-owner workspace setup shares the branded authentication shell. */
+.td-auth-onboarding-content{width:100%}.td-onboarding{width:100%}.td-onboarding-heading{margin-bottom:28px}
+.td-onboarding-heading h1{margin:0;color:var(--td-text-strong);font-size:clamp(28px,3vw,36px);line-height:1.12;letter-spacing:-1.2px;font-weight:820}
+.td-onboarding-heading>p:last-child{margin:12px 0 0;color:var(--td-muted);font-size:12px;line-height:1.75}
+.td-onboarding-form{display:grid;gap:19px}.td-onboarding-form label{display:grid;gap:8px;color:var(--td-text);font-size:11px;font-weight:750}
+.td-onboarding-form input{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--td-line-strong);border-radius:10px;outline:none;background:var(--td-surface);color:var(--td-text-strong);font:inherit;font-size:13px;font-weight:450}
+.td-onboarding-form input::placeholder{color:var(--td-faint)}.td-onboarding-form input:focus-visible{border-color:var(--td-focus);outline:3px solid color-mix(in srgb,var(--td-focus) 18%,transparent);outline-offset:1px}
+.td-onboarding-form input:disabled{opacity:.65}.td-onboarding-form button{min-height:49px;margin-top:3px;border:0;border-radius:10px;background:var(--td-primary);color:var(--td-primary-text);font-size:12px;font-weight:850;cursor:pointer;transition:background .15s ease,opacity .15s ease}
+.td-onboarding-form button:hover:not(:disabled){background:var(--td-primary-hover)}.td-onboarding-form button:focus-visible{outline:3px solid var(--td-focus);outline-offset:3px}
+.td-onboarding-form button:disabled{cursor:wait;opacity:.65}.td-onboarding-error{margin:0;padding:12px 13px;border:1px solid var(--td-danger-line);border-radius:9px;background:var(--td-danger-soft);color:var(--td-danger);font-size:11px;line-height:1.6}
+.td-onboarding-note{margin:22px 0 0;color:var(--td-faint);font-size:10px;line-height:1.7;text-align:center}
+@media(max-width:700px){.td-onboarding-heading h1{font-size:29px}}
