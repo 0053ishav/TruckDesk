@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { createClient } from "@/lib/supabase/server";
 import { SignOutButton } from "@/components/sign-out-button";
@@ -30,8 +29,9 @@ function Metric({ label, value, note }: { label: string; value: string; note: st
   );
 }
 
+export const instant = false;
+
 export default async function DashboardPage() {
-  await connection();
   const { userId } = await auth();
   if (!userId) redirect("/login?redirect_url=%2Fdashboard");
 
