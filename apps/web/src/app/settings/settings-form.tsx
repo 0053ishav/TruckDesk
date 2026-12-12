@@ -36,18 +36,18 @@ export function SettingsForm({ initialTheme, initialDisplayCurrency, initialBusi
     </section>
     <section className="rounded-2xl border border-[var(--td-line)] bg-[var(--td-surface)] p-5 sm:p-6">
       <h2 className="text-base font-extrabold">Currency preferences</h2>
-      <p className="mt-1 text-sm text-[var(--td-muted)]">Personal display preference and workspace default are separate settings.</p>
-      <label className="mt-5 block text-sm font-bold">Preferred display currency
+      <p className="mt-1 text-sm text-[var(--td-muted)]">Choose your preferred appearance and the default denomination for new trips. Each trip can use a different currency.</p>
+      <label className="mt-5 block text-sm font-bold">Personal display preference (not used for conversion)
         <select value={displayCurrency} onChange={(event) => setDisplayCurrency(event.target.value as CurrencyCode)} className="mt-2 block h-11 w-full rounded-xl border border-[var(--td-line)] bg-[var(--td-input)] px-3 text-sm">
           {SUPPORTED_CURRENCIES.map((currency) => <option key={currency} value={currency}>{CURRENCY_LABELS[currency]}</option>)}
         </select>
       </label>
-      <label className="mt-4 block text-sm font-bold">Workspace business currency
+      <label className="mt-4 block text-sm font-bold">Default currency for new trips
         <select value={businessCurrency} onChange={(event) => setBusinessCurrency(event.target.value as CurrencyCode)} className="mt-2 block h-11 w-full rounded-xl border border-[var(--td-line)] bg-[var(--td-input)] px-3 text-sm">
           {SUPPORTED_CURRENCIES.map((currency) => <option key={currency} value={currency}>{CURRENCY_LABELS[currency]}</option>)}
         </select>
       </label>
-      <p className="mt-4 rounded-xl bg-[var(--td-subtle)] p-3 text-xs leading-5 text-[var(--td-muted)]">Important: existing financial records are stored as integer INR paise. Changing these preferences does not convert or relabel historical entries. Live exchange rates and per-transaction currency capture are not enabled yet.</p>
+      <p className="mt-4 rounded-xl bg-[var(--td-subtle)] p-3 text-xs leading-5 text-[var(--td-muted)]">Each trip stores its own currency. Collections, expenses and driver settlement entries inherit that trip currency. Truck Desk never converts currencies or adds amounts in different currencies together. Existing trips remain INR.</p>
     </section>
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" disabled={pending} onClick={submit} className="min-h-11 rounded-xl bg-[#244c75] px-5 text-sm font-extrabold text-white disabled:opacity-60">{pending ? "Saving…" : "Save preferences"}</button>
