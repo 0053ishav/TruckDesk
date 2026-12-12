@@ -39,7 +39,7 @@ const TABLES: readonly {
     table: 'trips',
     columns: [
       'id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date',
-      'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at',
+      'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at',
     ],
   },
   {
@@ -134,8 +134,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 16) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 16.' };
+  if (version?.user_version !== 17) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 17.' };
   }
 
   for (const { table } of TABLES) {
@@ -250,7 +250,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
 }
 
 /**
- * Restores a validated local export into an empty schema-v16 database.
+ * Restores a validated local export into an empty schema-v17 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
@@ -267,7 +267,7 @@ export async function restoreLocalBusinessData(
     const version = await transaction.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version',
     );
-    if (version?.user_version !== 16) {
+    if (version?.user_version !== 17) {
       throw new Error('Restore requires the current database schema version 16.');
     }
 
@@ -277,9 +277,13 @@ export async function restoreLocalBusinessData(
     for (const { exportKey, table, columns } of TABLES) {
       const rows = payload.data[exportKey] as unknown as ExportRow[];
       if (rows.length === 0) continue;
-      const restoreColumns = exportKey === 'trucks' && payload.databaseSchemaVersion >= 16
-        ? [...columns, 'is_active']
-        : columns;
+      let restoreColumns = [...columns];
+      if (exportKey === 'trucks' && payload.databaseSchemaVersion >= 16) {
+        restoreColumns = [...restoreColumns, 'is_active'];
+      }
+      if (exportKey === 'trips' && payload.databaseSchemaVersion < 17) {
+        restoreColumns = restoreColumns.filter((column) => column !== 'currency_code');
+      }
       const placeholders = restoreColumns.map(() => '?').join(', ');
       const sql = `INSERT INTO ${table} (${restoreColumns.join(', ')}) VALUES (${placeholders})`;
       for (const row of rows) {
