@@ -61,7 +61,7 @@ function date(value: unknown, label: string): void {
 
 function money(value: unknown, label: string, allowZero: boolean): asserts value is number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < (allowZero ? 0 : 1)) {
-    fail(`${label} must be a ${allowZero ? 'non-negative' : 'positive'} safe integer number of paise.`);
+    fail(`${label} must be a ${allowZero ? 'non-negative' : 'positive'} safe integer number of minor units.`);
   }
 }
 
@@ -95,7 +95,15 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     if (value.databaseSchemaVersion !== 11) fail('format version 1 requires database schema version 11.');
   } else if (value.formatVersion === 2) {
     exactKeys(value, ['format', 'formatVersion', 'sourceDeviceId', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
-    if (![12, 13, 14, 15, 16].includes(value.databaseSchemaVersion as number)) fail('format version 2 requires database schema version 12 or newer.');
+    if (![12, 13, 14, 15, 16].includes(value.databaseSchemaVersion as number)) fail('format version 2 requires database schema version 12 through 16.');
+    if (value.sourceDeviceId !== null &&
+        (typeof value.sourceDeviceId !== 'string' ||
+         !/^[A-Za-z0-9._:-]{1,180}$/.test(value.sourceDeviceId))) {
+      fail('sourceDeviceId must be a valid device identifier or null.');
+    }
+  } else if (value.formatVersion === 3) {
+    exactKeys(value, ['format', 'formatVersion', 'sourceDeviceId', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
+    if (value.databaseSchemaVersion !== 17) fail('format version 3 requires database schema version 17.');
     if (value.sourceDeviceId !== null &&
         (typeof value.sourceDeviceId !== 'string' ||
          !/^[A-Za-z0-9._:-]{1,180}$/.test(value.sourceDeviceId))) {
@@ -104,19 +112,21 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
   } else {
     fail('unsupported export format version.');
   }
-  if (value.moneyUnit !== 'INR paise' || value.source !== 'local-device-sqlite') fail('export metadata is not supported.');
+  const expectedMoneyUnit = value.formatVersion === 3 ? 'currency-specific minor units' : 'INR paise';
+  if (value.moneyUnit !== expectedMoneyUnit || value.source !== 'local-device-sqlite') fail('export metadata is not supported.');
   timestamp(value.exportedAt, 'exportedAt');
   if (!isObject(value.data)) fail('data must be an object.');
   exactKeys(value.data, TABLE_KEYS, 'data');
 
   const hasFinancialVoids = Number(value.databaseSchemaVersion) >= 15;
   const hasVehicleArchiveState = Number(value.databaseSchemaVersion) >= 16;
+  const hasTripCurrency = Number(value.databaseSchemaVersion) >= 17;
   const trucks = rows(value.data, 'trucks', hasVehicleArchiveState
     ? ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active']
     : ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at']);
   const drivers = rows(value.data, 'drivers', ['id', 'name', 'phone', 'notes', 'is_active', 'created_at', 'updated_at']);
   const assignments = rows(value.data, 'truckDriverAssignments', ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at']);
-  const trips = rows(value.data, 'trips', ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at']);
+  const trips = rows(value.data, 'trips', hasTripCurrency ? ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] : ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at']);
   const collections = rows(value.data, 'tripCollections', hasFinancialVoids ? ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at']);
   const expenses = rows(value.data, 'tripExpenses', hasFinancialVoids ? ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at']);
   const settlements = rows(value.data, 'driverSettlements', hasFinancialVoids ? ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at']);
@@ -146,6 +156,7 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     date(row.trip_date, `trips[${i}].trip_date`);
     money(row.agreed_freight_paise, `trips[${i}].agreed_freight_paise`, true);
     if (!truckIds.has(row.truck_id as string) || !driverIds.has(row.driver_id as string)) fail(`trips[${i}] references a missing truck or driver.`);
+    if (hasTripCurrency && !['INR', 'USD', 'EUR', 'GBP', 'AED', 'SAR', 'CAD', 'AUD', 'JPY', 'BHD', 'KWD'].includes(row.currency_code as string)) fail(`trips[${i}].currency_code is invalid.`);
     if (!['in_progress', 'completed', 'cancelled'].includes(row.status as string)) fail(`trips[${i}].status is invalid.`);
   });
   collections.forEach((row, i) => {
@@ -178,7 +189,7 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     money(row.amount_paise, `driverSettlementPayments[${i}].amount_paise`, false);
     if (!settlementIds.has(row.settlement_id as string)) fail(`driverSettlementPayments[${i}] references a missing settlement.`);
     const next = (paymentTotals.get(row.settlement_id as string) ?? 0) + (hasFinancialVoids && row.voided_at ? 0 : row.amount_paise as number);
-    if (!Number.isSafeInteger(next)) fail(`payments for settlement "${row.settlement_id}" exceed safe integer paise.`);
+    if (!Number.isSafeInteger(next)) fail(`payments for settlement "${row.settlement_id}" exceed safe integer minor units.`);
     paymentTotals.set(row.settlement_id as string, next);
   });
   for (const settlement of settlements) {
