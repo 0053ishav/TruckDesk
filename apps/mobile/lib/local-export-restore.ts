@@ -366,6 +366,27 @@ export async function restoreLocalBusinessData(
     if (JSON.stringify(verifiedTotalsByCurrency) !== JSON.stringify(summary.totalsByCurrency)) {
       throw new Error('Restore financial reconciliation by currency failed; the transaction will be rolled back.');
     }
+
+    const foreignKeyErrors = await transaction.getAllAsync<{ table: string }>('PRAGMA foreign_key_check');
+    if (foreignKeyErrors.length > 0) {
+      throw new Error('Restore verification found broken relationships; the transaction will be rolled back.');
+    }
+
+    await transaction.runAsync(
+      'UPDATE app_safety_state SET restore_requires_cloud_reconciliation = 1, restore_source_device_id = ? WHERE id = 1',
+      payload.sourceDeviceId ?? null,
+    );
+    const safety = await transaction.getFirstAsync<{
+      restore_requires_cloud_reconciliation: number;
+      restore_source_device_id: string | null;
+    }>(
+      'SELECT restore_requires_cloud_reconciliation, restore_source_device_id FROM app_safety_state WHERE id = 1',
+    );
+    if (safety?.restore_requires_cloud_reconciliation !== 1 ||
+        (safety.restore_source_device_id ?? null) !== (payload.sourceDeviceId ?? null)) {
+      throw new Error('Could not activate the cloud-backup safety lock; the transaction will be rolled back.');
+    }
+    await transaction.runAsync('UPDATE sync_runtime_state SET suppress_outbox = 0 WHERE id = 1');
   });
 
   return { ...summary, totalsByCurrency: verifiedTotalsByCurrency, cloudReconciliationAvailable: Boolean(payload.sourceDeviceId), restoredAt: new Date().toISOString() };
