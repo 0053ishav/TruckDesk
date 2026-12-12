@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { SiteFooter, SiteHeader } from "@/components/site-chrome";
 
 export const metadata: Metadata = {
@@ -35,7 +36,7 @@ const features = [
 ];
 
 function FeatureIcon({ name }: { name: string }) {
-  const paths: Record<string, React.ReactNode> = {
+  const paths: Record<string, ReactNode> = {
     fleet: <><path d="M3 7h13v11H3z" /><path d="M16 11h4l3 3v4h-7z" /><circle cx="8" cy="20" r="2" /><circle cx="19" cy="20" r="2" /></>,
     route: <><circle cx="6" cy="18" r="2.5" /><circle cx="19" cy="6" r="2.5" /><path d="M8.5 18H12a4 4 0 0 0 4-4V10a4 4 0 0 1 4-4" /></>,
     ledger: <><path d="M6 3h12v18H6z" /><path d="M9 8h6M9 12h6M9 16h3" /><path d="M4 6v17h12" /></>,
