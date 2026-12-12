@@ -1,6 +1,141 @@
 "use client";
-import Link from "next/link";import {usePathname} from "next/navigation";import {useMemo,useState} from "react";import {SignOutButton} from "@/components/sign-out-button";
-const groups=[{label:"WORKSPACE",items:[["Overview","/dashboard","⌂"]]},{label:"FLEET",items:[["Vehicles","/vehicles","▣"],["Drivers","/drivers","♙"]]},{label:"OPERATIONS",items:[["Trips","/trips","⇄"],["Collections","/collections","↓"],["Expenses","/expenses","↗"],["Driver Settlements","/settlements","⇆"]]},{label:"FINANCE & INSIGHTS",items:[["Financial Overview","/finance","◫"],["Reports","/reports","▤"]]},{label:"COMPLIANCE",items:[["Service Directory","/services","◎"],["Challan Guidance","/services/challan","⌕"],["Road Tax","/services/road-tax","▱"],["Reminders","/reminders","◷"]]},{label:"RECORDS",items:[["Payment Records","/records","▧"],["Documents","/documents","▤"]]},{label:"ADMINISTRATION",items:[["Workspace & Profile","/settings","⚙"],["Language","/settings/language","文"],["Account & Security","/settings/security","◇"]]}];
-export function WorkspaceShell({children,workspaceName,profileName="Owner",reminderCount=0}:{children:React.ReactNode;workspaceName:string;profileName?:string;reminderCount?:number}){const path=usePathname(),[collapsed,setCollapsed]=useState(false),[mobile,setMobile]=useState(false);const items=useMemo(()=>groups.flatMap(g=>g.items),[]),current=items.filter(i=>path===i[1]||(i[1]!=="/dashboard"&&path.startsWith(i[1]+"/"))).sort((a,b)=>b[1].length-a[1].length)[0]??items[0];
-return <div className="td-workspace min-h-screen bg-[#f4f6f9] text-[#172b45]">{mobile&&<button aria-label="Close navigation" onClick={()=>setMobile(false)} className="fixed inset-0 z-40 bg-[#081321]/60 lg:hidden"/>}<aside className={`fixed inset-y-0 left-0 z-50 flex flex-col bg-[#172e48] text-white transition-all ${collapsed?"w-[76px]":"w-[258px]"} ${mobile?"translate-x-0":"-translate-x-full lg:translate-x-0"}`}><div className="flex h-[76px] items-center justify-between border-b border-white/10 px-5"><Link href="/dashboard" className="flex items-center gap-3" onClick={()=>setMobile(false)}><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#f2a64a] text-lg font-black text-[#172e48]">T</span>{!collapsed&&<span><b className="block text-[15px] tracking-wide">TRUCK DESK</b><small className="text-[9px] font-bold tracking-[.17em] text-[#aebdcd]">TRANSPORT MANAGEMENT</small></span>}</Link><button className="hidden lg:block" onClick={()=>setCollapsed(v=>!v)} aria-label="Toggle sidebar">{collapsed?"»":"«"}</button><button className="lg:hidden" onClick={()=>setMobile(false)} aria-label="Close navigation">×</button></div>{!collapsed&&<div className="border-b border-white/10 px-4 py-4"><p className="text-[9px] font-extrabold tracking-[.16em] text-[#93a8bd]">CURRENT WORKSPACE</p><p className="mt-1 truncate text-sm font-bold">{workspaceName}</p><p className="mt-1 text-[10px] text-[#9fb0c1]">Owner workspace</p></div>}<nav aria-label="Workspace navigation" className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 py-5">{groups.map(g=><section key={g.label}>{!collapsed&&<p className="mb-2 px-3 text-[9px] font-extrabold tracking-[.16em] text-[#91a5b9]">{g.label}</p>}<div className="space-y-1">{g.items.map(([label,href,icon])=>{const active=current[1]===href;return <Link key={href} href={href} title={collapsed?label:undefined} onClick={()=>setMobile(false)} aria-current={active?"page":undefined} className={`flex min-h-10 items-center gap-3 rounded-lg px-3 text-[12px] font-semibold ${active?"bg-[#294968] text-white":"text-[#c3cfdb] hover:bg-white/10 hover:text-white"}`}><span className="w-5 shrink-0 text-center text-base">{icon}</span>{!collapsed&&<span className="truncate">{label}</span>}{active&&!collapsed&&<i className="ml-auto h-1.5 w-1.5 rounded-full bg-[#f2a64a]"/>}</Link>})}</div></section>)}</nav><div className="border-t border-white/10 p-3"><Link href="/settings" className="flex min-h-10 items-center gap-3 rounded-lg px-3 text-xs font-semibold text-[#c3cfdb] hover:bg-white/10"><span className="w-5 text-center">⚙</span>{!collapsed&&"Workspace settings"}</Link><div className="px-3 py-2 text-[10px] text-[#91a5b9]">{collapsed?"TD":"Truck Desk · Owner access"}</div>{mobile&&!collapsed?<div className="px-3 pb-3"><div className="inline-block rounded-xl bg-white"><SignOutButton/></div></div>:null}</div></aside>
-<div className={`min-h-screen transition-[padding] ${collapsed?"lg:pl-[76px]":"lg:pl-[258px]"}`}><header className="sticky top-0 z-30 flex h-[76px] items-center gap-3 border-b border-[#e5eaf0] bg-white/95 px-4 backdrop-blur sm:px-6 lg:px-8"><button className="rounded-lg border border-[#e5eaf0] px-3 py-2 text-sm lg:hidden" onClick={()=>setMobile(true)} aria-label="Open navigation">☰</button><div className="hidden min-w-0 sm:block"><p className="text-[10px] font-semibold text-[#8794a5]">WORKSPACE / {current[0].toUpperCase()}</p><p className="mt-0.5 truncate text-sm font-extrabold">{current[0]}</p></div><form action="/search" method="get" className="relative ml-auto w-full max-w-[390px]"><label htmlFor="td-global-search" className="sr-only">Search vehicles, drivers, trips and records</label><span className="pointer-events-none absolute left-3 top-2.5 text-sm text-[#8292a3]">⌕</span><input id="td-global-search" name="q" placeholder="Search vehicles, drivers, trips…" className="h-10 w-full rounded-xl border border-[#e5eaf0] bg-[#f7f9fb] px-4 pl-10 text-xs text-[#172b45] outline-none focus:border-[#6d8eaf]"/></form><Link href="/reminders" aria-label={reminderCount+" upcoming reminders"} className="relative flex h-9 w-9 items-center justify-center rounded-xl border border-[#e5eaf0] text-base text-[#526579] hover:bg-[#f7f9fb]">🔔{reminderCount>0?<span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d78c3e] px-1 text-[9px] font-black text-white">{reminderCount>9?"9+":reminderCount}</span>:null}</Link><div className="hidden items-center gap-2 border-l border-[#e5eaf0] pl-4 md:flex"><span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#eaf0f6] text-xs font-black text-[#294968]">{profileName.slice(0,2).toUpperCase()}</span><span className="max-w-[110px] truncate text-xs font-bold text-[#526579]">{profileName}</span></div><div className="hidden sm:block"><SignOutButton/></div></header><main className="min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</main><footer className="px-6 pb-5 text-center text-[10px] text-[#9aa5b2]">Truck Desk · User-entered records · Not government verified</footer></div></div>}
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useMemo, useState } from "react";
+import { SignOutButton } from "@/components/sign-out-button";
+import { WorkspaceIcon, type WorkspaceIconName } from "@/components/layout/workspace-icon";
+
+const groups: { label: string; items: { label: string; href: string; icon: WorkspaceIconName }[] }[] = [
+  { label: "WORKSPACE", items: [{ label: "Overview", href: "/dashboard", icon: "home" }] },
+  { label: "FLEET", items: [
+    { label: "Vehicles", href: "/vehicles", icon: "truck" },
+    { label: "Drivers", href: "/drivers", icon: "users" },
+  ] },
+  { label: "OPERATIONS", items: [
+    { label: "Trips", href: "/trips", icon: "route" },
+    { label: "Collections", href: "/collections", icon: "wallet" },
+    { label: "Expenses", href: "/expenses", icon: "receipt" },
+    { label: "Driver Settlements", href: "/settlements", icon: "clipboard" },
+  ] },
+  { label: "FINANCE & INSIGHTS", items: [
+    { label: "Financial Overview", href: "/finance", icon: "chart" },
+    { label: "Reports", href: "/reports", icon: "file-chart" },
+  ] },
+  { label: "TOOLS & RECORDS", items: [
+    { label: "Service Directory", href: "/services", icon: "shield" },
+    { label: "Challan Guidance", href: "/services/challan", icon: "clipboard" },
+    { label: "Road Tax", href: "/services/road-tax", icon: "road" },
+    { label: "Reminders", href: "/reminders", icon: "calendar" },
+    { label: "Payment Records", href: "/records", icon: "receipt" },
+    { label: "Documents", href: "/documents", icon: "folder" },
+  ] },
+  { label: "ACCOUNT", items: [
+    { label: "Workspace & Profile", href: "/settings", icon: "settings" },
+    { label: "Language", href: "/settings/language", icon: "globe" },
+    { label: "Account & Security", href: "/settings/security", icon: "lock" },
+  ] },
+];
+
+export function WorkspaceShell({
+  children, workspaceName, profileName = "Owner", reminderCount = 0,
+}: {
+  children: React.ReactNode; workspaceName: string; profileName?: string; reminderCount?: number;
+}) {
+  const path = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const items = useMemo(() => groups.flatMap(group => group.items), []);
+  const current = items
+    .filter(item => path === item.href || (item.href !== "/dashboard" && path.startsWith(item.href + "/")))
+    .sort((a, b) => b.href.length - a.href.length)[0] ?? items[0];
+
+  return (
+    <div className="td-workspace min-h-screen bg-td-page text-td-text">
+      {mobile && <button aria-label="Close navigation" onClick={() => setMobile(false)}
+        className="fixed inset-0 z-40 bg-black/60 lg:hidden" />}
+      <aside className={`td-sidebar fixed inset-y-0 left-0 z-50 flex flex-col text-white transition-all duration-200
+        ${collapsed ? "w-[76px]" : "w-[258px]"}
+        ${mobile ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}>
+        <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-white/10 px-4">
+          <Link href="/dashboard" className="flex min-w-0 items-center gap-3" onClick={() => setMobile(false)}>
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-td-accent text-xl font-black text-td-sidebar">T</span>
+            {!collapsed && <span className="min-w-0">
+              <b className="block text-[15px] tracking-wide">TRUCK DESK</b>
+              <small className="block text-[11px] font-bold tracking-[.13em] text-td-sidebar-muted">TRANSPORT MANAGEMENT</small>
+            </span>}
+          </Link>
+          <button className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg text-td-sidebar-text hover:bg-white/10 lg:flex"
+            onClick={() => setCollapsed(value => !value)} aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
+            <WorkspaceIcon name={collapsed ? "chevron-right" : "chevron-left"} size={17} />
+          </button>
+          <button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-td-sidebar-text hover:bg-white/10 lg:hidden"
+            onClick={() => setMobile(false)} aria-label="Close navigation">
+            <WorkspaceIcon name="x" />
+          </button>
+        </div>
+
+        {!collapsed && <div className="border-b border-white/10 px-4 py-4">
+          <p className="text-[11px] font-extrabold tracking-[.13em] text-td-sidebar-muted">CURRENT WORKSPACE</p>
+          <p className="mt-1 truncate text-sm font-bold">{workspaceName}</p>
+          <p className="mt-1 text-xs text-td-sidebar-muted">Owner workspace</p>
+        </div>}
+
+        <nav aria-label="Workspace navigation" className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4">
+          {groups.map(group => <section key={group.label}>
+            {!collapsed && <p className="mb-2 px-3 text-[11px] font-extrabold tracking-[.13em] text-td-sidebar-muted">{group.label}</p>}
+            <div className="space-y-1">
+              {group.items.map(item => {
+                const active = current.href === item.href;
+                return <Link key={item.href} href={item.href} title={collapsed ? item.label : undefined}
+                  onClick={() => setMobile(false)} aria-current={active ? "page" : undefined}
+                  className={`flex min-h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-semibold transition-colors
+                    ${active ? "td-nav-active text-white" : "text-td-sidebar-text hover:bg-white/10 hover:text-white"}`}>
+                  <span className="flex w-5 shrink-0 justify-center"><WorkspaceIcon name={item.icon} size={18} /></span>
+                  {!collapsed && <span className="min-w-0 flex-1 truncate">{item.label}</span>}
+                  {active && !collapsed && <i className="h-1.5 w-1.5 shrink-0 rounded-full bg-td-accent" />}
+                </Link>;
+              })}
+            </div>
+          </section>)}
+        </nav>
+
+        <div className="shrink-0 border-t border-white/10 p-3">
+          {!collapsed && <p className="px-3 py-2 text-xs text-td-sidebar-muted">Truck Desk · Owner access</p>}
+          {mobile && <div className="px-2 pb-2"><SignOutButton /></div>}
+        </div>
+      </aside>
+
+      <div className={`min-h-screen transition-[padding] duration-200 ${collapsed ? "lg:pl-[76px]" : "lg:pl-[258px]"}`}>
+        <header className="td-topbar sticky top-0 z-30 flex h-[76px] items-center gap-3 border-b px-4 backdrop-blur sm:px-6 lg:px-8">
+          <button className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-td-line bg-td-surface text-td-text hover:bg-td-subtle lg:hidden"
+            onClick={() => setMobile(true)} aria-label="Open navigation">
+            <WorkspaceIcon name="menu" />
+          </button>
+          <div className="hidden min-w-0 sm:block">
+            <p className="text-[11px] font-semibold text-td-muted">WORKSPACE / {current.label.toUpperCase()}</p>
+            <p className="mt-0.5 truncate text-sm font-extrabold text-td-text-strong">{current.label}</p>
+          </div>
+          <form action="/search" method="get" className="td-search relative ml-auto w-full max-w-[390px]">
+            <label htmlFor="td-global-search" className="sr-only">Search vehicles, drivers, trips and records</label>
+            <WorkspaceIcon name="search" size={17} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-td-muted" />
+            <input id="td-global-search" name="q" placeholder="Search vehicles, drivers, trips…" aria-label="Search vehicles, drivers, trips and records"
+              className="h-10 w-full rounded-xl border border-td-line bg-td-subtle px-4 pl-10 text-sm text-td-text outline-none transition focus:border-td-focus" />
+          </form>
+          <Link href="/reminders" aria-label={reminderCount + " upcoming reminders"}
+            className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-td-line bg-td-surface text-td-muted hover:bg-td-subtle">
+            <WorkspaceIcon name="bell" />
+            {reminderCount > 0 && <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-td-accent px-1 text-[11px] font-black text-td-sidebar">{reminderCount > 9 ? "9+" : reminderCount}</span>}
+          </Link>
+          <div className="hidden items-center gap-2 border-l border-td-line pl-4 md:flex">
+            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-td-primary-soft text-xs font-black text-td-primary">{profileName.slice(0, 2).toUpperCase()}</span>
+            <span className="max-w-[110px] truncate text-sm font-bold text-td-text">{profileName}</span>
+          </div>
+          <div className="hidden sm:block"><SignOutButton /></div>
+        </header>
+        <main className="td-main min-w-0 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">{children}</main>
+        <footer className="td-footer px-6 pb-5 text-center text-xs">Truck Desk · User-entered records · Not government verified</footer>
+      </div>
+    </div>
+  );
+}
