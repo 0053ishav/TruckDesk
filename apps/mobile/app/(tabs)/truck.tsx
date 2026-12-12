@@ -6,7 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
 import { usePreferences } from '@/lib/preferences';
-import { useColorScheme } from '@/components/useColorScheme';
+import { useAppTheme } from '@/lib/theme';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
 
 type ProfileSummary = {
@@ -73,7 +73,8 @@ export default function TruckScreen() {
   const database = useSQLiteContext();
   const { session, signOut, isWorkspaceOwner } = useAuth();
   const preferences = usePreferences();
-  const darkMode = useColorScheme() === 'dark';
+  const theme = useAppTheme();
+  const darkMode = theme.page === '#0B1421';
   const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -105,14 +106,14 @@ export default function TruckScreen() {
   );
 
   return (
-    <ScrollView style={[styles.screen, darkMode && styles.darkScreen]} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+    <ScrollView style={[styles.screen, { backgroundColor: theme.page }]} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
       <Text style={[styles.eyebrow, darkMode && styles.darkMuted]}>TRUCK DESK</Text>
       <Text style={[styles.title, darkMode && styles.darkText]}>Settings</Text>
       <Text style={[styles.subtitle, darkMode && styles.darkMuted]}>Manage your vehicle, driver and app information from one place.</Text>
 
       {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
 
-      <View style={[styles.section, darkMode && styles.darkCard]}>
+      <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <View style={styles.sectionHeading}>
           <View style={styles.sectionIcon}>
             <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={22} />
@@ -159,18 +160,18 @@ export default function TruckScreen() {
         </Pressable>
       </View>
 
-      <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
+      <View style={[styles.settingsGroup, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>PREFERENCES</Text>
         <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme} darkMode={darkMode}
           options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
           onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save appearance.')); }} />
-        <PreferenceChoices title="Preferred display currency" description="Saved to your account. This does not convert existing INR records." selected={preferences.displayCurrency} darkMode={darkMode}
+        <PreferenceChoices title="Preferred display currency" description="Currency shown on your account profile only; it never changes recorded amounts." selected={preferences.displayCurrency} darkMode={darkMode}
           options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
           onSelect={(value) => { void preferences.setDisplayCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save display currency.')); }} />
-        <PreferenceChoices title="Workspace business currency" description={isWorkspaceOwner ? "Workspace default for future multi-currency workflows. Existing financial records remain INR." : "Only the workspace owner can change this setting."} selected={preferences.businessCurrency} darkMode={darkMode}
+        <PreferenceChoices title="Default currency for new trips" description={isWorkspaceOwner ? "New trips start with this currency. You can choose another currency on each trip." : "Only the workspace owner can change this default."} selected={preferences.businessCurrency} darkMode={darkMode}
           options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
           onSelect={(value) => { if (isWorkspaceOwner) void preferences.setBusinessCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save business currency.')); }} />
-        <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Automatic exchange rates are not connected. Truck Desk never changes an original amount when a preference is edited.</Text>
+        <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Each trip keeps its own currency. Freight, collections, expenses and driver settlement entries use that trip currency. Truck Desk does not convert or combine different currencies.</Text>
       </View>
 
       <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
