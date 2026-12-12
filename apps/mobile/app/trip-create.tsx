@@ -17,7 +17,7 @@ import { SymbolView } from 'expo-symbols';
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { createTrip, listDrivers, type CreateTripInput, type DriverRecord } from '@/lib/database';
-import { formatRupeeInput } from '@/lib/money-input';
+import { CURRENCY_LABELS, SUPPORTED_CURRENCIES, parseMoneyToMinorUnits, type CurrencyCode } from '@truck-desk/domain';
 
 function localDateString(): string {
   const date = new Date();
@@ -27,20 +27,13 @@ function localDateString(): string {
   return `${year}-${month}-${day}`;
 }
 
-function rupeesToPaise(value: string): number | null {
-  const normalized = value.trim().replace(/,/g, '');
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null;
-  const [rupees, paise = ''] = normalized.split('.');
-  const amount = Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
-  return Number.isSafeInteger(amount) ? amount : null;
-}
-
 const emptyForm = (): CreateTripInput => ({
   driverId: '',
   origin: '',
   destination: '',
   tripDate: localDateString(),
   agreedFreightPaise: 0,
+  currencyCode: 'INR',
   notes: '',
 });
 
@@ -66,7 +59,7 @@ function FormField({
         accessibilityLabel={label}
         returnKeyType="done"
         value={value}
-        onChangeText={keyboardType === 'decimal-pad' ? (text) => onChangeText(formatRupeeInput(text)) : onChangeText}
+        onChangeText={onChangeText}
         placeholder={placeholder}
         placeholderTextColor="#A0AAB7"
         keyboardType={keyboardType}
@@ -86,6 +79,7 @@ export default function TripCreateScreen() {
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [form, setForm] = useState<CreateTripInput>(emptyForm);
   const [freightText, setFreightText] = useState('');
+  const [currencyOptionsVisible, setCurrencyOptionsVisible] = useState(false);
   const [showDriverOptions, setShowDriverOptions] = useState(false);
   const [loadingDrivers, setLoadingDrivers] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -122,9 +116,9 @@ export default function TripCreateScreen() {
   }
 
   async function handleCreateTrip() {
-    const amount = rupeesToPaise(freightText);
+    const amount = parseMoneyToMinorUnits(freightText, form.currencyCode);
     if (amount === null) {
-      showAlert({ title: 'Check freight amount', message: 'Enter an amount in rupees, using up to two decimal places.' });
+      showAlert({ title: 'Check freight amount', message: `Enter a valid ${form.currencyCode} amount${form.currencyCode === 'JPY' ? ' without decimals' : form.currencyCode === 'BHD' || form.currencyCode === 'KWD' ? ' with up to three decimals' : ' with up to two decimals'}.` });
       return;
     }
     if (!form.driverId) {
@@ -166,7 +160,24 @@ export default function TripCreateScreen() {
           <FormField label="FROM" value={form.origin} onChangeText={(value) => updateForm('origin', value)} placeholder="e.g. Panipat" />
           <FormField label="TO" value={form.destination} onChangeText={(value) => updateForm('destination', value)} placeholder="e.g. Mumbai" />
           <DateField label="TRIP DATE" value={form.tripDate} onChange={(value) => updateForm('tripDate', value)} />
-          <FormField label="AGREED FREIGHT (₹)" value={freightText} onChangeText={setFreightText} placeholder="e.g. 45000" keyboardType="decimal-pad" />
+          <View style={styles.field}>
+            <Text style={styles.fieldLabel}>TRIP CURRENCY</Text>
+            <Pressable accessibilityRole="button" onPress={() => setCurrencyOptionsVisible((open) => !open)} style={styles.driverDropdown}>
+              <Text style={styles.driverDropdownValue}>{CURRENCY_LABELS[form.currencyCode]}</Text>
+              <SymbolView name={{ ios: currencyOptionsVisible ? 'chevron.up' : 'chevron.down', android: currencyOptionsVisible ? 'expand_less' : 'expand_more', web: currencyOptionsVisible ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
+            </Pressable>
+            {currencyOptionsVisible ? <View style={styles.driverOptions}>
+              {SUPPORTED_CURRENCIES.map((currency) => <Pressable key={currency} accessibilityRole="button" onPress={() => {
+                updateForm('currencyCode', currency as CurrencyCode);
+                setFreightText('');
+                setCurrencyOptionsVisible(false);
+              }} style={[styles.driverOption, form.currencyCode === currency && styles.driverOptionSelected]}>
+                <Text style={[styles.driverOptionName, form.currencyCode === currency && styles.driverOptionNameSelected]}>{CURRENCY_LABELS[currency]}</Text>
+              </Pressable>)}
+            </View> : null}
+            <Text style={styles.formHint}>All collections, trip expenses and driver settlement entries for this trip use this currency.</Text>
+          </View>
+          <FormField label={`AGREED FREIGHT (${form.currencyCode})`} value={freightText} onChangeText={setFreightText} placeholder={form.currencyCode === 'JPY' ? 'e.g. 45000' : form.currencyCode === 'BHD' || form.currencyCode === 'KWD' ? 'e.g. 45000.125' : 'e.g. 45000.00'} keyboardType="decimal-pad" />
           <FormField label="NOTES · OPTIONAL" value={form.notes} onChangeText={(value) => updateForm('notes', value)} placeholder="Customer, load or other useful details" multiline />
 
           <View style={styles.field}>
