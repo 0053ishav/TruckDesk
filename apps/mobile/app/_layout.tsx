@@ -5,7 +5,7 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo
 import * as SplashScreen from "expo-splash-screen";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { AppState, Text, View } from "react-native";
 import "react-native-reanimated";
 import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
@@ -40,7 +40,6 @@ function RootLayoutNav() {
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryAttempt = useRef(0);
   const retrySync = useRef<() => void>(() => {});
-  const [syncStatus, setSyncStatus] = useState("");
   const runSync = useCallback(async () => {
     if (!session || !workspaceId || syncRunning.current) return;
     syncRunning.current = true;
@@ -50,19 +49,9 @@ function RootLayoutNav() {
     }
     try {
       await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
-      const [pendingOutbox, pendingInbox] = await Promise.all([
-        database.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM sync_outbox WHERE delivered_at IS NULL"),
-        database.getFirstAsync<{ count: number }>("SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL", workspaceId),
-      ]);
       retryAttempt.current = 0;
-      const pending = (pendingOutbox?.count ?? 0) + (pendingInbox?.count ?? 0);
-      setSyncStatus(pending > 0
-        ? `${pending} cloud changes still need attention. Tap to retry.`
-        : `Cloud synced at ${new Date().toLocaleTimeString()}. Tap to sync again.`);
     } catch (error) {
-      const message = error instanceof Error ? error.message : "Unknown sync error";
       console.warn("Truck Desk automatic sync will retry:", error);
-      setSyncStatus(`Sync paused: ${message}. Retrying automatically while the app is active; tap to retry now.`);
       if (AppState.currentState === "active") {
         const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
         retryAttempt.current += 1;
@@ -97,32 +86,12 @@ function RootLayoutNav() {
       <Stack.Protected guard={isConfigured && !isLoading && isSignedIn && !!session && hasWorkspace === true}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="truck-profile" options={{ headerShown: false }} />
-        <Stack.Screen name="local-restore" options={{ headerShown: false }} />
         <Stack.Screen name="trip-create" options={{ headerShown: false }} />
         <Stack.Screen name="trip-details" options={{ headerShown: false }} />
         <Stack.Screen name="modal" options={{ presentation: "modal" }} />
       </Stack.Protected>
     </Stack>
-    {session && hasWorkspace === true && syncStatus ? (
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={syncStatus}
-        onPress={() => { void runSync(); }}
-        style={{
-          position: "absolute",
-          left: 12,
-          right: 12,
-          bottom: 82,
-          paddingHorizontal: 14,
-          paddingVertical: 10,
-          borderRadius: 12,
-          backgroundColor: syncStatus.startsWith("Sync paused") ? "#7A2E2E" : "#173B5E",
-          elevation: 5,
-        }}
-      >
-        <Text style={{ color: "#FFFFFF", fontSize: 12, fontWeight: "700", textAlign: "center" }}>{syncStatus}</Text>
-      </Pressable>
-    ) : null}
+
     </View></AppAlertProvider>
   </ThemeProvider>;
 }
