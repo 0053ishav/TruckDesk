@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
-import { formatMoney as formatCurrency, parseMoneyToMinorUnits } from '@truck-desk/domain';
+import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
@@ -474,7 +474,7 @@ export function TripCard({
         <Pressable
           accessibilityRole="button"
           onPress={() => {
-            setDueAmount(settlement ? formatRupeeInput((settlement.amountDuePaise / 100).toFixed(2)) : '');
+            setDueAmount(settlement ? (settlement.amountDuePaise / (10 ** getCurrencyMinorUnitDigits(trip.currencyCode))).toFixed(getCurrencyMinorUnitDigits(trip.currencyCode)) : '');
             setSettlementNote(settlement?.note ?? '');
             setShowSettlementForm((visible) => !visible);
           }}
