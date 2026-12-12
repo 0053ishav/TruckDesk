@@ -28,16 +28,20 @@ export function formatMoney(
   const negative = amount < BigInt(0);
   const absoluteWhole = whole < BigInt(0) ? -whole : whole;
   const absoluteRemainder = remainder < BigInt(0) ? -remainder : remainder;
-  const numeric = Number(absoluteWhole) + Number(absoluteRemainder) / Number(divisor);
-  if (!Number.isSafeInteger(Number(absoluteWhole))) {
-    const grouped = new Intl.NumberFormat(locale).format(absoluteWhole);
-    const decimals = digits ? "." + absoluteRemainder.toString().padStart(digits, "0") : "";
-    const symbol = new Intl.NumberFormat(locale, { style: "currency", currency, maximumFractionDigits: digits, minimumFractionDigits: digits }).formatToParts(0).find(p => p.type === "currency")?.value ?? currency;
-    return (negative ? "-" : "") + symbol + grouped + decimals;
-  }
-  return new Intl.NumberFormat(locale, {
+
+  // Format the integer portion as bigint, then add the exact minor-unit fraction.
+  // This avoids rounding or losing paise for large ledger values.
+  const integer = new Intl.NumberFormat(locale, { useGrouping: true, maximumFractionDigits: 0 }).format(absoluteWhole);
+  const template = new Intl.NumberFormat(locale, {
     style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits,
-  }).format((negative ? -1 : 1) * numeric);
+  }).formatToParts(negative ? -1 : 1);
+  const integerIndex = template.findIndex(part => part.type === "integer");
+  const fractionIndex = template.findIndex(part => part.type === "fraction");
+  const prefix = template.slice(0, integerIndex).map(part => part.value).join("");
+  const suffix = template.slice((fractionIndex >= 0 ? fractionIndex : integerIndex) + 1).map(part => part.value).join("");
+  const decimal = template.find(part => part.type === "decimal")?.value ?? ".";
+  const fraction = digits ? decimal + absoluteRemainder.toString().padStart(digits, "0") : "";
+  return prefix + integer + fraction + suffix;
 }
 
 export function getCurrencyMinorUnitDigits(currency: CurrencyCode): number {
