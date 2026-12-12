@@ -221,7 +221,7 @@ export function TripCard({
   }
 
   return (
-    <View style={[styles.tripCard, active ? styles.activeTripCard : styles.completedTripCard]}>
+    <View style={[styles.tripCard, active ? styles.activeTripCard : styles.completedTripCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
