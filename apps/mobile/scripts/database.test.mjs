@@ -2644,7 +2644,14 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const preview = inspectLocalBusinessExport(payload);
     assert.equal(preview.databaseSchemaVersion, 17);
     assert.equal(preview.counts.trips, 1);
-    assert.equal(preview.totalsPaise.collections, 2500000);
+    assert.deepEqual(preview.totalsByCurrency, [{
+      currencyCode: 'USD',
+      agreedFreightMinorUnits: 12500000,
+      collectionsMinorUnits: 2500000,
+      expensesMinorUnits: 500000,
+      driverDueMinorUnits: 1500000,
+      driverPaymentsMinorUnits: 300000,
+    }]);
 
     const result = await restoreLocalBusinessData(target, payload);
     const queuedRestoreEvents = await target.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
