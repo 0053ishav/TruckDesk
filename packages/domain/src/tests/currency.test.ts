@@ -6,7 +6,8 @@ describe("currency helpers", () => {
     expect(formatMoney(123456789, "INR")).toContain("12,34,567");
   });
   it("uses currency-specific minor-unit precision", () => {
-    expect(getCurrencyMinorUnitDigits("JPY" as never)).toBe(0);
+    expect(getCurrencyMinorUnitDigits("JPY")).toBe(0);
+    expect(getCurrencyMinorUnitDigits("BHD")).toBe(3);
     expect(getCurrencyMinorUnitDigits("INR")).toBe(2);
   });
   it("converts only when an explicit rate is supplied", () => {
