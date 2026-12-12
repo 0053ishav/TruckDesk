@@ -91,7 +91,7 @@ export default function TripCreateScreen() {
   const [loadingDrivers, setLoadingDrivers] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const selectedCurrency = currencyTouched ? form.currencyCode : businessCurrency;
+  const selectedCurrency: CurrencyCode = currencyTouched ? (form.currencyCode ?? businessCurrency) : businessCurrency;
 
   useFocusEffect(
     useCallback(() => {
