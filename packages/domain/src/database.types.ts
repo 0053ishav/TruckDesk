@@ -321,6 +321,8 @@ export type Database = {
           email: string | null
           id: string
           preferred_language: string
+          theme_preference: string
+          display_currency: string
           updated_at: string
         }
         ComputedFields: never
@@ -330,6 +332,8 @@ export type Database = {
           email?: string | null
           id: string
           preferred_language?: string
+          theme_preference?: string
+          display_currency?: string
           updated_at?: string
         }
         Update: {
@@ -338,6 +342,8 @@ export type Database = {
           email?: string | null
           id?: string
           preferred_language?: string
+          theme_preference?: string
+          display_currency?: string
           updated_at?: string
         }
         Relationships: []
@@ -861,6 +867,7 @@ export type Database = {
       workspaces: {
         Row: {
           created_at: string
+          business_currency: string
           created_by: string
           id: string
           name: string
@@ -869,6 +876,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           created_at?: string
+          business_currency?: string
           created_by: string
           id?: string
           name: string
@@ -876,6 +884,7 @@ export type Database = {
         }
         Update: {
           created_at?: string
+          business_currency?: string
           created_by?: string
           id?: string
           name?: string
