@@ -1,10 +1,23 @@
-import { clerkMiddleware } from "@clerk/nextjs/server";
+import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 
-export default clerkMiddleware();
+const isProtectedRoute = createRouteMatcher([
+  "/dashboard(.*)",
+  "/onboarding(.*)",
+  "/vehicles(.*)",
+]);
+
+export default clerkMiddleware(
+  async (auth, request) => {
+    if (isProtectedRoute(request)) {
+      await auth.protect();
+    }
+  },
+  { signInUrl: "/login" },
+);
 
 export const config = {
-  // Keep Clerk out of public pages so the homepage and legal pages can render
-  // without requiring Clerk server credentials.
+  // Public pages (/, /privacy-policy, /terms-of-service) stay outside Clerk.
+  // Clerk session handling is enabled only on auth and private application routes.
   matcher: [
     "/dashboard(.*)",
     "/onboarding(.*)",
