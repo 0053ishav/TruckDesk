@@ -5,7 +5,7 @@ import { CURRENCY_LABELS, SUPPORTED_CURRENCIES, type CurrencyCode, type ThemePre
 import { savePreferences } from "./actions";
 import { useThemePreference } from "@/components/theme-provider";
 
-export function SettingsForm({ initialTheme, initialDisplayCurrency, initialBusinessCurrency }: {
+export function SettingsForm({ initialTheme, initialBusinessCurrency }: {
   initialTheme: ThemePreference; initialBusinessCurrency: CurrencyCode;
 }) {
   const { setTheme } = useThemePreference();
