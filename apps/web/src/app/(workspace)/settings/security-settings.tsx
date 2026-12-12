@@ -1,6 +1,6 @@
 "use client";
 
-import {useState} from "react";
+import {useState,type FormEvent} from "react";
 import {useClerk,useReverification,useUser} from "@clerk/nextjs";
 
 const inputClass="h-10 w-full rounded-lg border border-td-line-strong bg-td-input px-3 text-sm text-td-text-strong outline-none focus:border-td-primary focus:ring-2 focus:ring-td-focus";
@@ -19,7 +19,7 @@ export function SecuritySettings(){
     return user.updatePassword({currentPassword,newPassword,signOutOfOtherSessions:true});
   });
 
-  async function submit(event:React.FormEvent<HTMLFormElement>){
+  async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();
     setMessage("");
     setError("");
