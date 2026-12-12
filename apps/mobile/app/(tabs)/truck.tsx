@@ -6,7 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
 import { usePreferences } from '@/lib/preferences';
-import { CURRENCY_LABELS, SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
+import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
 
 type ProfileSummary = {
   registrationNumber: string;
