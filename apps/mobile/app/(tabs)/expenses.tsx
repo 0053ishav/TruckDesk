@@ -134,7 +134,7 @@ export default function ExpensesScreen() {
     const currency = selectedTrip?.currencyCode ?? 'INR';
     const amountPaise = parseMoneyToMinorUnits(amount, currency);
     if (amountPaise === null || amountPaise <= 0) {
-      showAlert({ title: 'Check expense amount', message: 'Enter an amount greater than zero, using the selected currency's supported precision.' });
+      showAlert({ title: 'Check expense amount', message: 'Enter an amount greater than zero, using the selected currency precision.' });
       return;
     }
     const input: TripExpenseInput = { amountPaise, category, expenseDate, note };
