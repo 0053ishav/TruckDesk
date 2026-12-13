@@ -33,19 +33,21 @@ export default function SignUpScreen() {
               Set up your Truck Desk login. You’ll add your business details next.
             </Text>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => router.replace("/login")}
-            style={styles.switchLink}
-          >
-            <Text style={[styles.switchText, { color: theme.muted }]}>Already have an account? </Text>
-            <Text style={[styles.switchAction, { color: theme.primary }]}>Sign in</Text>
-          </Pressable>
         </View>
 
         <View style={[styles.authPanel, { backgroundColor: theme.surface, borderColor: theme.line }]}>
           <AuthView mode="signUp" isDismissible={false} />
         </View>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Sign in to your Truck Desk account"
+          onPress={() => router.replace("/login")}
+          style={styles.switchLink}
+        >
+          <Text style={[styles.switchText, { color: theme.muted }]}>Already have an account? </Text>
+          <Text style={[styles.switchAction, { color: theme.primary }]}>Sign in</Text>
+        </Pressable>
 
         <View style={styles.footer}>
           <View style={[styles.footerRule, { backgroundColor: theme.line }]} />
@@ -74,11 +76,11 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 9, fontWeight: "900", letterSpacing: 1.7, marginBottom: 8 },
   title: { fontSize: 28, lineHeight: 34, fontWeight: "900", letterSpacing: -0.7 },
   subtitle: { fontSize: 12, lineHeight: 18, marginTop: 8, maxWidth: 390 },
-  switchLink: { flexDirection: "row", alignItems: "center", alignSelf: "center", marginBottom: 12, paddingVertical: 6 },
+  authPanel: { flex: 1, width: "100%", maxWidth: 520, minHeight: 420, alignSelf: "center", borderRadius: 20, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8 },
+  switchLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", alignSelf: "center", marginTop: 10, marginBottom: 2, paddingVertical: 8, paddingHorizontal: 12, minHeight: 40 },
   switchText: { fontSize: 12 },
   switchAction: { fontSize: 12, fontWeight: "800" },
-  authPanel: { flex: 1, width: "100%", maxWidth: 520, minHeight: 420, alignSelf: "center", borderRadius: 20, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8 },
-  footer: { width: "100%", maxWidth: 520, alignSelf: "center", marginTop: 12, alignItems: "center" },
+  footer: { width: "100%", maxWidth: 520, alignSelf: "center", marginTop: 8, alignItems: "center" },
   footerRule: { width: 36, height: 3, borderRadius: 2, marginBottom: 8 },
   footerText: { fontSize: 10, lineHeight: 15, textAlign: "center" },
 });
