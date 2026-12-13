@@ -36,11 +36,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...(config.plugins ?? []).filter(
         (plugin) =>
           plugin !== "@clerk/expo" &&
-          !(Array.isArray(plugin) && plugin[0] === "@clerk/expo"),
+          !(Array.isArray(plugin) && plugin[0] === "@clerk/expo") &&
+          plugin !== "@clerk/expo-native-components" &&
+          !(Array.isArray(plugin) && plugin[0] === "@clerk/expo-native-components"),
       ),
       "expo-status-bar",
       "expo-secure-store",
       ["@clerk/expo", { appleSignIn: false, theme: "./clerk-theme.json" }],
+      "@clerk/expo-native-components",
       "expo-sqlite",
     ],
     name: identity.name,
