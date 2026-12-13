@@ -1,6 +1,8 @@
 import { AuthScreen } from "@/components/auth/auth-screen";
 import { AuthErrorContent } from "@/components/auth/auth-error-content";
 
+export const instant = false;
+
 export default async function AuthErrorPage({
   searchParams,
 }: {
