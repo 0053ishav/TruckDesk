@@ -1,22 +1,44 @@
-import { useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { useRef, useState } from "react";
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
 import { router } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { getSupabaseClient } from "@/lib/supabase";
 import { getSupabaseFunctionErrorMessage } from "@/lib/supabase-function-error";
 import { useAuth } from "@/lib/auth";
+import { useAppTheme } from "@/lib/theme";
 
 export default function OwnerOnboardingScreen() {
+  const theme = useAppTheme();
   const { session, refreshWorkspace } = useAuth();
+  const workspaceInput = useRef<TextInput>(null);
   const [displayName, setDisplayName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   async function createWorkspace() {
+    if (busy) return;
     setError("");
-    if (!session) return;
-    if (displayName.trim().length < 2 || workspaceName.trim().length < 2) {
-      setError("Enter your name and a business or fleet name (at least 2 characters each).");
+    if (!session) {
+      setError("Your session could not be verified. Please sign in again.");
+      return;
+    }
+
+    const cleanName = displayName.trim();
+    const cleanWorkspace = workspaceName.trim();
+    if (cleanName.length < 2 || cleanWorkspace.length < 2) {
+      setError("Enter your name and business name using at least 2 characters each.");
       return;
     }
 
@@ -24,52 +46,173 @@ export default function OwnerOnboardingScreen() {
     try {
       const { error: invokeError } = await getSupabaseClient().functions.invoke(
         "bootstrap-owner",
-        { body: { displayName: displayName.trim(), workspaceName: workspaceName.trim() } },
+        { body: { displayName: cleanName, workspaceName: cleanWorkspace } },
       );
       if (invokeError) {
         throw new Error(await getSupabaseFunctionErrorMessage(
-          invokeError, "Owner setup failed. Please try again.",
+          invokeError, "We couldn’t finish setting up your workspace. Please try again.",
         ));
       }
       await refreshWorkspace();
       router.replace("/");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Owner setup failed. Please try again.");
+      setError(cause instanceof Error ? cause.message : "We couldn’t finish setting up your workspace. Please try again.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <View style={styles.screen}>
-      <View style={styles.card}>
-        <Text style={styles.eyebrow}>FIRST-TIME SETUP</Text>
-        <Text style={styles.title}>Set up your workspace.</Text>
-        <Text style={styles.subtitle}>This creates the first owner workspace for the private Truck Desk pilot.</Text>
-        <Text style={styles.label}>YOUR NAME</Text>
-        <TextInput value={displayName} onChangeText={setDisplayName} placeholder="Owner name" placeholderTextColor="#8995A5" style={styles.input} editable={!busy} />
-        <Text style={styles.label}>BUSINESS / FLEET NAME</Text>
-        <TextInput value={workspaceName} onChangeText={setWorkspaceName} placeholder="e.g. Sharma Transport" placeholderTextColor="#8995A5" style={styles.input} editable={!busy} />
-        {!!error && <Text accessibilityRole="alert" style={styles.error}>{error}</Text>}
-        <Pressable onPress={createWorkspace} disabled={busy} style={[styles.button, busy && { opacity: 0.65 }]}>
-          {busy ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>Create owner workspace</Text>}
-        </Pressable>
-        <Text style={styles.note}>Only the configured pilot owner email can complete this step. Workspace roles are assigned on the server, never by this device.</Text>
-      </View>
-    </View>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.page }]} edges={["top", "bottom"]}>
+      <StatusBar style="dark" />
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        <ScrollView
+          contentContainerStyle={styles.content}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.brandRow}>
+            <View style={styles.brandMark}>
+              <View style={styles.markTrailer} />
+              <View style={styles.markCab} />
+              <View style={styles.markWheelLeft} />
+              <View style={styles.markWheelRight} />
+            </View>
+            <View>
+              <Text style={[styles.brand, { color: theme.heading }]}>TRUCK DESK</Text>
+              <Text style={[styles.brandCaption, { color: theme.muted }]}>TRANSPORT OPERATIONS</Text>
+            </View>
+          </View>
+
+          <View style={styles.intro}>
+            <View style={styles.stepRow}>
+              <Text style={[styles.stepLabel, { color: theme.primary }]}>OWNER SETUP</Text>
+              <Text style={[styles.stepCount, { color: theme.faint }]}>STEP 01 / 01</Text>
+            </View>
+            <Text style={[styles.title, { color: theme.heading }]}>Let’s set up your desk.</Text>
+            <Text style={[styles.subtitle, { color: theme.muted }]}>
+              Add your details to create the workspace where you’ll manage your transport operations.
+            </Text>
+          </View>
+
+          <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+            <View style={styles.cardHeader}>
+              <Text style={[styles.cardTitle, { color: theme.heading }]}>Business details</Text>
+              <Text style={[styles.cardHint, { color: theme.faint }]}>You can update these later.</Text>
+            </View>
+
+            <Text style={[styles.label, { color: theme.muted }]}>YOUR NAME</Text>
+            <TextInput
+              value={displayName}
+              onChangeText={value => { setDisplayName(value); if (error) setError(""); }}
+              placeholder="Enter your full name"
+              placeholderTextColor={theme.faint}
+              style={[styles.input, { color: theme.heading, backgroundColor: theme.input, borderColor: theme.line }]}
+              editable={!busy}
+              autoCapitalize="words"
+              autoCorrect={false}
+              returnKeyType="next"
+              textContentType="name"
+              accessibilityLabel="Your name"
+              onSubmitEditing={() => workspaceInput.current?.focus()}
+              maxLength={80}
+            />
+
+            <Text style={[styles.label, styles.secondLabel, { color: theme.muted }]}>BUSINESS / FLEET NAME</Text>
+            <TextInput
+              ref={workspaceInput}
+              value={workspaceName}
+              onChangeText={value => { setWorkspaceName(value); if (error) setError(""); }}
+              placeholder="e.g. Sharma Transport"
+              placeholderTextColor={theme.faint}
+              style={[styles.input, { color: theme.heading, backgroundColor: theme.input, borderColor: theme.line }]}
+              editable={!busy}
+              autoCapitalize="words"
+              autoCorrect={false}
+              returnKeyType="done"
+              accessibilityLabel="Business or fleet name"
+              onSubmitEditing={() => { void createWorkspace(); }}
+              maxLength={100}
+            />
+
+            {!!error && (
+              <View style={[styles.errorBox, { backgroundColor: theme.danger + "14" }]}>
+                <Text accessibilityRole="alert" style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
+              </View>
+            )}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy, busy }}
+              onPress={() => { void createWorkspace(); }}
+              disabled={busy}
+              style={({ pressed }) => [
+                styles.button,
+                { backgroundColor: theme.primary, opacity: busy ? 0.65 : pressed ? 0.88 : 1 },
+              ]}
+            >
+              {busy ? (
+                <ActivityIndicator color={theme.primaryText} />
+              ) : (
+                <>
+                  <Text style={[styles.buttonText, { color: theme.primaryText }]}>Create my workspace</Text>
+                  <Text style={[styles.buttonArrow, { color: theme.primaryText }]}>→</Text>
+                </>
+              )}
+            </Pressable>
+
+            <View style={styles.securityRow}>
+              <View style={[styles.securityDot, { backgroundColor: theme.success }]} />
+              <Text style={[styles.securityText, { color: theme.faint }]}>
+                Your account permissions are verified securely.
+              </Text>
+            </View>
+          </View>
+
+          <Text style={[styles.footer, { color: theme.faint }]}>
+            This is a private pilot. Only the configured owner account can create the first workspace.
+          </Text>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F4F7FA", justifyContent: "center", padding: 22 },
-  card: { width: "100%", maxWidth: 500, alignSelf: "center", backgroundColor: "#FFFFFF", borderRadius: 20, padding: 24, borderWidth: 1, borderColor: "#E1E8EF" },
-  eyebrow: { color: "#52718E", fontSize: 10, fontWeight: "900", letterSpacing: 1.8, marginBottom: 10 },
-  title: { color: "#142B40", fontSize: 27, lineHeight: 33, fontWeight: "800" },
-  subtitle: { color: "#68798A", fontSize: 13, lineHeight: 20, marginTop: 9, marginBottom: 22 },
-  label: { color: "#526579", fontSize: 10, fontWeight: "900", letterSpacing: 1.1, marginBottom: 7, marginTop: 9 },
-  input: { height: 50, backgroundColor: "#F9FBFC", borderColor: "#DCE4EB", borderWidth: 1, borderRadius: 10, paddingHorizontal: 13, color: "#142B40", fontSize: 14, marginBottom: 9 },
-  error: { color: "#B42318", backgroundColor: "#FEECEB", padding: 10, borderRadius: 8, fontSize: 12, marginTop: 8 },
-  button: { height: 52, backgroundColor: "#173B5E", borderRadius: 11, alignItems: "center", justifyContent: "center", marginTop: 14 },
-  buttonText: { color: "#FFFFFF", fontWeight: "800", fontSize: 14 },
-  note: { color: "#8794A2", fontSize: 11, lineHeight: 17, textAlign: "center", marginTop: 17 },
+  safeArea: { flex: 1 },
+  flex: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 28 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 11, width: "100%", maxWidth: 520, alignSelf: "center" },
+  brandMark: { width: 42, height: 42, borderRadius: 13, backgroundColor: "#173B5E", justifyContent: "center", position: "relative", paddingHorizontal: 8 },
+  markTrailer: { width: 17, height: 11, borderRadius: 2, backgroundColor: "#FFFFFF", marginLeft: 1 },
+  markCab: { position: "absolute", right: 7, top: 11, width: 10, height: 12, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: "#E5AD55" },
+  markWheelLeft: { position: "absolute", left: 11, bottom: 9, width: 5, height: 5, borderRadius: 3, backgroundColor: "#E5AD55" },
+  markWheelRight: { position: "absolute", right: 9, bottom: 9, width: 5, height: 5, borderRadius: 3, backgroundColor: "#E5AD55" },
+  brand: { fontSize: 13, fontWeight: "900", letterSpacing: 2.1 },
+  brandCaption: { fontSize: 8, fontWeight: "800", letterSpacing: 1.35, marginTop: 3 },
+  intro: { width: "100%", maxWidth: 520, alignSelf: "center", marginTop: 34, marginBottom: 22 },
+  stepRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  stepLabel: { fontSize: 9, fontWeight: "900", letterSpacing: 1.6 },
+  stepCount: { fontSize: 9, fontWeight: "800", letterSpacing: 1.1 },
+  title: { fontSize: 28, lineHeight: 34, fontWeight: "900", letterSpacing: -0.6 },
+  subtitle: { fontSize: 13, lineHeight: 20, marginTop: 9, maxWidth: 410 },
+  card: { width: "100%", maxWidth: 520, alignSelf: "center", borderRadius: 20, borderWidth: 1, padding: 21 },
+  cardHeader: { marginBottom: 18 },
+  cardTitle: { fontSize: 16, fontWeight: "800" },
+  cardHint: { fontSize: 11, marginTop: 4 },
+  label: { fontSize: 9, fontWeight: "900", letterSpacing: 1.2, marginBottom: 8 },
+  secondLabel: { marginTop: 18 },
+  input: { height: 53, borderWidth: 1, borderRadius: 11, paddingHorizontal: 14, fontSize: 14 },
+  errorBox: { borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: 15 },
+  errorText: { fontSize: 12, lineHeight: 18, fontWeight: "600" },
+  button: { minHeight: 54, borderRadius: 12, marginTop: 20, paddingHorizontal: 17, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10 },
+  buttonText: { fontSize: 14, fontWeight: "800" },
+  buttonArrow: { fontSize: 20, lineHeight: 22, fontWeight: "600" },
+  securityRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, marginTop: 17 },
+  securityDot: { width: 6, height: 6, borderRadius: 3 },
+  securityText: { fontSize: 10, lineHeight: 15 },
+  footer: { width: "100%", maxWidth: 520, alignSelf: "center", marginTop: 19, fontSize: 10, lineHeight: 16, textAlign: "center" },
 });

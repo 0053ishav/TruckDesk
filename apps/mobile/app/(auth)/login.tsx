@@ -1,9 +1,75 @@
-import { StyleSheet, Text, View } from "react-native";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { StatusBar } from "expo-status-bar";
 import { AuthView } from "@clerk/expo/native-components";
+import { useAppTheme } from "@/lib/theme";
+
 export default function LoginScreen() {
-  return <View style={styles.screen}><Text style={styles.brand}>TRUCK DESK</Text><AuthView /></View>;
+  const theme = useAppTheme();
+
+  return (
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.page }]} edges={["top", "bottom"]}>
+      <StatusBar style="dark" />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.header}>
+          <View style={styles.brandRow}>
+            <View style={styles.brandMark}>
+              <View style={styles.markCab} />
+              <View style={styles.markTrailer} />
+              <View style={styles.markWheelLeft} />
+              <View style={styles.markWheelRight} />
+            </View>
+            <View>
+              <Text style={[styles.brand, { color: theme.heading }]}>TRUCK DESK</Text>
+              <Text style={[styles.brandCaption, { color: theme.muted }]}>TRANSPORT OPERATIONS</Text>
+            </View>
+          </View>
+          <View style={styles.headingBlock}>
+            <Text style={[styles.eyebrow, { color: theme.primary }]}>YOUR BUSINESS. IN CONTROL.</Text>
+            <Text style={[styles.title, { color: theme.heading }]}>Keep every trip{"\n"}on track.</Text>
+            <Text style={[styles.subtitle, { color: theme.muted }]}>
+              Sign in or create your account to manage trips, expenses and collections in one place.
+            </Text>
+          </View>
+        </View>
+
+        <View style={[styles.authPanel, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <AuthView />
+        </View>
+
+        <View style={styles.footer}>
+          <View style={[styles.footerRule, { backgroundColor: theme.line }]} />
+          <Text style={[styles.footerText, { color: theme.faint }]}>
+            A clearer view of your transport business starts here.
+          </Text>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
 }
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#F4F7FA", paddingHorizontal: 18, paddingTop: 28, paddingBottom: 12 },
-  brand: { color: "#173B5E", fontSize: 12, fontWeight: "900", letterSpacing: 2, textAlign: "center", marginBottom: 16 },
+  safeArea: { flex: 1 },
+  content: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 24 },
+  header: { width: "100%", maxWidth: 520, alignSelf: "center" },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 11 },
+  brandMark: { width: 42, height: 42, borderRadius: 13, backgroundColor: "#173B5E", justifyContent: "center", position: "relative", paddingHorizontal: 8 },
+  markCab: { position: "absolute", right: 7, top: 11, width: 10, height: 12, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: "#E5AD55" },
+  markTrailer: { width: 17, height: 11, borderRadius: 2, backgroundColor: "#FFFFFF", marginLeft: 1 },
+  markWheelLeft: { position: "absolute", left: 11, bottom: 9, width: 5, height: 5, borderRadius: 3, backgroundColor: "#E5AD55" },
+  markWheelRight: { position: "absolute", right: 9, bottom: 9, width: 5, height: 5, borderRadius: 3, backgroundColor: "#E5AD55" },
+  brand: { fontSize: 13, fontWeight: "900", letterSpacing: 2.1 },
+  brandCaption: { fontSize: 8, fontWeight: "800", letterSpacing: 1.35, marginTop: 3 },
+  headingBlock: { marginTop: 30, marginBottom: 21 },
+  eyebrow: { fontSize: 9, fontWeight: "900", letterSpacing: 1.7, marginBottom: 9 },
+  title: { fontSize: 31, lineHeight: 36, fontWeight: "900", letterSpacing: -0.8 },
+  subtitle: { fontSize: 13, lineHeight: 20, marginTop: 10, maxWidth: 390 },
+  authPanel: { width: "100%", maxWidth: 520, alignSelf: "center", borderRadius: 20, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 15, overflow: "hidden" },
+  footer: { width: "100%", maxWidth: 520, alignSelf: "center", marginTop: 22, alignItems: "center" },
+  footerRule: { width: 36, height: 3, borderRadius: 2, marginBottom: 11 },
+  footerText: { fontSize: 10, lineHeight: 15, textAlign: "center" },
 });
