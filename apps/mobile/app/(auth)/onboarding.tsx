@@ -9,6 +9,7 @@ import {
   Text,
   TextInput,
   View,
+  useColorScheme,
 } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -20,6 +21,7 @@ import { useAppTheme } from "@/lib/theme";
 
 export default function OwnerOnboardingScreen() {
   const theme = useAppTheme();
+  const colorScheme = useColorScheme();
   const { session, refreshWorkspace } = useAuth();
   const workspaceInput = useRef<TextInput>(null);
   const [displayName, setDisplayName] = useState("");
@@ -64,7 +66,7 @@ export default function OwnerOnboardingScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.page }]} edges={["top", "bottom"]}>
-      <StatusBar style="dark" />
+      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
