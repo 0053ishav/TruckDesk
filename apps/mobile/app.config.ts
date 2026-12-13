@@ -16,8 +16,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ...(config.plugins ?? []),
       "expo-status-bar",
       "expo-secure-store",
-      ["@clerk/expo", { appleSignIn: false, theme: "./clerk-theme.json" }],
-      "@clerk/expo-native-components",
+      ["@clerk/expo", { appleSignIn: false }],
+      ["@clerk/expo-native-components", { theme: "./clerk-theme.json" }],
       "expo-sqlite",
     ],
     name: identity.name,
@@ -33,6 +33,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID ?? "",
       EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID: process.env.EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID ?? "",
       EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID ?? "",
+      EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME: process.env.EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME ?? "",
     },
   };
 };
