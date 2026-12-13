@@ -6,6 +6,7 @@ import { useAuth, useClerk } from "@clerk/nextjs";
 import { createClient } from "@/lib/supabase/client";
 import { getSupabaseFunctionErrorMessage } from "@/lib/supabase/function-error";
 import { AuthScreen } from "@/components/auth/auth-screen";
+import { AuthLoading } from "@/components/auth/clerk-loading";
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -64,6 +65,9 @@ export default function OnboardingPage() {
 
   return (
     <AuthScreen mode="onboarding">
+      {!isLoaded ? (
+        <AuthLoading label="Checking your secure session…" />
+      ) : (
       <div className="td-onboarding">
         <div className="td-onboarding-heading">
           <p className="td-auth-form-kicker">FIRST-TIME SETUP</p>
@@ -85,6 +89,7 @@ export default function OnboardingPage() {
         </form>
         <p className="td-onboarding-note">Only the configured pilot owner email can complete this step. Owner access is assigned by the server, not the browser.</p>
       </div>
+      )}
     </AuthScreen>
   );
 }
