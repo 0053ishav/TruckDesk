@@ -12,7 +12,7 @@ export default async function WorkspaceLayout({
   const { userId } = await auth();
   if (!userId) redirect("/login?redirect_url=%2Fdashboard");
 
-  let supabase;
+  let supabase: Awaited<ReturnType<typeof createClient>>;
   try {
     supabase = await createClient();
   } catch (cause) {
