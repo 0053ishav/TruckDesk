@@ -11,8 +11,8 @@ export default function SignUpPage() {
           path="/sign-up"
           routing="path"
           signInUrl="/login"
-          forceRedirectUrl="/dashboard"
-          fallbackRedirectUrl="/dashboard"
+          forceRedirectUrl="/onboarding"
+          fallbackRedirectUrl="/onboarding"
           appearance={truckDeskClerkAppearance}
         />
       </Suspense>
