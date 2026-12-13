@@ -125,6 +125,10 @@ function RootLayoutNav() {
     isLoading ||
     (isSignedIn && !session && !workspaceError) ||
     (!!session && hasWorkspace === null);
+  const canAccessAuth =
+    isConfigured &&
+    !isLoading &&
+    ((!isSignedIn) || (!!session && hasWorkspace === false));
 
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
@@ -166,11 +170,8 @@ function RootLayoutNav() {
               <Stack.Protected guard={authLoading}>
                 <Stack.Screen name="loading" options={{ headerShown: false }} />
               </Stack.Protected>
-              <Stack.Protected guard={isConfigured && !isLoading && !isSignedIn}>
-                <Stack.Screen name="login" options={{ headerShown: false }} />
-              </Stack.Protected>
-              <Stack.Protected guard={isConfigured && !isLoading && isSignedIn && !!session && hasWorkspace === false}>
-                <Stack.Screen name="onboarding" options={{ headerShown: false }} />
+              <Stack.Protected guard={canAccessAuth}>
+                <Stack.Screen name="(auth)" options={{ headerShown: false }} />
               </Stack.Protected>
               <Stack.Protected guard={isConfigured && !isLoading && isSignedIn && !!session && hasWorkspace === true}>
                 <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
