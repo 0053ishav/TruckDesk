@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AuthView } from "@clerk/expo/native-components";
@@ -12,7 +12,7 @@ export default function SignUpScreen() {
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.page }]} edges={["top", "bottom"]}>
       <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
-      <View style={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.header}>
           <View style={styles.brandRow}>
             <View style={styles.brandMark}>
@@ -55,14 +55,14 @@ export default function SignUpScreen() {
             Your transport business, organised from day one.
           </Text>
         </View>
-      </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
-  content: { flex: 1, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 16 },
+  content: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 16 },
   header: { width: "100%", maxWidth: 520, alignSelf: "center" },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 11 },
   brandMark: { width: 42, height: 42, borderRadius: 13, backgroundColor: "#173B5E", justifyContent: "center", position: "relative", paddingHorizontal: 8 },
@@ -76,7 +76,7 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 9, fontWeight: "900", letterSpacing: 1.7, marginBottom: 8 },
   title: { fontSize: 28, lineHeight: 34, fontWeight: "900", letterSpacing: -0.7 },
   subtitle: { fontSize: 12, lineHeight: 18, marginTop: 8, maxWidth: 390 },
-  authPanel: { flex: 1, width: "100%", maxWidth: 520, minHeight: 420, alignSelf: "center", borderRadius: 20, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8 },
+  authPanel: { flexGrow: 1, width: "100%", maxWidth: 520, alignSelf: "center", borderRadius: 20, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8 },
   switchLink: { flexDirection: "row", alignItems: "center", justifyContent: "center", alignSelf: "center", marginTop: 10, marginBottom: 2, paddingVertical: 8, paddingHorizontal: 12, minHeight: 40 },
   switchText: { fontSize: 12 },
   switchAction: { fontSize: 12, fontWeight: "800" },
