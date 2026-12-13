@@ -1,13 +1,26 @@
 import { withSupabase } from "@supabase/server";
-import { createRemoteJWKSet, jwtVerify } from "npm:jose@^5";
+import { createRemoteJWKSet, decodeJwt, jwtVerify } from "npm:jose@^5";
 
-const CLERK_ISSUER = "https://select-vervet-1205.clerk.accounts.dev";
-const CLERK_JWKS = createRemoteJWKSet(new URL(CLERK_ISSUER + "/.well-known/jwks.json"));
+const CLERK_ENVIRONMENTS = {
+  "https://select-vervet-1205.clerk.accounts.dev": {
+    secretEnv: "CLERK_SECRET_KEY_DEVELOPMENT",
+  },
+  "https://clerk.ishav.space": {
+    secretEnv: "CLERK_SECRET_KEY_PRODUCTION",
+  },
+} as const;
+
+type ClerkIssuer = keyof typeof CLERK_ENVIRONMENTS;
+type ClerkIdentity = { userId: string; issuer: ClerkIssuer };
 const IDENTITY_CONFLICT_CODE = "CLERK_EMAIL_IDENTITY_CONFLICT";
 
 type ClerkUser = {
   primary_email_address_id?: string | null;
-  email_addresses?: Array<{ id: string; email_address: string; verification?: { status?: string } }>;
+  email_addresses?: Array<{
+    id: string;
+    email_address: string;
+    verification?: { status?: string };
+  }>;
   first_name?: string | null;
   last_name?: string | null;
 };
@@ -16,18 +29,40 @@ class IdentityError extends Error {
   constructor(message: string, readonly status: number) { super(message); }
 }
 
+const jwksByIssuer = new Map<ClerkIssuer, ReturnType<typeof createRemoteJWKSet>>();
+
+function getJwks(issuer: ClerkIssuer) {
+  let jwks = jwksByIssuer.get(issuer);
+  if (!jwks) {
+    jwks = createRemoteJWKSet(new URL(issuer + "/.well-known/jwks.json"));
+    jwksByIssuer.set(issuer, jwks);
+  }
+  return jwks;
+}
+
 function json(body: Record<string, unknown>, status = 200) {
   return Response.json(body, { status });
 }
 
-async function requireClerkUser(request: Request): Promise<string> {
+async function requireClerkUser(request: Request): Promise<ClerkIdentity> {
   const header = request.headers.get("Authorization") ?? "";
   const token = header.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) throw new IdentityError("A signed-in Clerk session is required.", 401);
 
   try {
-    const { payload } = await jwtVerify(token, CLERK_JWKS, {
-      issuer: CLERK_ISSUER,
+    // The unverified issuer is only used to select from this strict allowlist.
+    // jwtVerify independently verifies the signature and issuer before use.
+    const candidateIssuer = decodeJwt(token).iss;
+    if (
+      typeof candidateIssuer !== "string" ||
+      !Object.prototype.hasOwnProperty.call(CLERK_ENVIRONMENTS, candidateIssuer)
+    ) {
+      throw new IdentityError("This sign-in environment is not authorized.", 401);
+    }
+
+    const issuer = candidateIssuer as ClerkIssuer;
+    const { payload } = await jwtVerify(token, getJwks(issuer), {
+      issuer,
       algorithms: ["RS256"],
     });
     if (
@@ -37,7 +72,7 @@ async function requireClerkUser(request: Request): Promise<string> {
     ) {
       throw new IdentityError("A valid signed-in Clerk session is required.", 401);
     }
-    return payload.sub;
+    return { userId: payload.sub, issuer };
   } catch (error) {
     if (error instanceof IdentityError) throw error;
     console.error("Clerk session JWT verification failed:", error instanceof Error ? error.message : "Unknown JWT verification error");
@@ -45,15 +80,16 @@ async function requireClerkUser(request: Request): Promise<string> {
   }
 }
 
-async function getVerifiedClerkIdentity(clerkUserId: string) {
-  const secret = Deno.env.get("CLERK_SECRET_KEY_DEVELOPMENT");
+async function getVerifiedClerkIdentity(identity: ClerkIdentity) {
+  const secretName = CLERK_ENVIRONMENTS[identity.issuer].secretEnv;
+  const secret = Deno.env.get(secretName);
   if (!secret) {
-    console.error("Missing Clerk environment secret: CLERK_SECRET_KEY_DEVELOPMENT");
+    console.error("Missing Clerk environment secret:", secretName);
     throw new IdentityError("Clerk server configuration is missing.", 503);
   }
 
   const response = await fetch(
-    "https://api.clerk.com/v1/users/" + encodeURIComponent(clerkUserId),
+    "https://api.clerk.com/v1/users/" + encodeURIComponent(identity.userId),
     { headers: { Authorization: "Bearer " + secret } },
   );
   if (!response.ok) {
@@ -78,10 +114,10 @@ export default {
     if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
     try {
-      const clerkUserId = await requireClerkUser(request);
-      const identity = await getVerifiedClerkIdentity(clerkUserId);
+      const clerkIdentity = await requireClerkUser(request);
+      const identity = await getVerifiedClerkIdentity(clerkIdentity);
       const { data: userId, error } = await context.supabaseAdmin.rpc("ensure_clerk_profile", {
-        p_clerk_user_id: clerkUserId,
+        p_clerk_user_id: clerkIdentity.userId,
         p_email: identity.email,
         p_display_name: identity.displayName,
       });
@@ -100,7 +136,7 @@ export default {
         }, 500);
       }
 
-      if (userId !== clerkUserId) {
+      if (userId !== clerkIdentity.userId) {
         console.error("Clerk profile provisioning returned an unexpected user ID.");
         return json({
           code: "PROFILE_ID_MISMATCH",
@@ -108,7 +144,7 @@ export default {
         }, 500);
       }
 
-      return json({ userId: clerkUserId });
+      return json({ userId: clerkIdentity.userId });
     } catch (cause) {
       if (cause instanceof IdentityError) return json({ error: cause.message }, cause.status);
       console.error("Unexpected Clerk identity sync error:", cause);
