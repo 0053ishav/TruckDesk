@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
 import { getSupabaseClient } from "@/lib/supabase";
+import { getSupabaseFunctionErrorMessage } from "@/lib/supabase-function-error";
 import { useAuth } from "@/lib/auth";
 
 export default function OwnerOnboardingScreen() {
@@ -18,12 +19,18 @@ export default function OwnerOnboardingScreen() {
       setError("Enter your name and a business or fleet name (at least 2 characters each).");
       return;
     }
+
     setBusy(true);
     try {
-      const { error: invokeError } = await getSupabaseClient().functions.invoke("bootstrap-owner", {
-        body: { displayName: displayName.trim(), workspaceName: workspaceName.trim() },
-      });
-      if (invokeError) throw invokeError;
+      const { error: invokeError } = await getSupabaseClient().functions.invoke(
+        "bootstrap-owner",
+        { body: { displayName: displayName.trim(), workspaceName: workspaceName.trim() } },
+      );
+      if (invokeError) {
+        throw new Error(await getSupabaseFunctionErrorMessage(
+          invokeError, "Owner setup failed. Please try again.",
+        ));
+      }
       await refreshWorkspace();
       router.replace("/");
     } catch (cause) {
