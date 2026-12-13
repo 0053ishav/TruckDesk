@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ComponentRef } from "react";
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -23,7 +23,7 @@ export default function OwnerOnboardingScreen() {
   const theme = useAppTheme();
   const colorScheme = useColorScheme();
   const { session, refreshWorkspace } = useAuth();
-  const workspaceInput = useRef<TextInput>(null);
+  const workspaceInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [displayName, setDisplayName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
   const [busy, setBusy] = useState(false);
