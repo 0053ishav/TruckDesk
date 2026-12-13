@@ -911,3 +911,59 @@ html[data-theme="dark"] .td-clerk-root [class*="Badge"] {
     margin-top: 18px;
   }
 }
+
+
+/* Consistent, accessible loading placeholder while Clerk initializes its UI/session. */
+.td-auth-loading {
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
+  display: grid;
+  gap: 14px;
+  padding: 22px 20px 18px;
+  border: 1px solid var(--td-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--td-surface) 78%, transparent);
+}
+.td-auth-loading-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--td-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.td-auth-loading-action,
+.td-auth-loading-field-label,
+.td-auth-loading-field,
+.td-auth-loading-submit,
+.td-auth-loading-footer,
+.td-auth-loading-divider {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--td-subtle) 20%, var(--td-subtle-hover) 38%, var(--td-subtle) 62%);
+  background-size: 300% 100%;
+  animation: td-auth-loading-shimmer 1.35s ease-in-out infinite;
+}
+.td-auth-loading-action { height: 43px; }
+.td-auth-loading-divider { height: 1px; margin-block: 2px; opacity: .8; }
+.td-auth-loading-field-label { width: 30%; height: 9px; border-radius: 5px; }
+.td-auth-loading-field { height: 45px; }
+.td-auth-loading-submit { height: 46px; margin-top: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--td-primary) 65%, #fff) 20%, var(--td-primary) 45%, color-mix(in srgb, var(--td-primary) 65%, #fff) 70%); background-size: 300% 100%; }
+.td-auth-loading-footer { width: 55%; height: 9px; justify-self: center; margin-top: 5px; }
+@keyframes td-auth-loading-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (max-width: 700px) {
+  .td-auth-loading { padding: 18px 16px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .td-auth-loading-action,
+  .td-auth-loading-field-label,
+  .td-auth-loading-field,
+  .td-auth-loading-submit,
+  .td-auth-loading-footer,
+  .td-auth-loading-divider {
+    animation: none;
+  }
+}
