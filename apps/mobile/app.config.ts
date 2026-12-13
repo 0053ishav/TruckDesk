@@ -12,7 +12,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const identity = variants[variant];
   return {
     ...config,
-    plugins: [...(config.plugins ?? []), "expo-status-bar", "expo-secure-store", ["@clerk/expo", { appleSignIn: false }], "@clerk/expo-native-components", "expo-sqlite"],
+    plugins: [...(config.plugins ?? []), "expo-status-bar", "expo-secure-store", ["@clerk/expo", { appleSignIn: false }], ["@clerk/expo-native-components", { theme: "./clerk-theme.json" }], "expo-sqlite"],
     name: identity.name, slug: "truck-desk", scheme: identity.scheme,
     android: { ...config.android, package: identity.androidPackage },
     extra: {
