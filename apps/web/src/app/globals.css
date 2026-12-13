@@ -815,3 +815,99 @@ html[data-theme="dark"] .td-clerk-root [class*="Badge"] {
     margin-top: 14px;
   }
 }
+
+
+/* Extend the short-viewport treatment to every Clerk state and owner onboarding. */
+@media (min-width: 701px) and (max-height: 760px) {
+  .td-auth-onboarding-content {
+    max-width: 440px;
+  }
+
+  .td-onboarding-heading {
+    margin-bottom: 16px;
+  }
+
+  .td-onboarding-heading .td-auth-form-kicker {
+    margin-bottom: 7px;
+  }
+
+  .td-onboarding-heading h1 {
+    font-size: clamp(26px, 2.7vw, 32px);
+    line-height: 1.08;
+  }
+
+  .td-onboarding-heading > p:last-child {
+    margin-top: 8px;
+    line-height: 1.55;
+  }
+
+  .td-onboarding-form {
+    gap: 12px;
+  }
+
+  .td-onboarding-form label {
+    gap: 6px;
+  }
+
+  .td-onboarding-form input {
+    min-height: 42px;
+    padding-inline: 12px;
+  }
+
+  .td-onboarding-form button {
+    min-height: 43px;
+  }
+
+  .td-onboarding-form .td-onboarding-secondary-button {
+    min-height: 38px;
+    margin-top: -5px;
+  }
+
+  .td-onboarding-note {
+    margin-top: 13px;
+    font-size: 9px;
+    line-height: 1.5;
+  }
+
+  .td-onboarding-error {
+    padding: 9px 11px;
+  }
+}
+
+/* On very short mobile viewports, keep all auth content reachable by natural scrolling. */
+@media (max-width: 700px) and (max-height: 680px) {
+  .td-auth-form-panel {
+    justify-content: flex-start;
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+
+  .td-auth-mobile-brand {
+    margin-bottom: 18px;
+  }
+
+  .td-auth-form-wrap {
+    flex: none;
+    justify-content: flex-start;
+  }
+
+  .td-auth-form-heading {
+    margin-bottom: 16px;
+  }
+
+  .td-onboarding-heading {
+    margin-bottom: 18px;
+  }
+
+  .td-onboarding-form {
+    gap: 14px;
+  }
+
+  .td-onboarding-note {
+    margin-top: 15px;
+  }
+
+  .td-auth-form-footer {
+    margin-top: 18px;
+  }
+}
