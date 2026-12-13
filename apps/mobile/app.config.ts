@@ -12,28 +12,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const identity = variants[variant];
   return {
     ...config,
-    plugins: [
-      ...(config.plugins ?? []),
-      "expo-status-bar",
-      "expo-secure-store",
-      ["@clerk/expo", { appleSignIn: false }],
-      ["@clerk/expo-native-components", { theme: "./clerk-theme.json" }],
-      "expo-sqlite",
-    ],
-    name: identity.name,
-    slug: "truck-desk",
-    scheme: identity.scheme,
+    plugins: [...(config.plugins ?? []), "expo-status-bar", "expo-secure-store", ["@clerk/expo", { appleSignIn: false }], "@clerk/expo-native-components", "expo-sqlite"],
+    name: identity.name, slug: "truck-desk", scheme: identity.scheme,
     android: { ...config.android, package: identity.androidPackage },
     extra: {
-      ...config.extra,
-      appVariant: variant,
+      ...config.extra, appVariant: variant,
       clerkPublishableKey: process.env.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY ?? "",
       supabaseUrl: process.env.EXPO_PUBLIC_SUPABASE_URL ?? "",
       supabasePublishableKey: process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
-      EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID: process.env.EXPO_PUBLIC_CLERK_GOOGLE_WEB_CLIENT_ID ?? "",
-      EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID: process.env.EXPO_PUBLIC_CLERK_GOOGLE_ANDROID_CLIENT_ID ?? "",
-      EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID: process.env.EXPO_PUBLIC_CLERK_GOOGLE_IOS_CLIENT_ID ?? "",
-      EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME: process.env.EXPO_PUBLIC_CLERK_GOOGLE_IOS_URL_SCHEME ?? "",
     },
   };
 };
