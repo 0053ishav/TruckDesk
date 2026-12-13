@@ -36,7 +36,7 @@ export default function LoginScreen() {
         </View>
 
         <View style={[styles.authPanel, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-          <AuthView />
+          <AuthView mode="signIn" isDismissible={false} />
         </View>
 
         <Pressable
