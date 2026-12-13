@@ -1,7 +1,8 @@
-import { StyleSheet, Text, View, useColorScheme } from "react-native";
+import { Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AuthView } from "@clerk/expo/native-components";
+import { router } from "expo-router";
 import { useAppTheme } from "@/lib/theme";
 
 export default function LoginScreen() {
@@ -29,13 +30,21 @@ export default function LoginScreen() {
             <Text style={[styles.eyebrow, { color: theme.primary }]}>YOUR BUSINESS. IN CONTROL.</Text>
             <Text style={[styles.title, { color: theme.heading }]}>Keep every trip{"\n"}on track.</Text>
             <Text style={[styles.subtitle, { color: theme.muted }]}>
-              Sign in or create your account to manage trips, expenses and collections in one place.
+              Sign in to manage trips, expenses and collections in one place.
             </Text>
           </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push("/sign-up")}
+            style={styles.switchLink}
+          >
+            <Text style={[styles.switchText, { color: theme.muted }]}>New to Truck Desk? </Text>
+            <Text style={[styles.switchAction, { color: theme.primary }]}>Create an account</Text>
+          </Pressable>
         </View>
 
         <View style={[styles.authPanel, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-          <AuthView isDismissible={false} />
+          <AuthView mode="signIn" isDismissible={false} />
         </View>
 
         <View style={styles.footer}>
@@ -61,10 +70,13 @@ const styles = StyleSheet.create({
   markWheelRight: { position: "absolute", right: 9, bottom: 9, width: 5, height: 5, borderRadius: 3, backgroundColor: "#E5AD55" },
   brand: { fontSize: 13, fontWeight: "900", letterSpacing: 2.1 },
   brandCaption: { fontSize: 8, fontWeight: "800", letterSpacing: 1.35, marginTop: 3 },
-  headingBlock: { marginTop: 22, marginBottom: 14 },
+  headingBlock: { marginTop: 22, marginBottom: 12 },
   eyebrow: { fontSize: 9, fontWeight: "900", letterSpacing: 1.7, marginBottom: 8 },
   title: { fontSize: 28, lineHeight: 33, fontWeight: "900", letterSpacing: -0.7 },
   subtitle: { fontSize: 12, lineHeight: 18, marginTop: 8, maxWidth: 390 },
+  switchLink: { flexDirection: "row", alignItems: "center", alignSelf: "center", marginBottom: 12, paddingVertical: 6 },
+  switchText: { fontSize: 12 },
+  switchAction: { fontSize: 12, fontWeight: "800" },
   authPanel: { flex: 1, width: "100%", maxWidth: 520, minHeight: 420, alignSelf: "center", borderRadius: 20, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 8 },
   footer: { width: "100%", maxWidth: 520, alignSelf: "center", marginTop: 12, alignItems: "center" },
   footerRule: { width: 36, height: 3, borderRadius: 2, marginBottom: 8 },
