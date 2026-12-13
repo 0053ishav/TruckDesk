@@ -1,4 +1,4 @@
-import { Pressable, ScrollView, StyleSheet, Text, View, useColorScheme } from "react-native";
+import { Pressable, StyleSheet, Text, View, useColorScheme } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { AuthView } from "@clerk/expo/native-components";
@@ -10,12 +10,12 @@ export default function LoginScreen() {
   const colorScheme = useColorScheme();
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.page }]}>
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: theme.page }]}
+      edges={["top", "bottom"]}
+    >
       <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
-      <ScrollView
-        contentContainerStyle={styles.content}
-        keyboardShouldPersistTaps="handled"
-      >
+      <View style={styles.content}>
         <View style={styles.header}>
           <Text style={[styles.brand, { color: theme.heading }]}>Truck Desk</Text>
           <Text style={[styles.title, { color: theme.heading }]}>Welcome back</Text>
@@ -37,7 +37,7 @@ export default function LoginScreen() {
           <Text style={[styles.switchText, { color: theme.muted }]}>New to Truck Desk? </Text>
           <Text style={[styles.switchAction, { color: theme.primary }]}>Create account</Text>
         </Pressable>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -45,22 +45,22 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   safeArea: { flex: 1 },
   content: {
-    flexGrow: 1,
-    justifyContent: "center",
+    flex: 1,
     paddingHorizontal: 24,
-    paddingVertical: 28,
+    paddingTop: 24,
+    paddingBottom: 16,
   },
   header: {
     width: "100%",
     maxWidth: 440,
     alignSelf: "center",
-    marginBottom: 24,
+    marginBottom: 20,
   },
   brand: {
     fontSize: 16,
     fontWeight: "800",
     letterSpacing: 0.3,
-    marginBottom: 32,
+    marginBottom: 28,
   },
   title: {
     fontSize: 28,
@@ -73,6 +73,8 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   auth: {
+    flex: 1,
+    minHeight: 420,
     width: "100%",
     maxWidth: 440,
     alignSelf: "center",
@@ -82,7 +84,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "center",
-    marginTop: 20,
+    marginTop: 10,
     paddingVertical: 10,
     paddingHorizontal: 12,
     minHeight: 44,
