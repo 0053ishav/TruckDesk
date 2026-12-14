@@ -17,6 +17,7 @@ import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAppTheme } from '@/lib/theme';
 import {
   deleteTripExpense,
+  formatTripNumber,
   listTripExpenses,
   listTrips,
   type TripExpenseCategory,
@@ -206,6 +207,9 @@ export default function ExpensesScreen() {
                   <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={19} />
                 </View>
                 <View style={styles.routeCopy}>
+                  <View style={styles.tripNumberBadge}>
+                    <Text style={[styles.tripNumberText, { color: theme.primary }]}>TRIP {formatTripNumber(selectedTrip.sequenceNumber)}</Text>
+                  </View>
                   <Text style={[styles.routeLabel, { color: theme.faint }]}>CURRENT JOURNEY</Text>
                   <Text style={[styles.routeTitle, { color: theme.heading }]} numberOfLines={2}>
                     {selectedTrip.origin} <Text style={{ color: theme.primary }}>→</Text> {selectedTrip.destination}
@@ -303,6 +307,12 @@ export default function ExpensesScreen() {
                     ]}
                   >
                     <View style={styles.tripChoiceTop}>
+                      <View style={styles.tripChoiceHeading}>
+                        <Text style={[styles.tripChoiceNumber, { color: selectedTripId === trip.id ? theme.primary : theme.muted }]}>TRIP {formatTripNumber(trip.sequenceNumber)}</Text>
+                        {selectedTripId === trip.id ? (
+                          <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={18} />
+                        ) : null}
+                      </View>
                       <Text style={[styles.tripChoiceTitle, { color: selectedTripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>
                         {trip.origin} → {trip.destination}
                       </Text>
@@ -477,6 +487,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
     routeIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
     routeCopy: { flex: 1, gap: 4 },
     routeLabel: { fontSize: 8, fontWeight: '900', letterSpacing: 1.1 },
+    tripNumberBadge: { alignSelf: 'flex-start', backgroundColor: theme.subtle, borderRadius: 7, paddingHorizontal: 7, paddingVertical: 3 },
+    tripNumberText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
     routeTitle: { fontSize: 14, lineHeight: 20, fontWeight: '900' },
     statusPill: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 20 },
     statusDot: { width: 6, height: 6, borderRadius: 3 },
@@ -494,6 +506,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
     tripPicker: { gap: 7 },
     tripChoice: { minHeight: 58, justifyContent: 'center', borderRadius: 11, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 9, gap: 4 },
     tripChoiceTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    tripChoiceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    tripChoiceNumber: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
     tripChoiceTitle: { flex: 1, fontSize: 12, fontWeight: '900' },
     tripChoiceMeta: { fontSize: 10 },
     noTripsFound: { fontSize: 11, paddingVertical: 12, textAlign: 'center' },
