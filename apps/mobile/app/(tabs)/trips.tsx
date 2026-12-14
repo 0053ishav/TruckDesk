@@ -67,6 +67,7 @@ function FormField({
   multiline?: boolean;
 }) {
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const themed = {
     fieldLabel: { color: theme.muted },
     input: { color: theme.text, backgroundColor: theme.input, borderColor: theme.line },
