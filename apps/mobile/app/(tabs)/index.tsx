@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
@@ -136,11 +137,12 @@ export default function HomeScreen() {
   ] : [];
 
   return (
-    <ScrollView
-      style={[styles.screen, { backgroundColor: theme.page }]}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
       <View style={styles.header}>
         <View>
           <Text style={[styles.brand, { color: theme.primary }]}>TRUCK DESK</Text>
@@ -295,12 +297,14 @@ export default function HomeScreen() {
       <Text style={styles.footerNote}>
         Recorded operational figures only. This is not audited profit or live vehicle tracking.
       </Text>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F6F9' },
+  scrollView: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 32, gap: 18 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: '#14243A', fontSize: 16, fontWeight: '900', letterSpacing: 1.6 },
