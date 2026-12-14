@@ -82,6 +82,7 @@ export default function TripCreateScreen() {
   const { showAlert } = useAppAlert();
   const { businessCurrency } = usePreferences();
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [form, setForm] = useState<CreateTripInput>(() => ({ ...emptyForm(), currencyCode: businessCurrency }));
   const [freightText, setFreightText] = useState('');
@@ -237,31 +238,32 @@ export default function TripCreateScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F9' },
+function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: 'theme.page' },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 12 },
   backButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
-  backText: { color: '#315F91', fontSize: 12, fontWeight: '800' },
-  eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
-  subtitle: { color: '#718096', fontSize: 13, lineHeight: 20, marginBottom: 5 },
-  formCard: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 13 },
-  formTitle: { color: '#24364D', fontSize: 16, fontWeight: '900' },
+  backText: { color: 'theme.primary', fontSize: 12, fontWeight: '800' },
+  eyebrow: { color: 'theme.muted', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  title: { color: 'theme.heading', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  subtitle: { color: 'theme.muted', fontSize: 13, lineHeight: 20, marginBottom: 5 },
+  formCard: { backgroundColor: 'theme.surface', borderRadius: 17, borderWidth: 1, borderColor: 'theme.line', padding: 15, gap: 13 },
+  formTitle: { color: 'theme.text', fontSize: 16, fontWeight: '900' },
   field: { gap: 6 },
-  fieldLabel: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  input: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
+  fieldLabel: { color: 'theme.muted', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: 'theme.line', borderRadius: 11, paddingHorizontal: 12, color: 'theme.text', backgroundColor: 'theme.input', fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
-  formHint: { color: '#8995A5', fontSize: 10, lineHeight: 15 },
+  formHint: { color: 'theme.faint', fontSize: 10, lineHeight: 15 },
   driverDropdown: { minHeight: 48, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   driverDropdownValue: { fontSize: 13, fontWeight: '700' },
   driverDropdownPlaceholder: { fontSize: 13 },
   driverOptions: { borderWidth: 1, borderRadius: 11, overflow: 'hidden' },
   driverOption: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, justifyContent: 'center', borderBottomWidth: 1, gap: 2 },
   driverOptionName: { fontSize: 12, fontWeight: '800' },
-  driverOptionNameSelected: { color: '#244C75' },
+  driverOptionNameSelected: { color: 'theme.primary' },
   driverOptionPhone: { fontSize: 10 },
-  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#1D6A4B', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
-  saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: 'theme.success', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
+  saveButtonText: { color: 'theme.surface', fontSize: 13, fontWeight: '900' },
   disabledButton: { opacity: 0.6 },
-  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
+  errorText: { color: 'theme.danger', fontSize: 12, lineHeight: 18 },
 });
+}
