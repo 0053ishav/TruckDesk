@@ -14,16 +14,20 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.faint,
-        tabBarButton: (props) => (
-          <Pressable
-            {...props}
-            android_ripple={{ color: 'transparent' }}
-            style={({ pressed }) => [
-              props.style,
-              { opacity: pressed ? 0.68 : 1 },
-            ]}
-          />
-        ),
+        tabBarButton: (props) => {
+          const { ref, ...pressableProps } = props;
+          void ref;
+          return (
+            <Pressable
+              {...pressableProps}
+              android_ripple={{ color: 'transparent' }}
+              style={({ pressed }) => [
+                pressableProps.style,
+                { opacity: pressed ? 0.68 : 1 },
+              ]}
+            />
+          );
+        },
         tabBarStyle: {
           backgroundColor: theme.surface,
           borderTopColor: theme.line,
