@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
@@ -155,15 +157,10 @@ export default function TripCreateScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.page }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={18} />
-          <Text style={styles.backText}>Back to trips</Text>
-        </Pressable>
-        <Text style={styles.eyebrow}>OPERATIONS</Text>
-        <Text style={[styles.title, { color: theme.heading }]}>New trip</Text>
-        <Text style={[styles.subtitle, { color: theme.muted }]}>Enter the journey, agreed freight and the driver assigned to this trip.</Text>
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScreenHeader backHref="/(tabs)/trips" backLabel="Trips" eyebrow="OPERATIONS" title="New trip" subtitle="Enter the journey, agreed freight and the driver assigned to this trip." />
 
         <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
           <Text style={[styles.formTitle, { color: theme.text }]}>Trip details</Text>
@@ -234,8 +231,9 @@ export default function TripCreateScreen() {
             <Text style={styles.saveButtonText}>{saving ? 'Saving trip…' : 'Save trip'}</Text>
           </Pressable>
         </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
