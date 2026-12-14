@@ -12,6 +12,7 @@ import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
 import { useColorScheme } from "@/components/useColorScheme";
 import { AppAlertProvider } from "@/components/alert-dialog/AppAlertProvider";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { PreferencesProvider } from "@/lib/preferences";
 import { getSupabaseClient } from "@/lib/supabase";
@@ -126,8 +127,9 @@ function RootLayoutNav() {
   const workspaceNeedsAttention = canAccessApp && pathname !== "/onboarding" && (Boolean(workspaceError) || hasWorkspace === false);
 
   return (
-    <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-      <AppAlertProvider>
+    <SafeAreaProvider>
+      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+        <AppAlertProvider>
         <View style={{ flex: 1 }}>
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           {workspaceNeedsAttention ? (
@@ -173,7 +175,8 @@ function RootLayoutNav() {
             </Stack.Protected>
           </Stack>
         </View>
-      </AppAlertProvider>
-    </ThemeProvider>
+        </AppAlertProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }
