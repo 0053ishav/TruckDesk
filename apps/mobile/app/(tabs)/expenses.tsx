@@ -100,24 +100,24 @@ export default function ExpensesScreen() {
           <Text style={[styles.title, { color: theme.heading }]}>Trip expenses</Text>
           <Text style={[styles.subtitle, { color: theme.muted }]}>Track the operating cost behind every journey.</Text>
         </View>
-        <View style={styles.headerIcon}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor="#315F91" size={23} /></View>
+        <View style={[styles.headerIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} /></View>
       </View>
 
       <View style={styles.categoryWrap}>
         {Object.values(CATEGORY_LABELS).map((label) => (
-          <View key={label} style={styles.category}><Text style={styles.categoryText}>{label}</Text></View>
+          <View key={label} style={[styles.category, { backgroundColor: theme.subtle }]}><Text style={[styles.categoryText, { color: theme.muted }]}>{label}</Text></View>
         ))}
       </View>
 
       {loading ? (
         <View style={styles.stateCard}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trips and expenses…</Text></View>
       ) : loadError ? (
-        <View style={styles.stateCard}><Text style={styles.errorText}>{loadError}</Text></View>
+        <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><Text style={[styles.errorText, { color: theme.danger }]}>{loadError}</Text></View>
       ) : trips.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyIcon}><SymbolView name={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={24} /></View>
-          <Text style={styles.cardTitle}>Start with a trip</Text>
-          <Text style={styles.cardDescription}>Trip expenses must be linked to a trip. Create your first trip before recording fuel, tolls or other costs.</Text>
+        <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <View style={[styles.emptyIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={24} /></View>
+          <Text style={[styles.cardTitle, { color: theme.text }]}>Start with a trip</Text>
+          <Text style={[styles.cardDescription, { color: theme.muted }]}>Trip expenses must be linked to a trip. Create your first trip before recording fuel, tolls or other costs.</Text>
         </View>
       ) : (
         <>
@@ -129,34 +129,34 @@ export default function ExpensesScreen() {
             {trips.map((trip) => (
               <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: selectedTripId === trip.id }}
                 onPress={() => setSelectedTripId(trip.id)}
-                style={[styles.tripChoice, selectedTripId === trip.id && styles.tripChoiceSelected]}>
+                style={[styles.tripChoice, { backgroundColor: selectedTripId === trip.id ? theme.subtle : theme.surface, borderColor: selectedTripId === trip.id ? theme.primary : theme.line }]}>
                 <View style={styles.tripChoiceTop}>
-                  <Text style={[styles.tripChoiceTitle, selectedTripId === trip.id && styles.tripChoiceTitleSelected]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
-                  {selectedTripId === trip.id ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor="#315F91" size={18} /> : null}
+                  <Text style={[styles.tripChoiceTitle, { color: selectedTripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
+                  {selectedTripId === trip.id ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={18} /> : null}
                 </View>
-                <Text style={[styles.tripChoiceMeta, selectedTripId === trip.id && styles.tripChoiceMetaSelected]}>{formatDate(trip.tripDate)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+                <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{formatDate(trip.tripDate)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
               </Pressable>
             ))}
           </View>
 
           {selectedTrip ? (
             <>
-              <View style={styles.summaryCard}>
+              <View style={[styles.summaryCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                 <View style={styles.summaryCopy}>
-                  <Text style={styles.summaryLabel}>TOTAL TRIP EXPENSES</Text>
-                  <Text style={styles.summaryValue}>{formatMoney(totalExpenses, selectedTrip.currencyCode)}</Text>
-                  <Text style={styles.summaryCount}>{visibleExpenses.length} recorded expense{visibleExpenses.length === 1 ? '' : 's'}</Text>
+                  <Text style={[styles.summaryLabel, { color: theme.faint }]}>TOTAL TRIP EXPENSES</Text>
+                  <Text style={[styles.summaryValue, { color: theme.heading }]} >{formatMoney(totalExpenses, selectedTrip.currencyCode)}</Text>
+                  <Text style={[styles.summaryCount, { color: theme.muted }]} >{visibleExpenses.length} recorded expense{visibleExpenses.length === 1 ? '' : 's'}</Text>
                 </View>
-                <View style={styles.summaryIcon}><SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} tintColor="#315F91" size={23} /></View>
+                <View style={[styles.summaryIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} tintColor={theme.primary} size={23} /></View>
               </View>
 
-              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id } })} style={styles.addButton}>
-                <View style={styles.addIcon}><SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor="#FFFFFF" size={20} /></View>
+              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id } })} style={[styles.addButton, { backgroundColor: theme.primary }]} >
+                <View style={[styles.addIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor={theme.primaryText} size={20} /></View>
                 <View style={styles.addCopy}>
-                  <Text style={styles.addTitle}>Add trip expense</Text>
-                  <Text style={styles.addSubtitle}>Diesel, toll, food, allowance and more</Text>
+                  <Text style={[styles.addTitle, { color: theme.primaryText }]}>Add trip expense</Text>
+                  <Text style={[styles.addSubtitle, { color: theme.primaryText }]}>Diesel, toll, food, allowance and more</Text>
                 </View>
-                <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor="#FFFFFF" size={18} />
+                <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.primaryText} size={18} />
               </Pressable>
 
               <View style={styles.historyHeader}>
@@ -164,29 +164,29 @@ export default function ExpensesScreen() {
                 <Text style={styles.sectionHint}>{visibleExpenses.length} entries</Text>
               </View>
               {visibleExpenses.length === 0 ? (
-                <View style={styles.emptyHistory}>
-                  <SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor="#8290A3" size={25} />
-                  <Text style={styles.emptyHistoryTitle}>No expenses yet</Text>
-                  <Text style={styles.cardDescription}>Add the first cost for this trip. It will be included in the trip’s operating expense total.</Text>
+                <View style={[styles.emptyHistory, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+                  <SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.faint} size={25} />
+                  <Text style={[styles.emptyHistoryTitle, { color: theme.text }]}>No expenses yet</Text>
+                  <Text style={[styles.cardDescription, { color: theme.muted }]}>Add the first cost for this trip. It will be included in the trip’s operating expense total.</Text>
                 </View>
               ) : visibleExpenses.map((expense) => (
                 <View key={expense.id} style={[styles.expenseCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                   <View style={styles.expenseTop}>
-                    <View style={styles.expenseIcon}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor="#315F91" size={17} /></View>
+                    <View style={[styles.expenseIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={17} /></View>
                     <View style={styles.expenseDetails}>
-                      <Text style={styles.expenseCategory}>{CATEGORY_LABELS[expense.category]}</Text>
-                      <Text style={styles.expenseDate}>{formatDate(expense.expenseDate)}{expense.note ? ` · ${expense.note}` : ''}</Text>
+                      <Text style={[styles.expenseCategory, { color: theme.text }]}>{CATEGORY_LABELS[expense.category]}</Text>
+                      <Text style={[styles.expenseDate, { color: theme.muted }]}>{formatDate(expense.expenseDate)}{expense.note ? ` · ${expense.note}` : ''}</Text>
                     </View>
-                    <Text style={styles.expenseAmount}>{formatMoney(expense.amountPaise, selectedTrip.currencyCode)}</Text>
+                    <Text style={[styles.expenseAmount, { color: theme.danger }]}>{formatMoney(expense.amountPaise, selectedTrip.currencyCode)}</Text>
                   </View>
                   <View style={styles.expenseActions}>
-                    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id, expenseId: expense.id } })} style={styles.editButton}>
-                      <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor="#315F91" size={13} />
-                      <Text style={styles.editButtonText}>Edit</Text>
+                    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id, expenseId: expense.id } })} style={[styles.editButton, { backgroundColor: theme.subtle }]} >
+                      <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor={theme.primary} size={13} />
+                      <Text style={[styles.editButtonText, { color: theme.primary }]}>Edit</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" onPress={() => confirmDelete(expense)} style={styles.deleteButton}>
-                      <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor="#A33E36" size={13} />
-                      <Text style={styles.deleteButtonText}>Delete</Text>
+                    <Pressable accessibilityRole="button" onPress={() => confirmDelete(expense)} style={[styles.deleteButton, { backgroundColor: theme.subtle }]} >
+                      <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor={theme.danger} size={13} />
+                      <Text style={[styles.deleteButtonText, { color: theme.danger }]}>Delete</Text>
                     </Pressable>
                   </View>
                 </View>
