@@ -1,5 +1,5 @@
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useState,
+  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
   type PropsWithChildren,
 } from "react";
 import { useAuth as useClerkAuth, useUser } from "@clerk/expo";
@@ -21,13 +21,20 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
   const { isLoaded, isSignedIn: clerkIsSignedIn, getToken, signOut: clerkSignOut } = useClerkAuth();
-  const { user: clerkUser } = useUser();
-  const isConfigured = Boolean(env.clerkPublishableKey && env.supabaseUrl && env.supabasePublishableKey);
+  const { isLoaded: isUserLoaded, user: clerkUser } = useUser();
+  const isConfigured = Boolean(env.clerkPublishableKey);
   const isSignedIn = Boolean(isLoaded && clerkIsSignedIn);
-  const [session, setSession] = useState<AppSession | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Clerk readiness is the navigation gate. Supabase readiness is deliberately not.
+  const isLoading = !isLoaded || Boolean(clerkIsSignedIn && (!isUserLoaded || !clerkUser?.id));
+  const session = useMemo<AppSession | null>(() => (
+    isSignedIn && clerkUser?.id
+      ? { user: { id: clerkUser.id, email: clerkUser.primaryEmailAddress?.emailAddress } }
+      : null
+  ), [isSignedIn, clerkUser?.id, clerkUser?.primaryEmailAddress?.emailAddress]);
+
   const [workspaceCheck, setWorkspaceCheck] = useState<WorkspaceCheck | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const workspaceRequest = useRef(0);
 
   useEffect(() => {
     setSupabaseAccessTokenProvider(() => getToken());
@@ -36,17 +43,20 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
   const refreshWorkspace = useCallback(async () => {
     if (!clerkIsSignedIn) {
-      setSession(null);
+      workspaceRequest.current += 1;
       setWorkspaceCheck(null);
       setWorkspaceError(null);
       return;
     }
 
-    setWorkspaceError(null);
-    try {
-      const clerkUserId = clerkUser?.id;
-      if (!clerkUserId) throw new Error("The signed-in Clerk user ID is unavailable.");
+    const clerkUserId = clerkUser?.id;
+    if (!clerkUserId) return;
 
+    const requestId = ++workspaceRequest.current;
+    setWorkspaceCheck(null);
+    setWorkspaceError(null);
+
+    try {
       const supabase = getSupabaseClient();
       const { data: profile, error: profileError } = await supabase
         .from("profiles").select("id, email").eq("id", clerkUserId).maybeSingle();
@@ -58,52 +68,46 @@ export function AuthProvider({ children }: PropsWithChildren) {
         if (identityError) {
           throw new Error(await getSupabaseFunctionErrorMessage(
             identityError,
-            "Could not verify your Truck Desk identity. Please try again.",
+            "Could not sync your Truck Desk profile. Cloud features may be unavailable until this is resolved.",
           ));
         }
         if (identity?.userId !== clerkUserId) {
-          throw new Error("Truck Desk returned an unexpected user identity.");
+          throw new Error("Truck Desk returned an unexpected user identity. Cloud access is unavailable until this is resolved.");
         }
       }
-
-      setSession({
-        user: { id: clerkUserId, email: clerkUser?.primaryEmailAddress?.emailAddress },
-      });
 
       const { data, error } = await getSupabaseClient().from("workspace_members")
         .select("workspace_id, role").eq("user_id", clerkUserId).limit(1).maybeSingle();
       if (error) throw error;
 
+      if (workspaceRequest.current !== requestId) return;
       setWorkspaceCheck({
         userId: clerkUserId, hasWorkspace: Boolean(data),
         workspaceId: data?.workspace_id ?? null, role: data?.role ?? null,
       });
     } catch (cause) {
-      setSession(null);
+      // A Supabase/workspace failure must not erase a valid Clerk session.
+      if (workspaceRequest.current !== requestId) return;
       setWorkspaceCheck(null);
-      setWorkspaceError(cause instanceof Error ? cause.message : "Could not verify your Truck Desk identity.");
+      setWorkspaceError(cause instanceof Error
+        ? cause.message
+        : "Could not check your workspace. Cloud features may be unavailable until this is resolved.");
     }
   }, [clerkIsSignedIn, clerkUser]);
 
   useEffect(() => {
-    if (!isLoaded) return;
-    let active = true;
-    async function initialize() {
-      setIsLoading(true);
-      if (!clerkIsSignedIn) {
-        setSession(null); setWorkspaceCheck(null); setWorkspaceError(null); setIsLoading(false);
-        return;
-      }
-      await refreshWorkspace();
-      if (active) setIsLoading(false);
+    if (!isLoaded || (clerkIsSignedIn && (!isUserLoaded || !clerkUser?.id))) return;
+    if (!clerkIsSignedIn) {
+      workspaceRequest.current += 1;
+      setWorkspaceCheck(null);
+      setWorkspaceError(null);
+      return;
     }
-    void initialize();
-    return () => { active = false; };
-  }, [isLoaded, clerkIsSignedIn, refreshWorkspace]);
+    void refreshWorkspace();
+  }, [isLoaded, clerkIsSignedIn, isUserLoaded, clerkUser?.id, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
     await clerkSignOut();
-    setSession(null); setWorkspaceCheck(null); setWorkspaceError(null);
   }, [clerkSignOut]);
 
   const current = session && workspaceCheck?.userId === session.user.id ? workspaceCheck : null;
