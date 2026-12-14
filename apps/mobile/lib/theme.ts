@@ -38,5 +38,6 @@ export const APP_THEME_TOKENS = {
 
 export function useAppTheme() {
   const scheme = useColorScheme();
-  return APP_THEME_TOKENS[scheme === 'dark' ? 'dark' : 'light'];
+  const isDark = scheme === 'dark';
+  return { ...APP_THEME_TOKENS[isDark ? 'dark' : 'light'], isDark };
 }
