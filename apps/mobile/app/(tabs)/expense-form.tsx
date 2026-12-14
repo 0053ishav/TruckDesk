@@ -127,7 +127,7 @@ export default function ExpenseFormScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.topBar}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={[styles.backButton, { backgroundColor: theme.subtle }]} >
               <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.heading} size={19} />
             </Pressable>
             <View style={styles.topText}>
@@ -185,7 +185,7 @@ export default function ExpenseFormScreen() {
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.fieldLabel}>AMOUNT · {selectedTrip?.currencyCode ?? 'INR'}</Text>
+                <Text style={[styles.fieldLabel, { color: theme.muted }]}>AMOUNT · {selectedTrip?.currencyCode ?? 'INR'}</Text>
                 <TextInput accessibilityLabel={`Expense amount in ${selectedTrip?.currencyCode ?? 'INR'}`}
                   value={amount} onChangeText={setAmount}
                   placeholder={selectedTrip?.currencyCode === 'JPY' ? 'e.g. 2500' : selectedTrip?.currencyCode === 'BHD' || selectedTrip?.currencyCode === 'KWD' ? 'e.g. 2500.125' : 'e.g. 2500.00'}
