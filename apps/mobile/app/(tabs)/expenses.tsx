@@ -110,7 +110,7 @@ export default function ExpensesScreen() {
       </View>
 
       {loading ? (
-        <View style={styles.stateCard}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trips and expenses…</Text></View>
+        <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trips and expenses…</Text></View>
       ) : loadError ? (
         <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><Text style={[styles.errorText, { color: theme.danger }]}>{loadError}</Text></View>
       ) : trips.length === 0 ? (
@@ -122,8 +122,8 @@ export default function ExpensesScreen() {
       ) : (
         <>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Choose a trip</Text>
-            <Text style={styles.sectionHint}>{trips.length} trip{trips.length === 1 ? '' : 's'}</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Choose a trip</Text>
+            <Text style={[styles.sectionHint, { color: theme.muted }]}>{trips.length} trip{trips.length === 1 ? '' : 's'}</Text>
           </View>
           <View style={styles.tripPicker}>
             {trips.map((trip) => (
@@ -160,8 +160,8 @@ export default function ExpensesScreen() {
               </Pressable>
 
               <View style={styles.historyHeader}>
-                <Text style={styles.sectionTitle}>Expense history</Text>
-                <Text style={styles.sectionHint}>{visibleExpenses.length} entries</Text>
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>Expense history</Text>
+                <Text style={[styles.sectionHint, { color: theme.muted }]}>{visibleExpenses.length} entries</Text>
               </View>
               {visibleExpenses.length === 0 ? (
                 <View style={[styles.emptyHistory, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -179,7 +179,7 @@ export default function ExpensesScreen() {
                     </View>
                     <Text style={[styles.expenseAmount, { color: theme.danger }]}>{formatMoney(expense.amountPaise, selectedTrip.currencyCode)}</Text>
                   </View>
-                  <View style={styles.expenseActions}>
+                  <View style={[styles.expenseActions, { borderTopColor: theme.line }]} >
                     <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id, expenseId: expense.id } })} style={[styles.editButton, { backgroundColor: theme.subtle }]} >
                       <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor={theme.primary} size={13} />
                       <Text style={[styles.editButtonText, { color: theme.primary }]}>Edit</Text>
