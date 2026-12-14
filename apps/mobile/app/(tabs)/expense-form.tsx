@@ -15,6 +15,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 import { SymbolView } from 'expo-symbols';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
@@ -145,15 +146,7 @@ export default function ExpenseFormScreen() {
     <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.page }]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-          <View style={styles.topBar}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={[styles.backButton, { backgroundColor: theme.subtle }]} >
-              <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.heading} size={19} />
-            </Pressable>
-            <View style={styles.topText}>
-              <Text style={[styles.eyebrow, { color: theme.primary }]}>{params.expenseId ? 'UPDATE RECORD' : 'TRIP OPERATIONS'}</Text>
-              <Text style={[styles.title, { color: theme.heading }]}>{params.expenseId ? 'Edit expense' : 'Add trip expense'}</Text>
-            </View>
-          </View>
+          <ScreenHeader backHref="/(tabs)/expenses" backLabel="Expenses" eyebrow={params.expenseId ? 'UPDATE RECORD' : 'TRIP OPERATIONS'} title={params.expenseId ? 'Edit expense' : 'Add trip expense'} />
 
           <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <View style={[styles.introIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={22} /></View>
