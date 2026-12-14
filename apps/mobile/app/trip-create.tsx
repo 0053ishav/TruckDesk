@@ -180,7 +180,7 @@ export default function TripCreateScreen() {
                 setCurrencyTouched(true);
                 setFreightText('');
                 setCurrencyOptionsVisible(false);
-              }} style={[styles.driverOption, { backgroundColor: form.currencyCode === currency ? theme.subtle : theme.surface, borderBottomColor: theme.line }, form.currencyCode === currency && styles.driverOptionSelected]}>
+              }} style={[styles.driverOption, { backgroundColor: form.currencyCode === currency ? theme.subtle : theme.surface, borderBottomColor: theme.line }]}>
                 <Text style={[styles.driverOptionName, { color: form.currencyCode === currency ? theme.primary : theme.text }]}>{CURRENCY_LABELS[currency]}</Text>
               </Pressable>)}
             </View> : null}
@@ -214,7 +214,7 @@ export default function TripCreateScreen() {
                       updateForm('driverId', driver.id);
                       setShowDriverOptions(false);
                     }}
-                    style={[styles.driverOption, { backgroundColor: form.driverId === driver.id ? theme.subtle : theme.surface, borderBottomColor: theme.line }, form.driverId === driver.id && styles.driverOptionSelected]}
+                    style={[styles.driverOption, { backgroundColor: form.driverId === driver.id ? theme.subtle : theme.surface, borderBottomColor: theme.line }]}
                   >
                     <Text style={[styles.driverOptionName, { color: form.driverId === driver.id ? theme.primary : theme.text }]}>{driver.name}</Text>
                     {driver.phone ? <Text style={[styles.driverOptionPhone, { color: theme.faint }]}>{driver.phone}</Text> : null}
@@ -257,7 +257,6 @@ const styles = StyleSheet.create({
   driverDropdownPlaceholder: { fontSize: 13 },
   driverOptions: { borderWidth: 1, borderRadius: 11, overflow: 'hidden' },
   driverOption: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, justifyContent: 'center', borderBottomWidth: 1, gap: 2 },
-  driverOptionSelected: { backgroundColor: '#EEF4FA' },
   driverOptionName: { fontSize: 12, fontWeight: '800' },
   driverOptionNameSelected: { color: '#244C75' },
   driverOptionPhone: { fontSize: 10 },
