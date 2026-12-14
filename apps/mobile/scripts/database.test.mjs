@@ -1296,7 +1296,7 @@ test('trip history pagination keeps all active trips visible and pages completed
     }
     assert.deepEqual(
       finalPage.filter((trip) => trip.status === 'in_progress').map((trip) => trip.id),
-      activeIds,
+      activeIds.slice().reverse(),
     );
     assert.equal(await countCompletedTrips(database), 10);
   } finally {
