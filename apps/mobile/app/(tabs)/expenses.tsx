@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { formatMoney as formatCurrency } from '@truck-desk/domain';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
@@ -158,21 +160,11 @@ export default function ExpensesScreen() {
   }
 
   return (
-    <ScrollView
-      style={[styles.screen, { backgroundColor: theme.page }]}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={styles.header}>
-        <View style={styles.headerCopy}>
-          <Text style={[styles.eyebrow, { color: theme.primary }]}>TRIP COSTS</Text>
-          <Text style={[styles.title, { color: theme.heading }]}>Expenses</Text>
-          <Text style={[styles.subtitle, { color: theme.muted }]}>Every rupee recorded. Every trip accounted for.</Text>
-        </View>
-        <View style={[styles.headerIcon, { backgroundColor: theme.subtle }]}>
-          <SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} />
-        </View>
-      </View>
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScreenHeader eyebrow="TRIP COSTS" title="Expenses" subtitle="Every rupee recorded. Every trip accounted for."
+          rightContent={<View style={[styles.headerIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} /></View>}
+        />
 
       {loading ? (
         <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -465,7 +457,8 @@ export default function ExpensesScreen() {
           ) : null}
         </>
       )}
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
