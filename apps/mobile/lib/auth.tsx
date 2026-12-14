@@ -20,17 +20,17 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: PropsWithChildren) {
-  const { isLoaded, isSignedIn: clerkIsSignedIn, getToken, signOut: clerkSignOut } = useClerkAuth();
-  const { isLoaded: isUserLoaded, user: clerkUser } = useUser();
+  const { isLoaded, isSignedIn: clerkIsSignedIn, userId, getToken, signOut: clerkSignOut } = useClerkAuth();
+  const { user: clerkUser } = useUser();
   const isConfigured = Boolean(env.clerkPublishableKey);
   const isSignedIn = Boolean(isLoaded && clerkIsSignedIn);
   // Clerk readiness is the navigation gate. Supabase readiness is deliberately not.
-  const isLoading = !isLoaded || Boolean(clerkIsSignedIn && (!isUserLoaded || !clerkUser?.id));
+  const isLoading = !isLoaded || Boolean(clerkIsSignedIn && !userId);
   const session = useMemo<AppSession | null>(() => (
-    isSignedIn && clerkUser?.id
-      ? { user: { id: clerkUser.id, email: clerkUser.primaryEmailAddress?.emailAddress } }
+    isSignedIn && userId
+      ? { user: { id: userId, email: clerkUser?.id === userId ? clerkUser.primaryEmailAddress?.emailAddress : undefined } }
       : null
-  ), [isSignedIn, clerkUser]);
+  ), [isSignedIn, userId, clerkUser]);
 
   const [workspaceCheck, setWorkspaceCheck] = useState<WorkspaceCheck | null>(null);
   const [workspaceErrorState, setWorkspaceErrorState] = useState<{ userId: string; message: string } | null>(null);
@@ -42,14 +42,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [getToken]);
 
   const refreshWorkspace = useCallback(async () => {
-    if (!clerkIsSignedIn) {
+    if (!clerkIsSignedIn || !userId) {
       workspaceRequest.current += 1;
-      setWorkspaceCheck(null);
       return;
     }
 
-    const clerkUserId = clerkUser?.id;
-    if (!clerkUserId) return;
+    const clerkUserId = userId;
 
     const requestId = ++workspaceRequest.current;
     setWorkspaceCheck(null);
@@ -95,16 +93,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
           : "Could not check your workspace. Cloud features may be unavailable until this is resolved.",
       });
     }
-  }, [clerkIsSignedIn, clerkUser]);
+  }, [clerkIsSignedIn, userId]);
 
   useEffect(() => {
-    if (!isLoaded || (clerkIsSignedIn && (!isUserLoaded || !clerkUser?.id))) return;
+    if (!isLoaded || (clerkIsSignedIn && !userId)) return;
     if (!clerkIsSignedIn) {
       workspaceRequest.current += 1;
       return;
     }
     void refreshWorkspace();
-  }, [isLoaded, clerkIsSignedIn, isUserLoaded, clerkUser, refreshWorkspace]);
+  }, [isLoaded, clerkIsSignedIn, userId, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
     await clerkSignOut();
