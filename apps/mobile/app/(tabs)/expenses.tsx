@@ -189,7 +189,7 @@ export default function ExpensesScreen() {
           <View style={styles.tripPicker}>
             {filteredTrips.map((trip) => (
               <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: selectedTripId === trip.id }}
-                onPress={() => setSelectedTripId(trip.id)}
+                onPress={() => { setSelectedTripId(trip.id); setShowTripPicker(false); setTripSearch(''); setTripStatusFilter('all'); }}
                 style={[styles.tripChoice, { backgroundColor: selectedTripId === trip.id ? theme.subtle : theme.surface, borderColor: selectedTripId === trip.id ? theme.primary : theme.line }]}>
                 <View style={styles.tripChoiceTop}>
                   <Text style={[styles.tripChoiceTitle, { color: selectedTripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
