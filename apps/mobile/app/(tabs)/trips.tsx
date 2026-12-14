@@ -32,6 +32,7 @@ import {
 } from '@/lib/database';
 
 const TRIP_HISTORY_PAGE_SIZE = 10;
+const ACTIVE_TRIP_PREVIEW_COUNT = 3;
 
 function localDateString(): string {
   const date = new Date();
@@ -614,6 +615,8 @@ export default function TripsScreen() {
   const [loadError, setLoadError] = useState('');
   const [completedTripCount, setCompletedTripCount] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [showAllActiveTrips, setShowAllActiveTrips] = useState(false);
+  const [showTripHistory, setShowTripHistory] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
@@ -647,6 +650,9 @@ export default function TripsScreen() {
 
   const activeTrips = trips.filter((trip) => trip.status === 'in_progress');
   const completedTrips = trips.filter((trip) => trip.status === 'completed');
+  const visibleActiveTrips = showAllActiveTrips
+    ? activeTrips
+    : activeTrips.slice(0, ACTIVE_TRIP_PREVIEW_COUNT);
   const tripNumberById = new Map(
     trips.map((trip, index): [string, string] => [
       trip.id,
@@ -723,39 +729,69 @@ export default function TripsScreen() {
               <Text style={[styles.sectionTitle, { color: theme.text }]}>In progress</Text>
               <Text style={[styles.sectionCount, themed.sectionCount]}>{activeTrips.length}</Text>
             </View>
-            {activeTrips.length ? activeTrips.map(renderTripCard) : (
+            {activeTrips.length ? visibleActiveTrips.map(renderTripCard) : (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyIcon}>🛣️</Text>
                 <Text style={[styles.emptyTitle, themed.emptyTitle]}>No active trips</Text>
                 <Text style={[styles.emptyDescription, themed.emptyDescription]}>Create a trip when the truck starts a new journey.</Text>
               </View>
             )}
+            {activeTrips.length > ACTIVE_TRIP_PREVIEW_COUNT ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showAllActiveTrips }}
+                onPress={() => setShowAllActiveTrips((visible) => !visible)}
+                style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+              >
+                <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>
+                  {showAllActiveTrips
+                    ? 'Show fewer active trips'
+                    : `View all active trips (${activeTrips.length})`}
+                </Text>
+              </Pressable>
+            ) : null}
 
             <View style={styles.sectionHeading}>
               <Text style={[styles.sectionTitle, themed.sectionTitle]}>Trip history</Text>
               <Text style={[styles.sectionCount, themed.sectionCount]}>{completedTripCount}</Text>
             </View>
-            {completedTrips.length ? completedTrips.map(renderTripCard) : (
-              <Text style={[styles.historyHint, themed.historyHint]}>Completed trips will stay here for future reference.</Text>
-            )}
             {completedTripCount > 0 ? (
-              <Text style={[styles.historyHint, themed.historyHint]}>
-                Showing {completedTrips.length} of {completedTripCount} completed trips
-              </Text>
-            ) : null}
-            {completedTrips.length < completedTripCount ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityState={{ disabled: loadingMore }}
-                disabled={loadingMore}
-                onPress={handleLoadMoreTrips}
+                accessibilityState={{ expanded: showTripHistory }}
+                onPress={() => setShowTripHistory((visible) => !visible)}
                 style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
               >
-                {loadingMore ? <ActivityIndicator color={theme.primary} /> : null}
                 <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>
-                  {loadingMore ? 'Loading trips…' : 'See more trips'}
+                  {showTripHistory
+                    ? 'Hide trip history'
+                    : `View completed trips (${Math.min(completedTripCount, TRIP_HISTORY_PAGE_SIZE)} of ${completedTripCount})`}
                 </Text>
               </Pressable>
+            ) : (
+              <Text style={[styles.historyHint, themed.historyHint]}>Completed trips will stay here for future reference.</Text>
+            )}
+            {showTripHistory ? (
+              <>
+                {completedTrips.map(renderTripCard)}
+                <Text style={[styles.historyHint, themed.historyHint]}>
+                  Showing {completedTrips.length} of {completedTripCount} completed trips
+                </Text>
+                {completedTrips.length < completedTripCount ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: loadingMore }}
+                    disabled={loadingMore}
+                    onPress={handleLoadMoreTrips}
+                    style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+                  >
+                    {loadingMore ? <ActivityIndicator color={theme.primary} /> : null}
+                    <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>
+                      {loadingMore ? 'Loading trips…' : 'See more trips'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
             ) : null}
           </>
         )}
