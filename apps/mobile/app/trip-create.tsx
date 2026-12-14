@@ -56,6 +56,7 @@ function FormField({
   multiline?: boolean;
   theme: ReturnType<typeof useAppTheme>;
 }) {
+  const styles = createStyles(theme);
   return (
     <View style={styles.field}>
       <Text style={[styles.fieldLabel, { color: theme.muted }]}>{label}</Text>
@@ -65,7 +66,7 @@ function FormField({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#A0AAB7"
+        placeholderTextColor={theme.faint}
         keyboardType={keyboardType}
         autoCapitalize="sentences"
         multiline={multiline}
@@ -82,6 +83,7 @@ export default function TripCreateScreen() {
   const { showAlert } = useAppAlert();
   const { businessCurrency } = usePreferences();
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [form, setForm] = useState<CreateTripInput>(() => ({ ...emptyForm(), currencyCode: businessCurrency }));
   const [freightText, setFreightText] = useState('');
@@ -156,7 +158,7 @@ export default function TripCreateScreen() {
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.page }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="#315F91" size={18} />
+          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={18} />
           <Text style={styles.backText}>Back to trips</Text>
         </Pressable>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
@@ -169,10 +171,10 @@ export default function TripCreateScreen() {
           <FormField label="TO" value={form.destination} onChangeText={(value) => updateForm('destination', value)} placeholder="e.g. Mumbai" theme={theme} />
           <DateField label="TRIP DATE" value={form.tripDate} onChange={(value) => updateForm('tripDate', value)} />
           <View style={styles.field}>
-            <Text style={styles.fieldLabel}>TRIP CURRENCY</Text>
+            <Text style={[styles.fieldLabel, { color: theme.muted }]}>TRIP CURRENCY</Text>
             <Pressable accessibilityRole="button" onPress={() => setCurrencyOptionsVisible((open) => !open)} style={[styles.driverDropdown, { backgroundColor: theme.input, borderColor: theme.line }]}>
-              <Text style={styles.driverDropdownValue}>{CURRENCY_LABELS[selectedCurrency]}</Text>
-              <SymbolView name={{ ios: currencyOptionsVisible ? 'chevron.up' : 'chevron.down', android: currencyOptionsVisible ? 'expand_less' : 'expand_more', web: currencyOptionsVisible ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
+              <Text style={[styles.driverDropdownValue, { color: theme.text }]}>{CURRENCY_LABELS[selectedCurrency]}</Text>
+              <SymbolView name={{ ios: currencyOptionsVisible ? 'chevron.up' : 'chevron.down', android: currencyOptionsVisible ? 'expand_less' : 'expand_more', web: currencyOptionsVisible ? 'expand_less' : 'expand_more' }} tintColor={theme.muted} size={18} />
             </Pressable>
             {currencyOptionsVisible ? <View style={[styles.driverOptions, { backgroundColor: theme.surface, borderColor: theme.line }]}>
               {SUPPORTED_CURRENCIES.map((currency) => <Pressable key={currency} accessibilityRole="button" onPress={() => {
@@ -180,31 +182,31 @@ export default function TripCreateScreen() {
                 setCurrencyTouched(true);
                 setFreightText('');
                 setCurrencyOptionsVisible(false);
-              }} style={[styles.driverOption, form.currencyCode === currency && styles.driverOptionSelected]}>
-                <Text style={[styles.driverOptionName, form.currencyCode === currency && styles.driverOptionNameSelected]}>{CURRENCY_LABELS[currency]}</Text>
+              }} style={[styles.driverOption, { backgroundColor: form.currencyCode === currency ? theme.subtle : theme.surface, borderBottomColor: theme.line }]}>
+                <Text style={[styles.driverOptionName, { color: form.currencyCode === currency ? theme.primary : theme.text }]}>{CURRENCY_LABELS[currency]}</Text>
               </Pressable>)}
             </View> : null}
-            <Text style={styles.formHint}>All collections, trip expenses and driver settlement entries for this trip use this currency.</Text>
+            <Text style={[styles.formHint, { color: theme.faint }]}>All collections, trip expenses and driver settlement entries for this trip use this currency.</Text>
           </View>
           <FormField label={`AGREED FREIGHT (${selectedCurrency})`} value={freightText} onChangeText={setFreightText} placeholder={selectedCurrency === 'JPY' ? 'e.g. 45000' : selectedCurrency === 'BHD' || selectedCurrency === 'KWD' ? 'e.g. 45000.125' : 'e.g. 45000.00'} keyboardType="decimal-pad" theme={theme} />
           <FormField label="NOTES · OPTIONAL" value={form.notes} onChangeText={(value) => updateForm('notes', value)} placeholder="Customer, load or other useful details" multiline theme={theme} />
 
           <View style={styles.field}>
-            <Text style={styles.fieldLabel}>DRIVER</Text>
+            <Text style={[styles.fieldLabel, { color: theme.muted }]}>DRIVER</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Choose driver for this trip"
               accessibilityState={{ expanded: showDriverOptions }}
               onPress={() => setShowDriverOptions((visible) => !visible)}
-              style={styles.driverDropdown}
+              style={[styles.driverDropdown, { backgroundColor: theme.input, borderColor: theme.line }]}
             >
-              <Text style={form.driverId ? styles.driverDropdownValue : styles.driverDropdownPlaceholder}>
+              <Text style={[form.driverId ? styles.driverDropdownValue : styles.driverDropdownPlaceholder, { color: form.driverId ? theme.text : theme.faint }]}>
                 {drivers.find((driver) => driver.id === form.driverId)?.name ?? 'Choose a driver'}
               </Text>
-              <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
+              <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor={theme.primary} size={18} />
             </Pressable>
             {showDriverOptions ? (
-              <View style={styles.driverOptions}>
+              <View style={[styles.driverOptions, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                 {drivers.length ? drivers.map((driver) => (
                   <Pressable
                     key={driver.id}
@@ -214,20 +216,20 @@ export default function TripCreateScreen() {
                       updateForm('driverId', driver.id);
                       setShowDriverOptions(false);
                     }}
-                    style={[styles.driverOption, form.driverId === driver.id && styles.driverOptionSelected]}
+                    style={[styles.driverOption, { backgroundColor: form.driverId === driver.id ? theme.subtle : theme.surface, borderBottomColor: theme.line }]}
                   >
-                    <Text style={[styles.driverOptionName, form.driverId === driver.id && styles.driverOptionNameSelected]}>{driver.name}</Text>
-                    {driver.phone ? <Text style={styles.driverOptionPhone}>{driver.phone}</Text> : null}
+                    <Text style={[styles.driverOptionName, { color: form.driverId === driver.id ? theme.primary : theme.text }]}>{driver.name}</Text>
+                    {driver.phone ? <Text style={[styles.driverOptionPhone, { color: theme.faint }]}>{driver.phone}</Text> : null}
                   </Pressable>
                 )) : (
-                  <Text style={styles.formHint}>No drivers saved yet. Add a driver in Truck profile first.</Text>
+                  <Text style={[styles.formHint, { color: theme.faint }]}>No drivers saved yet. Add a driver in Truck profile first.</Text>
                 )}
               </View>
             ) : null}
           </View>
-          <Text style={styles.formHint}>The selected driver is saved on this trip and will remain in its history.</Text>
-          {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
-          {loadingDrivers ? <ActivityIndicator color="#315F91" /> : null}
+          <Text style={[styles.formHint, { color: theme.faint }]}>The selected driver is saved on this trip and will remain in its history.</Text>
+          {loadError ? <Text style={[styles.errorText, { color: theme.danger }]}>{loadError}</Text> : null}
+          {loadingDrivers ? <ActivityIndicator color={theme.primary} /> : null}
           <Pressable accessibilityRole="button" disabled={saving || loadingDrivers} onPress={() => void handleCreateTrip()} style={[styles.saveButton, (saving || loadingDrivers) && styles.disabledButton]}>
             <Text style={styles.saveButtonText}>{saving ? 'Saving trip…' : 'Save trip'}</Text>
           </Pressable>
@@ -237,32 +239,32 @@ export default function TripCreateScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F9' },
+function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.page },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 12 },
   backButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
-  backText: { color: '#315F91', fontSize: 12, fontWeight: '800' },
-  eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
-  subtitle: { color: '#718096', fontSize: 13, lineHeight: 20, marginBottom: 5 },
-  formCard: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 13 },
-  formTitle: { color: '#24364D', fontSize: 16, fontWeight: '900' },
+  backText: { color: theme.primary, fontSize: 12, fontWeight: '800' },
+  eyebrow: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  title: { color: theme.heading, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  subtitle: { color: theme.muted, fontSize: 13, lineHeight: 20, marginBottom: 5 },
+  formCard: { backgroundColor: theme.surface, borderRadius: 17, borderWidth: 1, borderColor: theme.line, padding: 15, gap: 13 },
+  formTitle: { color: theme.text, fontSize: 16, fontWeight: '900' },
   field: { gap: 6 },
-  fieldLabel: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  input: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
+  fieldLabel: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: theme.line, borderRadius: 11, paddingHorizontal: 12, color: theme.text, backgroundColor: theme.input, fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
-  formHint: { color: '#8995A5', fontSize: 10, lineHeight: 15 },
-  driverDropdown: { minHeight: 48, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, backgroundColor: '#FBFCFD', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  driverDropdownValue: { color: '#1D3048', fontSize: 13, fontWeight: '700' },
-  driverDropdownPlaceholder: { color: '#A0AAB7', fontSize: 13 },
-  driverOptions: { borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, backgroundColor: '#FFFFFF', overflow: 'hidden' },
-  driverOption: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, justifyContent: 'center', borderBottomWidth: 1, borderBottomColor: '#EEF1F5', gap: 2 },
-  driverOptionSelected: { backgroundColor: '#EEF4FA' },
-  driverOptionName: { color: '#34475E', fontSize: 12, fontWeight: '800' },
-  driverOptionNameSelected: { color: '#244C75' },
-  driverOptionPhone: { color: '#8290A3', fontSize: 10 },
-  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#1D6A4B', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
-  saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  formHint: { color: theme.faint, fontSize: 10, lineHeight: 15 },
+  driverDropdown: { minHeight: 48, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  driverDropdownValue: { fontSize: 13, fontWeight: '700' },
+  driverDropdownPlaceholder: { fontSize: 13 },
+  driverOptions: { borderWidth: 1, borderRadius: 11, overflow: 'hidden' },
+  driverOption: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, justifyContent: 'center', borderBottomWidth: 1, gap: 2 },
+  driverOptionName: { fontSize: 12, fontWeight: '800' },
+  driverOptionNameSelected: { color: theme.primary },
+  driverOptionPhone: { fontSize: 10 },
+  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: theme.success, paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
+  saveButtonText: { color: theme.primaryText, fontSize: 13, fontWeight: '900' },
   disabledButton: { opacity: 0.6 },
-  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
+  errorText: { color: theme.danger, fontSize: 12, lineHeight: 18 },
 });
+}

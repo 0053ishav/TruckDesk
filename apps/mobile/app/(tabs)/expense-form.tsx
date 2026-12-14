@@ -49,6 +49,7 @@ export default function ExpenseFormScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const params = useLocalSearchParams<{ tripId?: string; expenseId?: string }>();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [tripId, setTripId] = useState(params.tripId ?? '');
@@ -127,7 +128,7 @@ export default function ExpenseFormScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
           <View style={styles.topBar}>
-            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={[styles.backButton, { backgroundColor: theme.subtle }]} >
               <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.heading} size={19} />
             </Pressable>
             <View style={styles.topText}>
@@ -137,7 +138,7 @@ export default function ExpenseFormScreen() {
           </View>
 
           <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-            <View style={styles.introIcon}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor="#315F91" size={22} /></View>
+            <View style={[styles.introIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={22} /></View>
             <View style={styles.introCopy}>
               <Text style={[styles.introTitle, { color: theme.text }]}>Record a trip cost</Text>
               <Text style={[styles.introDescription, { color: theme.muted }]}>Keep every operating expense attached to the journey it belongs to.</Text>
@@ -145,51 +146,51 @@ export default function ExpenseFormScreen() {
           </View>
 
           {loading ? (
-            <View style={styles.stateCard}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trip details…</Text></View>
+            <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trip details…</Text></View>
           ) : loadError ? (
-            <View style={styles.stateCard}><Text style={styles.errorText}>{loadError}</Text></View>
+            <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><Text style={[styles.errorText, { color: theme.danger }]}>{loadError}</Text></View>
           ) : trips.length === 0 ? (
             <View style={styles.stateCard}>
               <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips available</Text>
               <Text style={[styles.stateText, { color: theme.muted }]}>Create a trip before adding an expense.</Text>
-              <Pressable onPress={() => router.back()} style={styles.secondaryAction}><Text style={styles.secondaryActionText}>Go back</Text></Pressable>
+              <Pressable onPress={() => router.back()} style={[styles.secondaryAction, { backgroundColor: theme.subtle }]}><Text style={[styles.secondaryActionText, { color: theme.primary }]}>Go back</Text></Pressable>
             </View>
           ) : (
             <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Expense details</Text>
               <View style={styles.field}>
-                <Text style={styles.fieldLabel}>ATTACH TO TRIP</Text>
+                <Text style={[styles.fieldLabel, { color: theme.muted }]}>ATTACH TO TRIP</Text>
                 <View style={styles.tripChoices}>
                   {trips.map((trip) => (
                     <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: tripId === trip.id }}
                       onPress={() => setTripId(trip.id)}
-                      style={[styles.tripChoice, tripId === trip.id && styles.tripChoiceSelected]}>
-                      <Text style={[styles.tripChoiceTitle, tripId === trip.id && styles.tripChoiceTextSelected]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
-                      <Text style={[styles.tripChoiceMeta, tripId === trip.id && styles.tripChoiceTextSelected]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+                      style={[styles.tripChoice, { backgroundColor: tripId === trip.id ? theme.subtle : theme.input, borderColor: tripId === trip.id ? theme.primary : theme.line }]}>
+                      <Text style={[styles.tripChoiceTitle, { color: tripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
+                      <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
                     </Pressable>
                   ))}
                 </View>
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.fieldLabel}>EXPENSE CATEGORY</Text>
+                <Text style={[styles.fieldLabel, { color: theme.muted }]}>EXPENSE CATEGORY</Text>
                 <View style={styles.categoryChoices}>
                   {CATEGORIES.map((item) => (
                     <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: category === item }}
                       onPress={() => setCategory(item)}
-                      style={[styles.categoryChoice, category === item && styles.categoryChoiceSelected]}>
-                      <Text style={[styles.categoryChoiceText, category === item && styles.categoryChoiceTextSelected]}>{CATEGORY_LABELS[item]}</Text>
+                      style={[styles.categoryChoice, { backgroundColor: category === item ? theme.primary : theme.input, borderColor: category === item ? theme.primary : theme.line }]}>
+                      <Text style={[styles.categoryChoiceText, { color: category === item ? theme.primaryText : theme.text }]}>{CATEGORY_LABELS[item]}</Text>
                     </Pressable>
                   ))}
                 </View>
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.fieldLabel}>AMOUNT · {selectedTrip?.currencyCode ?? 'INR'}</Text>
+                <Text style={[styles.fieldLabel, { color: theme.muted }]}>AMOUNT · {selectedTrip?.currencyCode ?? 'INR'}</Text>
                 <TextInput accessibilityLabel={`Expense amount in ${selectedTrip?.currencyCode ?? 'INR'}`}
                   value={amount} onChangeText={setAmount}
                   placeholder={selectedTrip?.currencyCode === 'JPY' ? 'e.g. 2500' : selectedTrip?.currencyCode === 'BHD' || selectedTrip?.currencyCode === 'KWD' ? 'e.g. 2500.125' : 'e.g. 2500.00'}
-                  placeholderTextColor="#A0AAB7" keyboardType="decimal-pad" returnKeyType="done"
+                  placeholderTextColor={theme.faint} keyboardType="decimal-pad" returnKeyType="done"
                   style={[styles.amountInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
               </View>
 
@@ -198,15 +199,15 @@ export default function ExpenseFormScreen() {
               <View style={styles.field}>
                 <Text style={styles.fieldLabel}>NOTE · OPTIONAL</Text>
                 <TextInput accessibilityLabel="Optional expense note" value={note} onChangeText={setNote}
-                  placeholder="Station, receipt reference, or details" placeholderTextColor="#A0AAB7"
+                  placeholder="Station, receipt reference, or details" placeholderTextColor={theme.faint}
                   returnKeyType="done" maxLength={300}
                   style={[styles.amountInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
               </View>
 
-              <View style={styles.tripContext}>
-                <Text style={styles.tripContextLabel}>SAVING AGAINST</Text>
-                <Text style={styles.tripContextValue}>{selectedTrip ? `${selectedTrip.origin} → ${selectedTrip.destination}` : 'Select a trip above'}</Text>
-                <Text style={styles.tripContextMeta}>{selectedTrip ? `Currency: ${selectedTrip.currencyCode}` : 'Trip required'}</Text>
+              <View style={[styles.tripContext, { backgroundColor: theme.subtle, borderColor: theme.line }]}>
+                <Text style={[styles.tripContextLabel, { color: theme.faint }]}>SAVING AGAINST</Text>
+                <Text style={[styles.tripContextValue, { color: theme.text }]}>{selectedTrip ? `${selectedTrip.origin} → ${selectedTrip.destination}` : 'Select a trip above'}</Text>
+                <Text style={[styles.tripContextMeta, { color: theme.muted }]}>{selectedTrip ? `Currency: ${selectedTrip.currencyCode}` : 'Trip required'}</Text>
               </View>
 
               <Pressable accessibilityRole="button" disabled={saving || !selectedTrip} onPress={() => void handleSave()}
@@ -214,7 +215,7 @@ export default function ExpenseFormScreen() {
                 <Text style={styles.saveButtonText}>{saving ? 'Saving…' : params.expenseId ? 'Save changes' : 'Save expense'}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => router.back()} style={styles.cancelButton}>
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={[styles.cancelButtonText, { color: theme.muted }]}>Cancel</Text>
               </Pressable>
             </View>
           )}
@@ -224,49 +225,50 @@ export default function ExpenseFormScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
   safeArea: { flex: 1 },
   flex: { flex: 1 },
   content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 32, gap: 16 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  backButton: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#E9EFF5', alignItems: 'center', justifyContent: 'center' },
+  backButton: { width: 42, height: 42, borderRadius: 13, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
   topText: { flex: 1, gap: 3 },
   eyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
   title: { fontSize: 25, fontWeight: '900', letterSpacing: -0.6 },
   introCard: { borderWidth: 1, borderRadius: 16, padding: 15, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  introIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center' },
+  introIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
   introCopy: { flex: 1, gap: 4 },
   introTitle: { fontSize: 13, fontWeight: '900' },
   introDescription: { fontSize: 11, lineHeight: 16 },
   formCard: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 17 },
   sectionTitle: { fontSize: 16, fontWeight: '900' },
   field: { gap: 8 },
-  fieldLabel: { color: '#53657A', fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
+  fieldLabel: { color: theme.muted, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
   tripChoices: { gap: 8 },
-  tripChoice: { borderWidth: 1, borderColor: '#E2E8EF', borderRadius: 12, padding: 12, gap: 4, backgroundColor: '#FFFFFF' },
-  tripChoiceSelected: { borderColor: '#315F91', backgroundColor: '#EEF3F8' },
-  tripChoiceTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
-  tripChoiceMeta: { color: '#8290A3', fontSize: 10 },
-  tripChoiceTextSelected: { color: '#244C75' },
+  tripChoice: { borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 4, backgroundColor: theme.surface },
+  tripChoiceSelected: { borderColor: theme.primary, backgroundColor: theme.subtle },
+  tripChoiceTitle: { color: theme.text, fontSize: 12, fontWeight: '800' },
+  tripChoiceMeta: { color: theme.muted, fontSize: 10 },
+  tripChoiceTextSelected: { color: theme.primary },
   categoryChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  categoryChoice: { minHeight: 40, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: '#DCE4ED', backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 9 },
-  categoryChoiceSelected: { backgroundColor: '#244C75', borderColor: '#244C75' },
-  categoryChoiceText: { color: '#52647A', fontSize: 11, fontWeight: '800' },
-  categoryChoiceTextSelected: { color: '#FFFFFF' },
+  categoryChoice: { minHeight: 40, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, paddingHorizontal: 12, paddingVertical: 9 },
+  categoryChoiceSelected: { backgroundColor: theme.primary, borderColor: theme.primary },
+  categoryChoiceText: { color: theme.muted, fontSize: 11, fontWeight: '800' },
+  categoryChoiceTextSelected: { color: theme.primaryText },
   amountInput: { minHeight: 50, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 14 },
-  tripContext: { borderRadius: 12, backgroundColor: '#F0F4F8', padding: 13, gap: 4 },
-  tripContextLabel: { color: '#8290A3', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  tripContextValue: { color: '#24364D', fontSize: 12, fontWeight: '900' },
-  tripContextMeta: { color: '#718096', fontSize: 10 },
-  saveButton: { minHeight: 50, borderRadius: 12, backgroundColor: '#244C75', alignItems: 'center', justifyContent: 'center' },
-  saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  tripContext: { borderRadius: 12, backgroundColor: theme.subtle, padding: 13, gap: 4 },
+  tripContextLabel: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  tripContextValue: { color: theme.text, fontSize: 12, fontWeight: '900' },
+  tripContextMeta: { color: theme.muted, fontSize: 10 },
+  saveButton: { minHeight: 50, borderRadius: 12, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
+  saveButtonText: { color: theme.primaryText, fontSize: 13, fontWeight: '900' },
   cancelButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center' },
-  cancelButtonText: { color: '#718096', fontSize: 12, fontWeight: '800' },
+  cancelButtonText: { color: theme.muted, fontSize: 12, fontWeight: '800' },
   disabledButton: { opacity: 0.55 },
-  stateCard: { borderRadius: 16, backgroundColor: '#FFFFFF', padding: 22, alignItems: 'center', gap: 10 },
+  stateCard: { borderRadius: 16, backgroundColor: theme.surface, padding: 22, alignItems: 'center', gap: 10 },
   stateText: { fontSize: 12, textAlign: 'center' },
   emptyTitle: { fontSize: 15, fontWeight: '900' },
-  errorText: { color: '#A52D2D', fontSize: 12, textAlign: 'center' },
-  secondaryAction: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: '#EEF3F8' },
-  secondaryActionText: { color: '#315F91', fontSize: 12, fontWeight: '900' },
+  errorText: { color: theme.danger, fontSize: 12, textAlign: 'center' },
+  secondaryAction: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: theme.subtle },
+  secondaryActionText: { color: theme.primary, fontSize: 12, fontWeight: '900' },
 });
+}

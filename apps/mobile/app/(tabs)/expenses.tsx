@@ -45,6 +45,7 @@ export default function ExpensesScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
   const [selectedTripId, setSelectedTripId] = useState('');
@@ -100,93 +101,93 @@ export default function ExpensesScreen() {
           <Text style={[styles.title, { color: theme.heading }]}>Trip expenses</Text>
           <Text style={[styles.subtitle, { color: theme.muted }]}>Track the operating cost behind every journey.</Text>
         </View>
-        <View style={styles.headerIcon}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor="#315F91" size={23} /></View>
+        <View style={[styles.headerIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} /></View>
       </View>
 
       <View style={styles.categoryWrap}>
         {Object.values(CATEGORY_LABELS).map((label) => (
-          <View key={label} style={styles.category}><Text style={styles.categoryText}>{label}</Text></View>
+          <View key={label} style={[styles.category, { backgroundColor: theme.subtle }]}><Text style={[styles.categoryText, { color: theme.muted }]}>{label}</Text></View>
         ))}
       </View>
 
       {loading ? (
-        <View style={styles.stateCard}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trips and expenses…</Text></View>
+        <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trips and expenses…</Text></View>
       ) : loadError ? (
-        <View style={styles.stateCard}><Text style={styles.errorText}>{loadError}</Text></View>
+        <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><Text style={[styles.errorText, { color: theme.danger }]}>{loadError}</Text></View>
       ) : trips.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyIcon}><SymbolView name={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={24} /></View>
-          <Text style={styles.cardTitle}>Start with a trip</Text>
-          <Text style={styles.cardDescription}>Trip expenses must be linked to a trip. Create your first trip before recording fuel, tolls or other costs.</Text>
+        <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <View style={[styles.emptyIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={24} /></View>
+          <Text style={[styles.cardTitle, { color: theme.text }]}>Start with a trip</Text>
+          <Text style={[styles.cardDescription, { color: theme.muted }]}>Trip expenses must be linked to a trip. Create your first trip before recording fuel, tolls or other costs.</Text>
         </View>
       ) : (
         <>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Choose a trip</Text>
-            <Text style={styles.sectionHint}>{trips.length} trip{trips.length === 1 ? '' : 's'}</Text>
+            <Text style={[styles.sectionTitle, { color: theme.text }]}>Choose a trip</Text>
+            <Text style={[styles.sectionHint, { color: theme.muted }]}>{trips.length} trip{trips.length === 1 ? '' : 's'}</Text>
           </View>
           <View style={styles.tripPicker}>
             {trips.map((trip) => (
               <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: selectedTripId === trip.id }}
                 onPress={() => setSelectedTripId(trip.id)}
-                style={[styles.tripChoice, selectedTripId === trip.id && styles.tripChoiceSelected]}>
+                style={[styles.tripChoice, { backgroundColor: selectedTripId === trip.id ? theme.subtle : theme.surface, borderColor: selectedTripId === trip.id ? theme.primary : theme.line }]}>
                 <View style={styles.tripChoiceTop}>
-                  <Text style={[styles.tripChoiceTitle, selectedTripId === trip.id && styles.tripChoiceTitleSelected]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
-                  {selectedTripId === trip.id ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor="#315F91" size={18} /> : null}
+                  <Text style={[styles.tripChoiceTitle, { color: selectedTripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
+                  {selectedTripId === trip.id ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={18} /> : null}
                 </View>
-                <Text style={[styles.tripChoiceMeta, selectedTripId === trip.id && styles.tripChoiceMetaSelected]}>{formatDate(trip.tripDate)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+                <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{formatDate(trip.tripDate)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
               </Pressable>
             ))}
           </View>
 
           {selectedTrip ? (
             <>
-              <View style={styles.summaryCard}>
+              <View style={[styles.summaryCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                 <View style={styles.summaryCopy}>
-                  <Text style={styles.summaryLabel}>TOTAL TRIP EXPENSES</Text>
-                  <Text style={styles.summaryValue}>{formatMoney(totalExpenses, selectedTrip.currencyCode)}</Text>
-                  <Text style={styles.summaryCount}>{visibleExpenses.length} recorded expense{visibleExpenses.length === 1 ? '' : 's'}</Text>
+                  <Text style={[styles.summaryLabel, { color: theme.faint }]}>TOTAL TRIP EXPENSES</Text>
+                  <Text style={[styles.summaryValue, { color: theme.heading }]} >{formatMoney(totalExpenses, selectedTrip.currencyCode)}</Text>
+                  <Text style={[styles.summaryCount, { color: theme.muted }]} >{visibleExpenses.length} recorded expense{visibleExpenses.length === 1 ? '' : 's'}</Text>
                 </View>
-                <View style={styles.summaryIcon}><SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} tintColor="#315F91" size={23} /></View>
+                <View style={[styles.summaryIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' }} tintColor={theme.primary} size={23} /></View>
               </View>
 
-              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id } })} style={styles.addButton}>
-                <View style={styles.addIcon}><SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor="#FFFFFF" size={20} /></View>
+              <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id } })} style={[styles.addButton, { backgroundColor: theme.primary }]} >
+                <View style={[styles.addIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor={theme.primary} size={20} /></View>
                 <View style={styles.addCopy}>
-                  <Text style={styles.addTitle}>Add trip expense</Text>
-                  <Text style={styles.addSubtitle}>Diesel, toll, food, allowance and more</Text>
+                  <Text style={[styles.addTitle, { color: theme.primaryText }]}>Add trip expense</Text>
+                  <Text style={[styles.addSubtitle, { color: theme.primaryText }]}>Diesel, toll, food, allowance and more</Text>
                 </View>
-                <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor="#FFFFFF" size={18} />
+                <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.primaryText} size={18} />
               </Pressable>
 
               <View style={styles.historyHeader}>
-                <Text style={styles.sectionTitle}>Expense history</Text>
-                <Text style={styles.sectionHint}>{visibleExpenses.length} entries</Text>
+                <Text style={[styles.sectionTitle, { color: theme.text }]}>Expense history</Text>
+                <Text style={[styles.sectionHint, { color: theme.muted }]}>{visibleExpenses.length} entries</Text>
               </View>
               {visibleExpenses.length === 0 ? (
-                <View style={styles.emptyHistory}>
-                  <SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor="#8290A3" size={25} />
-                  <Text style={styles.emptyHistoryTitle}>No expenses yet</Text>
-                  <Text style={styles.cardDescription}>Add the first cost for this trip. It will be included in the trip’s operating expense total.</Text>
+                <View style={[styles.emptyHistory, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+                  <SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.faint} size={25} />
+                  <Text style={[styles.emptyHistoryTitle, { color: theme.text }]}>No expenses yet</Text>
+                  <Text style={[styles.cardDescription, { color: theme.muted }]}>Add the first cost for this trip. It will be included in the trip’s operating expense total.</Text>
                 </View>
               ) : visibleExpenses.map((expense) => (
                 <View key={expense.id} style={[styles.expenseCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                   <View style={styles.expenseTop}>
-                    <View style={styles.expenseIcon}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor="#315F91" size={17} /></View>
+                    <View style={[styles.expenseIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={17} /></View>
                     <View style={styles.expenseDetails}>
-                      <Text style={styles.expenseCategory}>{CATEGORY_LABELS[expense.category]}</Text>
-                      <Text style={styles.expenseDate}>{formatDate(expense.expenseDate)}{expense.note ? ` · ${expense.note}` : ''}</Text>
+                      <Text style={[styles.expenseCategory, { color: theme.text }]}>{CATEGORY_LABELS[expense.category]}</Text>
+                      <Text style={[styles.expenseDate, { color: theme.muted }]}>{formatDate(expense.expenseDate)}{expense.note ? ` · ${expense.note}` : ''}</Text>
                     </View>
-                    <Text style={styles.expenseAmount}>{formatMoney(expense.amountPaise, selectedTrip.currencyCode)}</Text>
+                    <Text style={[styles.expenseAmount, { color: theme.danger }]}>{formatMoney(expense.amountPaise, selectedTrip.currencyCode)}</Text>
                   </View>
-                  <View style={styles.expenseActions}>
-                    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id, expenseId: expense.id } })} style={styles.editButton}>
-                      <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor="#315F91" size={13} />
-                      <Text style={styles.editButtonText}>Edit</Text>
+                  <View style={[styles.expenseActions, { borderTopColor: theme.line }]} >
+                    <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id, expenseId: expense.id } })} style={[styles.editButton, { backgroundColor: theme.subtle }]} >
+                      <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor={theme.primary} size={13} />
+                      <Text style={[styles.editButtonText, { color: theme.primary }]}>Edit</Text>
                     </Pressable>
-                    <Pressable accessibilityRole="button" onPress={() => confirmDelete(expense)} style={styles.deleteButton}>
-                      <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor="#A33E36" size={13} />
-                      <Text style={styles.deleteButtonText}>Delete</Text>
+                    <Pressable accessibilityRole="button" onPress={() => confirmDelete(expense)} style={[styles.deleteButton, { backgroundColor: theme.subtle }]} >
+                      <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor={theme.danger} size={13} />
+                      <Text style={[styles.deleteButtonText, { color: theme.danger }]}>Delete</Text>
                     </Pressable>
                   </View>
                 </View>
@@ -199,7 +200,7 @@ export default function ExpensesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingHorizontal: 18, paddingTop: 20, paddingBottom: 36, gap: 15 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
@@ -207,52 +208,53 @@ const styles = StyleSheet.create({
   eyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
   title: { fontSize: 27, fontWeight: '900', letterSpacing: -0.6 },
   subtitle: { fontSize: 12, lineHeight: 18 },
-  headerIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: '#E9EFF5', alignItems: 'center', justifyContent: 'center' },
+  headerIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
   categoryWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  category: { backgroundColor: '#E9EEF4', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 },
-  categoryText: { color: '#52647A', fontSize: 9, fontWeight: '800' },
+  category: { backgroundColor: theme.subtle, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 },
+  categoryText: { color: theme.muted, fontSize: 9, fontWeight: '800' },
   sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 3 },
-  sectionTitle: { color: '#24364D', fontSize: 15, fontWeight: '900' },
-  sectionHint: { color: '#8290A3', fontSize: 10, fontWeight: '700' },
+  sectionTitle: { color: theme.text, fontSize: 15, fontWeight: '900' },
+  sectionHint: { color: theme.muted, fontSize: 10, fontWeight: '700' },
   tripPicker: { gap: 8 },
-  tripChoice: { minHeight: 62, justifyContent: 'center', backgroundColor: '#FFFFFF', borderRadius: 13, borderWidth: 1, borderColor: '#E4EAF0', paddingHorizontal: 13, paddingVertical: 10, gap: 5 },
-  tripChoiceSelected: { borderColor: '#315F91', backgroundColor: '#EEF3F8' },
+  tripChoice: { minHeight: 62, justifyContent: 'center', backgroundColor: theme.surface, borderRadius: 13, borderWidth: 1, borderColor: theme.line, paddingHorizontal: 13, paddingVertical: 10, gap: 5 },
+  tripChoiceSelected: { borderColor: theme.primary, backgroundColor: theme.subtle },
   tripChoiceTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  tripChoiceTitle: { flex: 1, color: '#24364D', fontSize: 12, fontWeight: '900' },
-  tripChoiceTitleSelected: { color: '#244C75' },
-  tripChoiceMeta: { color: '#8290A3', fontSize: 10 },
-  tripChoiceMetaSelected: { color: '#526F91' },
-  summaryCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  tripChoiceTitle: { flex: 1, color: theme.text, fontSize: 12, fontWeight: '900' },
+  tripChoiceTitleSelected: { color: theme.primary },
+  tripChoiceMeta: { color: theme.muted, fontSize: 10 },
+  tripChoiceMetaSelected: { color: theme.primary },
+  summaryCard: { backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.line, padding: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   summaryCopy: { flex: 1, gap: 4 },
-  summaryLabel: { color: '#8995A5', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  summaryValue: { color: '#182B43', fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
-  summaryCount: { color: '#718096', fontSize: 10, fontWeight: '700' },
-  summaryIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center' },
-  addButton: { minHeight: 76, borderRadius: 16, backgroundColor: '#244C75', paddingHorizontal: 15, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  addIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#3D6288', alignItems: 'center', justifyContent: 'center' },
+  summaryLabel: { color: theme.faint, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  summaryValue: { color: theme.heading, fontSize: 24, fontWeight: '900', letterSpacing: -0.5 },
+  summaryCount: { color: theme.muted, fontSize: 10, fontWeight: '700' },
+  summaryIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
+  addButton: { minHeight: 76, borderRadius: 16, backgroundColor: theme.primary, paddingHorizontal: 15, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  addIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
   addCopy: { flex: 1, gap: 4 },
-  addTitle: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
-  addSubtitle: { color: '#D7E2EE', fontSize: 10 },
+  addTitle: { color: theme.primaryText, fontSize: 13, fontWeight: '900' },
+  addSubtitle: { color: theme.primaryText, fontSize: 10 },
   historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
-  emptyHistory: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E9EDF2', borderRadius: 15, padding: 22, alignItems: 'center', gap: 9 },
-  emptyHistoryTitle: { color: '#24364D', fontSize: 14, fontWeight: '900' },
-  emptyCard: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#E9EDF2', borderRadius: 16, padding: 22, alignItems: 'center', gap: 10 },
-  emptyIcon: { width: 48, height: 48, borderRadius: 14, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center' },
-  cardTitle: { color: '#24364D', fontSize: 15, fontWeight: '900' },
-  cardDescription: { color: '#7D8999', fontSize: 11, lineHeight: 17, textAlign: 'center' },
-  stateCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 22, alignItems: 'center', gap: 9 },
+  emptyHistory: { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: 15, padding: 22, alignItems: 'center', gap: 9 },
+  emptyHistoryTitle: { color: theme.text, fontSize: 14, fontWeight: '900' },
+  emptyCard: { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: 16, padding: 22, alignItems: 'center', gap: 10 },
+  emptyIcon: { width: 48, height: 48, borderRadius: 14, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
+  cardTitle: { color: theme.text, fontSize: 15, fontWeight: '900' },
+  cardDescription: { color: theme.muted, fontSize: 11, lineHeight: 17, textAlign: 'center' },
+  stateCard: { backgroundColor: theme.surface, borderRadius: 16, padding: 22, alignItems: 'center', gap: 9 },
   stateText: { fontSize: 12 },
-  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  errorText: { color: theme.danger, fontSize: 12, lineHeight: 18, textAlign: 'center' },
   expenseCard: { borderWidth: 1, borderRadius: 14, padding: 14, gap: 11 },
   expenseTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  expenseIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center' },
+  expenseIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
   expenseDetails: { flex: 1, gap: 4 },
-  expenseCategory: { color: '#24364D', fontSize: 12, fontWeight: '900' },
-  expenseDate: { color: '#8290A3', fontSize: 10, lineHeight: 15 },
-  expenseAmount: { color: '#A33E36', fontSize: 13, fontWeight: '900' },
-  expenseActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 9 },
-  editButton: { minHeight: 38, paddingHorizontal: 12, borderRadius: 9, backgroundColor: '#EEF3F8', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  editButtonText: { color: '#315F91', fontSize: 10, fontWeight: '900' },
-  deleteButton: { minHeight: 38, paddingHorizontal: 12, borderRadius: 9, backgroundColor: '#FBEFEE', flexDirection: 'row', alignItems: 'center', gap: 6 },
-  deleteButtonText: { color: '#A33E36', fontSize: 10, fontWeight: '900' },
+  expenseCategory: { color: theme.text, fontSize: 12, fontWeight: '900' },
+  expenseDate: { color: theme.muted, fontSize: 10, lineHeight: 15 },
+  expenseAmount: { color: theme.danger, fontSize: 13, fontWeight: '900' },
+  expenseActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, borderTopWidth: 1, borderTopColor: theme.line, paddingTop: 9 },
+  editButton: { minHeight: 38, paddingHorizontal: 12, borderRadius: 9, backgroundColor: theme.subtle, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  editButtonText: { color: theme.primary, fontSize: 10, fontWeight: '900' },
+  deleteButton: { minHeight: 38, paddingHorizontal: 12, borderRadius: 9, backgroundColor: theme.subtle, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  deleteButtonText: { color: theme.danger, fontSize: 10, fontWeight: '900' },
 });
+}

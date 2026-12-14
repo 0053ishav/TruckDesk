@@ -29,6 +29,7 @@ export default function TripDetailsScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const params = useLocalSearchParams<{ tripId: string }>();
   const tripId = Array.isArray(params.tripId) ? params.tripId[0] : params.tripId;
   const [trips, setTrips] = useState<TripRecord[]>([]);
@@ -134,14 +135,14 @@ export default function TripDetailsScreen() {
     <View style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="#315F91" size={18} />
+          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={18} />
           <Text style={styles.backText}>Back to trips</Text>
         </Pressable>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
         <Text style={[styles.title, { color: theme.heading }]}>Trip details</Text>
         {loading ? (
           <View style={styles.loading}>
-            <ActivityIndicator color="#315F91" />
+            <ActivityIndicator color={theme.primary} />
             <Text style={styles.loadingText}>Loading trip details…</Text>
           </View>
         ) : loadError ? (
@@ -172,16 +173,17 @@ export default function TripDetailsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F9' },
+function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.page },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 12 },
   backButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
-  backText: { color: '#315F91', fontSize: 12, fontWeight: '800' },
-  eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  backText: { color: theme.primary, fontSize: 12, fontWeight: '800' },
+  eyebrow: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  title: { color: theme.heading, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   loading: { padding: 30, alignItems: 'center', gap: 10 },
-  loadingText: { color: '#718096', fontSize: 12, lineHeight: 18, textAlign: 'center' },
-  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
-  emptyCard: { backgroundColor: '#FFFFFF', borderRadius: 16, padding: 22, alignItems: 'center', gap: 8 },
-  emptyTitle: { color: '#24364D', fontSize: 14, fontWeight: '900' },
+  loadingText: { color: theme.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
+  errorText: { color: theme.danger, fontSize: 12, lineHeight: 18 },
+  emptyCard: { backgroundColor: theme.surface, borderRadius: 16, padding: 22, alignItems: 'center', gap: 8 },
+  emptyTitle: { color: theme.text, fontSize: 14, fontWeight: '900' },
 });
+}

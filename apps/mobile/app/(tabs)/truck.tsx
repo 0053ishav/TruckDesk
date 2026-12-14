@@ -29,10 +29,12 @@ function SettingsRow({
   value?: string;
   darkMode?: boolean;
 }) {
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
   return (
     <View style={styles.settingsRow}>
       <View style={styles.rowIcon}>
-        <SymbolView name={icon} tintColor="#536F91" size={19} />
+        <SymbolView name={icon} tintColor={theme.primary} size={19} />
       </View>
       <View style={styles.rowContent}>
         <Text style={[styles.rowTitle, darkMode && styles.darkText]}>{title}</Text>
@@ -52,6 +54,8 @@ function PreferenceChoices({ title, description, selected, options, onSelect, da
   onSelect: (value: string) => void;
   darkMode?: boolean;
 }) {
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
   return (
     <View style={styles.preferenceBlock}>
       <Text style={[styles.rowTitle, darkMode && styles.darkText]}>{title}</Text>
@@ -74,7 +78,8 @@ export default function TruckScreen() {
   const { session, signOut, isWorkspaceOwner } = useAuth();
   const preferences = usePreferences();
   const theme = useAppTheme();
-  const darkMode = theme.page === '#0D1722';
+  const darkMode = theme.isDark;
+  const styles = createStyles(theme);
   const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -116,7 +121,7 @@ export default function TruckScreen() {
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <View style={styles.sectionHeading}>
           <View style={styles.sectionIcon}>
-            <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={22} />
+            <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={22} />
           </View>
           <View style={styles.sectionHeadingText}>
             <Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Truck & driver profile</Text>
@@ -130,12 +135,12 @@ export default function TruckScreen() {
         </View>
 
         {loading ? (
-          <View style={styles.loading}><ActivityIndicator color="#315F91" /><Text style={[styles.loadingText, darkMode && styles.darkMuted]}>Loading profile…</Text></View>
+          <View style={styles.loading}><ActivityIndicator color={theme.primary} /><Text style={[styles.loadingText, darkMode && styles.darkMuted]}>Loading profile…</Text></View>
         ) : profile ? (
           <View style={[styles.profileSummary, darkMode && styles.darkSubtle]}>
             <View style={styles.registrationRow}>
               <Text style={[styles.profileRegistration, darkMode && styles.darkText]}>{profile.registrationNumber}</Text>
-              <SymbolView name={{ ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' }} tintColor="#25845B" size={17} />
+              <SymbolView name={{ ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' }} tintColor={theme.success} size={17} />
             </View>
             {profile.nickname ? <Text style={[styles.profileNickname, darkMode && styles.darkMuted]}>{profile.nickname}</Text> : null}
             <View style={styles.profileDivider} />
@@ -154,9 +159,9 @@ export default function TruckScreen() {
           onPress={() => router.push('/truck-profile')}
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
         >
-          <SymbolView name={{ ios: 'arrow.up.right.square', android: 'open_in_new', web: 'open_in_new' }} tintColor="#FFFFFF" size={16} />
+          <SymbolView name={{ ios: 'arrow.up.right.square', android: 'open_in_new', web: 'open_in_new' }} tintColor={theme.primaryText} size={16} />
           <Text style={styles.primaryButtonText}>{profile ? 'Open truck profile' : 'Add truck profile'}</Text>
-          <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor="#FFFFFF" size={16} />
+          <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.primaryText} size={16} />
         </Pressable>
       </View>
 
@@ -204,60 +209,62 @@ export default function TruckScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F9' },
-  darkScreen: { backgroundColor: '#0B1421' },
-  darkCard: { backgroundColor: '#111E2E', borderColor: '#29394B' },
-  darkSubtle: { backgroundColor: '#18283A' },
-  darkText: { color: '#E4EBF3' },
-  darkMuted: { color: '#9AABC0' },
+function createStyles(theme: ReturnType<typeof useAppTheme>) {
+  return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.page },
+  darkScreen: { backgroundColor: theme.page },
+  darkCard: { backgroundColor: theme.surface, borderColor: theme.line },
+  darkSubtle: { backgroundColor: theme.subtle },
+  darkText: { color: theme.text },
+  darkMuted: { color: theme.muted },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 14 },
-  eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
-  subtitle: { color: '#718096', fontSize: 13, lineHeight: 20, marginBottom: 2 },
-  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
-  section: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: '#E4EAF1', padding: 15, gap: 13 },
+  eyebrow: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  title: { color: theme.heading, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  subtitle: { color: theme.muted, fontSize: 13, lineHeight: 20, marginBottom: 2 },
+  errorText: { color: theme.danger, fontSize: 12, lineHeight: 18 },
+  section: { backgroundColor: theme.surface, borderRadius: 17, borderWidth: 1, borderColor: theme.line, padding: 15, gap: 13 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  sectionIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: '#EAF1F8', alignItems: 'center', justifyContent: 'center' },
+  sectionIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
   sectionHeadingText: { flex: 1, gap: 3 },
-  sectionTitle: { color: '#24364D', fontSize: 14, fontWeight: '900' },
-  sectionSubtitle: { color: '#8A97A8', fontSize: 10 },
+  sectionTitle: { color: theme.text, fontSize: 14, fontWeight: '900' },
+  sectionSubtitle: { color: theme.muted, fontSize: 10 },
   statusTag: { borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5 },
-  savedTag: { backgroundColor: '#E8F4EC' },
-  setupTag: { backgroundColor: '#FFF4E4' },
+  savedTag: { backgroundColor: theme.subtle },
+  setupTag: { backgroundColor: theme.subtle },
   statusTagText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
-  savedTagText: { color: '#23734F' },
-  setupTagText: { color: '#98651E' },
+  savedTagText: { color: theme.success },
+  setupTagText: { color: theme.warning },
   loading: { minHeight: 66, alignItems: 'center', justifyContent: 'center', gap: 7 },
-  loadingText: { color: '#718096', fontSize: 11 },
-  profileSummary: { backgroundColor: '#F7F9FC', borderRadius: 12, padding: 13, gap: 4 },
+  loadingText: { color: theme.muted, fontSize: 11 },
+  profileSummary: { backgroundColor: theme.subtle, borderRadius: 12, padding: 13, gap: 4 },
   registrationRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  profileRegistration: { color: '#172B43', fontSize: 18, fontWeight: '900', letterSpacing: 0.3 },
-  profileNickname: { color: '#718096', fontSize: 11 },
-  profileDivider: { height: 1, backgroundColor: '#E7ECF2', marginVertical: 7 },
-  profileMetaLabel: { color: '#8995A5', fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  profileDriver: { color: '#24364D', fontSize: 13, fontWeight: '800' },
-  profilePhone: { color: '#718096', fontSize: 10 },
-  emptyProfile: { backgroundColor: '#F7F9FC', borderRadius: 12, padding: 13 },
-  rowDescription: { color: '#8491A1', fontSize: 10, lineHeight: 15 },
-  primaryButton: { minHeight: 47, backgroundColor: '#244C75', borderRadius: 11, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
-  primaryButtonText: { color: '#FFFFFF', fontSize: 11, fontWeight: '900', flex: 1 },
+  profileRegistration: { color: theme.heading, fontSize: 18, fontWeight: '900', letterSpacing: 0.3 },
+  profileNickname: { color: theme.muted, fontSize: 11 },
+  profileDivider: { height: 1, backgroundColor: theme.line, marginVertical: 7 },
+  profileMetaLabel: { color: theme.faint, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+  profileDriver: { color: theme.text, fontSize: 13, fontWeight: '800' },
+  profilePhone: { color: theme.muted, fontSize: 10 },
+  emptyProfile: { backgroundColor: theme.subtle, borderRadius: 12, padding: 13 },
+  rowDescription: { color: theme.muted, fontSize: 10, lineHeight: 15 },
+  primaryButton: { minHeight: 47, backgroundColor: theme.primary, borderRadius: 11, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
+  primaryButtonText: { color: theme.primaryText, fontSize: 11, fontWeight: '900', flex: 1 },
   pressed: { opacity: 0.78 },
-  settingsGroup: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', paddingHorizontal: 14, paddingVertical: 12, gap: 0 },
-  groupTitle: { color: '#8290A3', fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginBottom: 5 },
-  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 64, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: '#F0F2F5' },
-  preferenceBlock: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: '#F0F2F5', gap: 6 },
+  settingsGroup: { backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.line, paddingHorizontal: 14, paddingVertical: 12, gap: 0 },
+  groupTitle: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginBottom: 5 },
+  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 64, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.line },
+  preferenceBlock: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: theme.line, gap: 6 },
   preferenceOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 5 },
-  preferenceOption: { borderWidth: 1, borderColor: '#E1E7EE', backgroundColor: '#F7F9FC', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 },
-  preferenceOptionSelected: { borderColor: '#315F91', backgroundColor: '#EAF1F8' },
-  preferenceOptionText: { color: '#718096', fontSize: 10, fontWeight: '800' },
-  preferenceOptionTextSelected: { color: '#244C75' },
+  preferenceOption: { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.subtle, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 },
+  preferenceOptionSelected: { borderColor: theme.primary, backgroundColor: theme.subtle },
+  preferenceOptionText: { color: theme.muted, fontSize: 10, fontWeight: '800' },
+  preferenceOptionTextSelected: { color: theme.primary },
   rowIcon: { width: 30, alignItems: 'center' },
   rowContent: { flex: 1, gap: 3 },
-  rowTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
-  rowValue: { color: '#718096', fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
-  aboutNote: { color: '#7D8999', fontSize: 10, lineHeight: 16, paddingTop: 9 },
-  accountEmail: { color: '#24364D', fontSize: 12, fontWeight: '700', paddingVertical: 10 },
-  signOutButton: { minHeight: 44, borderWidth: 1, borderColor: '#E4B9B5', borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
-  signOutButtonText: { color: '#A52D2D', fontSize: 11, fontWeight: '900' },
-});
+  rowTitle: { color: theme.text, fontSize: 12, fontWeight: '800' },
+  rowValue: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
+  aboutNote: { color: theme.muted, fontSize: 10, lineHeight: 16, paddingTop: 9 },
+  accountEmail: { color: theme.text, fontSize: 12, fontWeight: '700', paddingVertical: 10 },
+  signOutButton: { minHeight: 44, borderWidth: 1, borderColor: theme.danger, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
+  signOutButtonText: { color: theme.danger, fontSize: 11, fontWeight: '900' },
+  });
+}

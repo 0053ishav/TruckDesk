@@ -1,5 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { Tabs } from 'expo-router';
+import { Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAppTheme } from '@/lib/theme';
 
@@ -13,6 +14,20 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.faint,
+        tabBarButton: (props) => {
+          const { ref, ...pressableProps } = props;
+          void ref;
+          return (
+            <Pressable
+              {...pressableProps}
+              android_ripple={{ color: 'transparent' }}
+              style={({ pressed }) => [
+                pressableProps.style,
+                { opacity: pressed ? 0.68 : 1 },
+              ]}
+            />
+          );
+        },
         tabBarStyle: {
           backgroundColor: theme.surface,
           borderTopColor: theme.line,

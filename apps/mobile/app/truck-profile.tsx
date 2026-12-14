@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useSQLiteContext } from 'expo-sqlite';
+import { useAppTheme } from '@/lib/theme';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import {
@@ -57,6 +58,8 @@ function Field({
   keyboardType?: 'default' | 'phone-pad';
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
 }) {
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
   return (
     <View style={styles.field}>
       <Text style={styles.label}>{label}{optional ? ' · OPTIONAL' : ''}</Text>
@@ -64,7 +67,7 @@ function Field({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#A0AAB7"
+        placeholderTextColor={theme.faint}
         style={[styles.input, multiline && styles.multiline]}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize}
@@ -78,6 +81,8 @@ function Field({
 
 export default function TruckProfileScreen() {
   const database = useSQLiteContext();
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
   const { showAlert } = useAppAlert();
   const [form, setForm] = useState<TruckDriverProfileInput>(emptyForm);
   const [loading, setLoading] = useState(true);
@@ -255,13 +260,13 @@ export default function TruckProfileScreen() {
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="#315F91" size={18} />
+          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={18} />
           <Text style={styles.backText}>Settings</Text>
         </Pressable>
 
         <View style={styles.hero}>
           <View style={styles.heroIcon}>
-            <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={27} />
+            <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={27} />
           </View>
           <Text style={styles.eyebrow}>VEHICLE & DRIVER</Text>
           <Text style={styles.title}>Truck profile</Text>
@@ -272,14 +277,14 @@ export default function TruckProfileScreen() {
 
         {loading ? (
           <View style={styles.loading}>
-            <ActivityIndicator color="#315F91" />
+            <ActivityIndicator color={theme.primary} />
             <Text style={styles.loadingText}>Loading truck profile…</Text>
           </View>
         ) : (
           <>
             <View style={styles.formCard}>
               <View style={styles.sectionHeading}>
-                <SymbolView name={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={20} />
+                <SymbolView name={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={20} />
                 <View style={styles.sectionHeadingText}>
                   <Text style={styles.sectionTitle}>Truck details</Text>
                   <Text style={styles.sectionSubtitle}>Vehicle identification and notes</Text>
@@ -311,7 +316,7 @@ export default function TruckProfileScreen() {
 
             <View style={styles.formCard}>
               <View style={styles.sectionHeading}>
-                <SymbolView name={{ ios: 'person.crop.circle.fill', android: 'person', web: 'person' }} tintColor="#315F91" size={20} />
+                <SymbolView name={{ ios: 'person.crop.circle.fill', android: 'person', web: 'person' }} tintColor={theme.primary} size={20} />
                 <View style={styles.sectionHeadingText}>
                   <Text style={styles.sectionTitle}>Driver details</Text>
                   <Text style={styles.sectionSubtitle}>Primary driver assigned to this truck</Text>
@@ -346,7 +351,7 @@ export default function TruckProfileScreen() {
 
             <View style={styles.formCard}>
               <View style={styles.sectionHeading}>
-                <SymbolView name={{ ios: 'person.2.fill', android: 'groups', web: 'groups' }} tintColor="#315F91" size={20} />
+                <SymbolView name={{ ios: 'person.2.fill', android: 'groups', web: 'groups' }} tintColor={theme.primary} size={20} />
                 <View style={styles.sectionHeadingText}>
                   <Text style={styles.sectionTitle}>Saved drivers</Text>
                   <Text style={styles.sectionSubtitle}>Select one of these drivers when creating a trip</Text>
@@ -356,7 +361,7 @@ export default function TruckProfileScreen() {
                 <View key={driver.id} style={styles.driverEntry}>
                   <View style={styles.driverRow}>
                     <View style={styles.driverAvatar}>
-                      <SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} tintColor="#315F91" size={16} />
+                      <SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} tintColor={theme.primary} size={16} />
                     </View>
                     <View style={styles.driverRowText}>
                       <Text style={styles.driverName}>{driver.name}</Text>
@@ -413,7 +418,7 @@ export default function TruckProfileScreen() {
               <View style={styles.saveStatus}>
                 <SymbolView
                   name={{ ios: saved ? 'checkmark.circle.fill' : 'pencil.circle.fill', android: saved ? 'check_circle' : 'edit', web: saved ? 'check_circle' : 'edit' }}
-                  tintColor={saved ? '#23734F' : '#9A6A24'}
+                  tintColor={saved ? theme.success : theme.warning}
                   size={17}
                 />
                 <Text style={saved ? styles.savedText : styles.unsavedText}>
@@ -436,50 +441,52 @@ export default function TruckProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F9' },
+function createStyles(theme: ReturnType<typeof useAppTheme>) {
+  return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: theme.page },
   content: { padding: 20, paddingTop: 18, paddingBottom: 40, gap: 14 },
   backButton: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 38, alignSelf: 'flex-start', paddingRight: 12 },
-  backText: { color: '#315F91', fontSize: 12, fontWeight: '800' },
+  backText: { color: theme.primary, fontSize: 12, fontWeight: '800' },
   hero: { alignItems: 'flex-start', gap: 7, paddingTop: 5, paddingBottom: 5 },
-  heroIcon: { width: 54, height: 54, borderRadius: 16, backgroundColor: '#E7F0F9', alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
-  eyebrow: { color: '#8290A3', fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
-  title: { color: '#14243A', fontSize: 27, fontWeight: '900', letterSpacing: -0.5 },
-  subtitle: { color: '#718096', fontSize: 12, lineHeight: 19 },
-  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
+  heroIcon: { width: 54, height: 54, borderRadius: 16, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  eyebrow: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
+  title: { color: theme.heading, fontSize: 27, fontWeight: '900', letterSpacing: -0.5 },
+  subtitle: { color: theme.muted, fontSize: 12, lineHeight: 19 },
+  errorText: { color: theme.danger, fontSize: 12, lineHeight: 18 },
   loading: { padding: 30, alignItems: 'center', gap: 10 },
-  loadingText: { color: '#718096', fontSize: 12 },
-  formCard: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: '#E5EAF0', padding: 16, gap: 15 },
+  loadingText: { color: theme.muted, fontSize: 12 },
+  formCard: { backgroundColor: theme.surface, borderRadius: 17, borderWidth: 1, borderColor: theme.line, padding: 16, gap: 15 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 2 },
   sectionHeadingText: { flex: 1, gap: 3 },
-  sectionTitle: { color: '#24364D', fontSize: 15, fontWeight: '900' },
-  sectionSubtitle: { color: '#8A97A8', fontSize: 10 },
+  sectionTitle: { color: theme.text, fontSize: 15, fontWeight: '900' },
+  sectionSubtitle: { color: theme.muted, fontSize: 10 },
   field: { gap: 6 },
-  label: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  input: { minHeight: 47, borderWidth: 1, borderColor: '#E1E7EE', borderRadius: 11, paddingHorizontal: 12, color: '#1D3048', backgroundColor: '#FBFCFD', fontSize: 13 },
+  label: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  input: { minHeight: 47, borderWidth: 1, borderColor: theme.line, borderRadius: 11, paddingHorizontal: 12, color: theme.text, backgroundColor: theme.input, fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
-  driverProfileHint: { color: '#8290A3', fontSize: 10, lineHeight: 15 },
-  driverEntry: { gap: 8, borderBottomWidth: 1, borderBottomColor: '#EEF1F5', paddingBottom: 10 },
+  driverProfileHint: { color: theme.muted, fontSize: 10, lineHeight: 15 },
+  driverEntry: { gap: 8, borderBottomWidth: 1, borderBottomColor: theme.line, paddingBottom: 10 },
   driverRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 5 },
-  driverAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: '#E7F0F9', alignItems: 'center', justifyContent: 'center' },
+  driverAvatar: { width: 34, height: 34, borderRadius: 17, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
   driverRowText: { flex: 1, gap: 2 },
-  driverName: { color: '#34475E', fontSize: 12, fontWeight: '800' },
-  driverMeta: { color: '#8290A3', fontSize: 10, lineHeight: 14 },
+  driverName: { color: theme.text, fontSize: 12, fontWeight: '800' },
+  driverMeta: { color: theme.muted, fontSize: 10, lineHeight: 14 },
   driverAction: { minHeight: 36, justifyContent: 'center', paddingHorizontal: 7 },
-  driverEditText: { color: '#315F91', fontSize: 10, fontWeight: '900' },
-  driverDeleteText: { color: '#B23B3B', fontSize: 10, fontWeight: '900' },
+  driverEditText: { color: theme.primary, fontSize: 10, fontWeight: '900' },
+  driverDeleteText: { color: theme.danger, fontSize: 10, fontWeight: '900' },
   driverEditActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   cancelDriverButton: { minHeight: 44, paddingHorizontal: 12, alignItems: 'center', justifyContent: 'center' },
-  cancelDriverText: { color: '#53657A', fontSize: 11, fontWeight: '800' },
-  addDriverButton: { minHeight: 44, borderRadius: 10, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
-  addDriverButtonText: { color: '#315F91', fontSize: 11, fontWeight: '900' },
-  addDriverForm: { gap: 12, borderWidth: 1, borderColor: '#E7EDF3', borderRadius: 12, padding: 12, backgroundColor: '#F8FAFC' },
-  addDriverHeading: { color: '#24364D', fontSize: 13, fontWeight: '900' },
+  cancelDriverText: { color: theme.muted, fontSize: 11, fontWeight: '800' },
+  addDriverButton: { minHeight: 44, borderRadius: 10, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 12 },
+  addDriverButtonText: { color: theme.primary, fontSize: 11, fontWeight: '900' },
+  addDriverForm: { gap: 12, borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, backgroundColor: theme.subtle },
+  addDriverHeading: { color: theme.text, fontSize: 13, fontWeight: '900' },
   footer: { gap: 12 },
   saveStatus: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  savedText: { color: '#327052', fontSize: 11, fontWeight: '700' },
-  unsavedText: { color: '#8A6A35', fontSize: 11, fontWeight: '700' },
-  saveButton: { backgroundColor: '#244C75', minHeight: 49, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, borderRadius: 12 },
-  saveButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  savedText: { color: theme.success, fontSize: 11, fontWeight: '700' },
+  unsavedText: { color: theme.warning, fontSize: 11, fontWeight: '700' },
+  saveButton: { backgroundColor: theme.primary, minHeight: 49, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, borderRadius: 12 },
+  saveButtonText: { color: theme.primaryText, fontSize: 12, fontWeight: '900' },
   saveButtonDisabled: { opacity: 0.6 },
-});
+  });
+}
