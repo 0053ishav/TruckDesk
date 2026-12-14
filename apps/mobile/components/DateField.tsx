@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View, useColorScheme } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
+import { useAppTheme } from '@/lib/theme';
 
 function parseDate(value: string): Date {
   const [year, month, day] = value.slice(0, 10).split('-').map(Number);
@@ -32,19 +33,22 @@ export function DateField({
   onChange: (value: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const colorScheme = useColorScheme();
+  const theme = useAppTheme();
+  const pickerThemeVariant = colorScheme === 'dark' ? 'dark' : 'light';
   const selectedDate = parseDate(value);
 
   return (
     <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
+      <Text style={[styles.label, { color: theme.muted }]}>{label}</Text>
       {Platform.OS === 'ios' ? (
-        <View style={styles.iosPicker}>
+        <View style={[styles.iosPicker, { backgroundColor: theme.input, borderColor: theme.line }]}>
           <DateTimePicker
             value={selectedDate}
             mode="date"
             display="compact"
-            accentColor="#315F91"
-            themeVariant="light"
+            accentColor={theme.primary}
+            themeVariant={pickerThemeVariant}
             onValueChange={(_, date) => {
               if (date) onChange(toDateString(date));
             }}
@@ -56,23 +60,23 @@ export function DateField({
             accessibilityRole="button"
             accessibilityLabel={`${label}: ${displayDate(value)}. Choose date`}
             onPress={() => setOpen(true)}
-            style={styles.trigger}
+            style={[styles.trigger, { backgroundColor: theme.input, borderColor: theme.line }]}
           >
             <SymbolView
               name={{ ios: 'calendar', android: 'event' }}
-              tintColor="#315F91"
+              tintColor={theme.primary}
               size={18}
             />
-            <Text style={styles.value}>{displayDate(value)}</Text>
-            <Text style={styles.hint}>CHANGE</Text>
+            <Text style={[styles.value, { color: theme.text }]}>{displayDate(value)}</Text>
+            <Text style={[styles.hint, { color: theme.primary }]}>CHANGE</Text>
           </Pressable>
           {open ? (
             <DateTimePicker
               value={selectedDate}
               mode="date"
               presentation="dialog"
-              accentColor="#315F91"
-              themeVariant="light"
+              accentColor={theme.primary}
+              themeVariant={pickerThemeVariant}
               onValueChange={(_, date) => {
                 setOpen(false);
                 if (date) onChange(toDateString(date));
