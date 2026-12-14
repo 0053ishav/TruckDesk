@@ -13,23 +13,24 @@ export function AuthScreen({ mode }: AuthScreenProps) {
   return (
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <View style={styles.container}>
-        <View style={styles.authContent}>
+        <View style={styles.authStage}>
           <AuthView mode={mode} isDismissible={false} />
-          <Pressable
-            accessibilityRole="link"
-            onPress={() =>
-              isSignUp ? router.replace("/login") : router.push("/sign-up")
-            }
-            style={styles.accountLink}
-          >
-            <Text style={styles.linkPrompt}>
-              {isSignUp ? "Already have an account? " : "New to Truck Desk? "}
-            </Text>
-            <Text style={styles.linkAction}>
-              {isSignUp ? "Sign in" : "Create account"}
-            </Text>
-          </Pressable>
         </View>
+
+        <Pressable
+          accessibilityRole="link"
+          onPress={() =>
+            isSignUp ? router.replace("/login") : router.push("/sign-up")
+          }
+          style={styles.accountLink}
+        >
+          <Text style={styles.linkPrompt}>
+            {isSignUp ? "Already have an account? " : "New to Truck Desk? "}
+          </Text>
+          <Text style={styles.linkAction}>
+            {isSignUp ? "Sign in" : "Create account"}
+          </Text>
+        </Pressable>
       </View>
     </SafeAreaView>
   );
@@ -43,23 +44,23 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     width: "100%",
-    alignItems: "center",
-    justifyContent: "center",
+    alignItems: "stretch",
     paddingHorizontal: 16,
   },
-  authContent: {
+  authStage: {
+    flex: 1,
     width: "100%",
     maxWidth: 480,
-    alignItems: "center",
-    justifyContent: "center",
+    alignSelf: "center",
   },
   accountLink: {
+    minHeight: 52,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 16,
+    alignSelf: "center",
+    paddingVertical: 14,
     paddingHorizontal: 12,
-    marginTop: 4,
   },
   linkPrompt: {
     color: "#52697D",
