@@ -152,7 +152,7 @@ export default function HomeScreen() {
           <Text style={[styles.brand, { color: theme.primary }]}>TRUCK DESK</Text>
           <Text style={[styles.headerSubtitle, { color: theme.muted }]}>OWNER WORKSPACE</Text>
         </View>
-        <Link href="/(tabs)/truck" asChild>
+        <Link href="/truck-profile" asChild>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Open truck profile"
