@@ -355,7 +355,7 @@ export function TripCard({
         {!expanded ? (
           <View style={[styles.tripSummaryFooter, themed.tripSummaryFooter]}>
             <Text style={[styles.tripSummaryAction, themed.tripSummaryAction]}>View trip details</Text>
-            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor="#315F91" size={17} />
+            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.primary} size={17} />
           </View>
         ) : null}
       </Pressable>
@@ -750,9 +750,9 @@ const styles = StyleSheet.create({
   tripNumber: { color: '#244C75', fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
   tripSummaryRoute: { flex: 1, justifyContent: 'space-between', gap: 10 },
   tripSummaryPlace: { fontSize: 14, fontWeight: '900' },
-  routePanel: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F5F8FC', borderRadius: 12, borderWidth: 1, borderColor: '#EAF0F6', paddingHorizontal: 12, paddingVertical: 10, minHeight: 72 },
+  routePanel: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.subtle, borderRadius: 12, borderWidth: 1, borderColor: theme.line, paddingHorizontal: 12, paddingVertical: 10, minHeight: 72 },
   routeIconRail: { width: 18, alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', paddingVertical: 3 },
-  routeRailLine: { width: 2, flex: 1, backgroundColor: '#C8D7E6', marginVertical: 3, borderRadius: 2 },
+  routeRailLine: { width: 2, flex: 1, backgroundColor: theme.line, marginVertical: 3, borderRadius: 2 },
   routeLabelColumn: { justifyContent: 'space-between', alignSelf: 'stretch', alignItems: 'flex-end' },
   routeEndpointLabel: { color: '#96A2B1', fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
   statusPill: { borderRadius: 20, paddingHorizontal: 9, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 5 },
