@@ -124,6 +124,10 @@ export function TripCard({
   const active = trip.status === 'in_progress';
   const themed = {
     tripNumberWrap: { backgroundColor: theme.subtle },
+    activePill: { backgroundColor: theme.subtle },
+    completedPill: { backgroundColor: theme.subtle },
+    activeText: { color: theme.success },
+    completedText: { color: theme.muted },
     tripNumber: { color: theme.primary },
     tripSummaryPlace: { color: theme.text },
     routePanel: { backgroundColor: theme.subtle, borderColor: theme.line },
@@ -298,13 +302,13 @@ export function TripCard({
             <SymbolView name={{ ios: 'number', android: 'tag', web: 'tag' }} tintColor={theme.primary} size={13} />
             <Text style={[styles.tripNumber, themed.tripNumber]}>TRIP {tripNumber}</Text>
           </View>
-          <View style={[styles.statusPill, active ? styles.activePill : styles.completedPill]}>
+          <View style={[styles.statusPill, active ? styles.activePill : styles.completedPill, active ? themed.activePill : themed.completedPill]}>
             <SymbolView
               name={{ ios: active ? 'arrow.trianglehead.2.clockwise.rotate.90' : 'checkmark.circle.fill', android: active ? 'local_shipping' : 'check_circle', web: active ? 'local_shipping' : 'check_circle' }}
               tintColor={active ? theme.success : theme.muted}
               size={12}
             />
-            <Text style={[styles.statusText, active ? styles.activeText : styles.completedText]}>
+            <Text style={[styles.statusText, active ? styles.activeText : styles.completedText, active ? themed.activeText : themed.completedText]}>
               {active ? 'IN PROGRESS' : 'COMPLETED'}
             </Text>
           </View>
@@ -335,7 +339,7 @@ export function TripCard({
           </View>
           <View style={[styles.tripMetricTile, styles.tripFreightTile, themed.tripFreightTile]}>
             <View style={styles.metricIconRow}>
-              <SymbolView name={{ ios: 'indianrupeesign.circle', android: 'payments', web: 'payments' }} tintColor="#315F91" size={14} />
+              <SymbolView name={{ ios: 'indianrupeesign.circle', android: 'payments', web: 'payments' }} tintColor={theme.primary} size={14} />
               <Text style={[styles.tripSummaryLabel, themed.tripSummaryLabel]}>AGREED FREIGHT</Text>
             </View>
             <Text style={[styles.tripSummaryFreight, themed.tripSummaryFreight]}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
@@ -404,17 +408,17 @@ export function TripCard({
               accessibilityRole="button"
               accessibilityState={{ selected: collectionType === 'advance' }}
               onPress={() => setCollectionType('advance')}
-              style={[styles.collectionTypeChoice, collectionType === 'advance' && styles.collectionTypeChoiceSelected]}
+              style={[styles.collectionTypeChoice, themed.collectionTypeChoice, collectionType === 'advance' && { backgroundColor: theme.primary, borderColor: theme.primary }]}
             >
-              <Text style={[styles.collectionTypeChoiceText, collectionType === 'advance' && styles.collectionTypeChoiceTextSelected]}>Advance</Text>
+              <Text style={[styles.collectionTypeChoiceText, themed.collectionTypeChoiceText, collectionType === 'advance' && { color: theme.primaryText }]}>Advance</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               accessibilityState={{ selected: collectionType === 'subsequent' }}
               onPress={() => setCollectionType('subsequent')}
-              style={[styles.collectionTypeChoice, collectionType === 'subsequent' && styles.collectionTypeChoiceSelected]}
+              style={[styles.collectionTypeChoice, themed.collectionTypeChoice, collectionType === 'subsequent' && { backgroundColor: theme.primary, borderColor: theme.primary }]}
             >
-              <Text style={[styles.collectionTypeChoiceText, collectionType === 'subsequent' && styles.collectionTypeChoiceTextSelected]}>Subsequent</Text>
+              <Text style={[styles.collectionTypeChoiceText, themed.collectionTypeChoiceText, collectionType === 'subsequent' && { color: theme.primaryText }]}>Subsequent</Text>
             </Pressable>
           </View>
           <FormField label={`AMOUNT RECEIVED (${trip.currencyCode})`} value={collectionAmount} onChangeText={setCollectionAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 15000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 15000.125" : "e.g. 15000.00"} keyboardType="decimal-pad" />
@@ -424,7 +428,7 @@ export function TripCard({
             accessibilityRole="button"
             disabled={savingCollection}
             onPress={() => void handleSaveCollection()}
-            style={[styles.saveButton, savingCollection && styles.disabledButton]}
+            style={[styles.saveButton, { backgroundColor: theme.success }, savingCollection && styles.disabledButton]}
           >
             <Text style={styles.saveButtonText}>{savingCollection ? 'Saving collection…' : 'Save collection'}</Text>
           </Pressable>
@@ -525,7 +529,7 @@ export function TripCard({
                     <FormField label={`AMOUNT PAID (${trip.currencyCode})`} value={paymentAmount} onChangeText={setPaymentAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 5000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 5000.125" : "e.g. 5000.00"} keyboardType="decimal-pad" />
                     <DateField label="PAYMENT DATE" value={paymentDate} onChange={setPaymentDate} />
                     <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
-                    <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPaymentForm()} style={[styles.saveButton, savingPayment && styles.disabledButton]}>
+                    <Pressable accessibilityRole="button" disabled={savingPayment} onPress={() => void handleAddSettlementPaymentForm()} style={[styles.saveButton, { backgroundColor: theme.success }, savingPayment && styles.disabledButton]}>
                       <Text style={styles.saveButtonText}>{savingPayment ? 'Saving payment…' : 'Save driver payment'}</Text>
                     </Pressable>
                   </View>
@@ -550,7 +554,7 @@ export function TripCard({
             <Text style={[styles.formTitle, themed.formTitle]}>{settlement ? 'Update agreed payment' : 'Agreed driver trip payment'}</Text>
             <FormField label={`AMOUNT DUE (${trip.currencyCode})`} value={dueAmount} onChangeText={setDueAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 8000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 8000.125" : "e.g. 8000.00"} keyboardType="decimal-pad" />
             <FormField label="NOTE · OPTIONAL" value={settlementNote} onChangeText={setSettlementNote} placeholder="Agreed trip payment details" />
-            <Pressable accessibilityRole="button" disabled={savingSettlement} onPress={() => void handleSaveSettlementForm()} style={[styles.saveButton, savingSettlement && styles.disabledButton]}>
+            <Pressable accessibilityRole="button" disabled={savingSettlement} onPress={() => void handleSaveSettlementForm()} style={[styles.saveButton, { backgroundColor: theme.success }, savingSettlement && styles.disabledButton]}>
               <Text style={styles.saveButtonText}>{savingSettlement ? 'Saving…' : 'Save amount due'}</Text>
             </Pressable>
           </View>
@@ -665,8 +669,8 @@ export default function TripsScreen() {
         <Text style={[styles.eyebrow, themed.eyebrow]}>OPERATIONS</Text>
         <Text style={[styles.title, { color: theme.heading }]}>Trips</Text>
         <Text style={[styles.subtitle, themed.subtitle]}>Your active journeys and completed trip history.</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={styles.newTripButton}>
-          <Text style={styles.newTripButtonText}>+  New trip</Text>
+        <Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}>
+          <Text style={[styles.newTripButtonText, { color: theme.primaryText }]}>+  New trip</Text>
         </Pressable>
 
         {loadError ? <Text style={[styles.errorText, themed.errorText]}>{loadError}</Text> : null}
@@ -709,7 +713,7 @@ const styles = StyleSheet.create({
   eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   subtitle: { color: '#718096', fontSize: 13, lineHeight: 20, marginBottom: 5 },
-  newTripButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#244C75', borderRadius: 13, paddingVertical: 15, alignItems: 'center' },
+  newTripButton: { minHeight: 48, justifyContent: 'center', borderRadius: 13, paddingVertical: 15, alignItems: 'center' },
   newTripButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   formCard: { backgroundColor: '#FFFFFF', borderRadius: 17, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 13 },
   formTitle: { color: '#24364D', fontSize: 16, fontWeight: '900' },
@@ -742,7 +746,7 @@ const styles = StyleSheet.create({
   completedTripCard: { borderLeftColor: '#7A8EA5', backgroundColor: '#FCFDFE' },
   tripSummary: { gap: 11 },
   tripSummaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  tripNumberWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EAF1F8', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
+  tripNumberWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
   tripNumber: { color: '#244C75', fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
   tripSummaryRoute: { flex: 1, justifyContent: 'space-between', gap: 10 },
   tripSummaryPlace: { fontSize: 14, fontWeight: '900' },
@@ -770,11 +774,11 @@ const styles = StyleSheet.create({
   tripDetails: { gap: 13, borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 12 },
   tripTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   tripDate: { color: '#78879A', fontSize: 11, fontWeight: '700' },
-  activePill: { backgroundColor: '#E4F4EA' },
-  completedPill: { backgroundColor: '#EAF0F7' },
+  activePill: {},
+  completedPill: {},
   statusText: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
-  activeText: { color: '#327052' },
-  completedText: { color: '#647386' },
+  activeText: {},
+  completedText: {},
   route: { gap: 7 },
   routePoint: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   originDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#3A8A67' },
@@ -824,9 +828,9 @@ const styles = StyleSheet.create({
   collectionForm: { backgroundColor: '#F8FAFC', borderRadius: 12, borderWidth: 1, borderColor: '#E7EDF3', padding: 12, gap: 11 },
   collectionTypeChoices: { flexDirection: 'row', gap: 8 },
   collectionTypeChoice: { flex: 1, minHeight: 44, justifyContent: 'center', borderRadius: 9, borderWidth: 1, borderColor: '#DCE4ED', paddingVertical: 10, alignItems: 'center', backgroundColor: '#FFFFFF' },
-  collectionTypeChoiceSelected: { backgroundColor: '#244C75', borderColor: '#244C75' },
+  collectionTypeChoiceSelected: {},
   collectionTypeChoiceText: { color: '#52647A', fontSize: 11, fontWeight: '800' },
-  collectionTypeChoiceTextSelected: { color: '#FFFFFF' },
+  collectionTypeChoiceTextSelected: {},
   tripFooter: { borderTopWidth: 1, borderTopColor: '#EEF1F5', paddingTop: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   freightLabel: { color: '#8995A5', fontSize: 9, fontWeight: '900', letterSpacing: 0.7 },
   freightValue: { color: '#182B43', fontSize: 17, fontWeight: '900', marginTop: 3 },
