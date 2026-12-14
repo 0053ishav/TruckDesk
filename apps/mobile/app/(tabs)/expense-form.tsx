@@ -1,0 +1,282 @@
+import { useCallback, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import {
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSQLiteContext } from 'expo-sqlite';
+import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
+import { SymbolView } from 'expo-symbols';
+
+import { DateField } from '@/components/DateField';
+import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAppTheme } from '@/lib/theme';
+import {
+  createTripExpense,
+  listTripExpenses,
+  listTrips,
+  updateTripExpense,
+  type TripExpenseCategory,
+  type TripExpenseInput,
+  type TripExpenseRecord,
+  type TripRecord,
+} from '@/lib/database';
+
+const CATEGORY_LABELS: Record<TripExpenseCategory, string> = {
+  diesel: 'Diesel',
+  toll: 'Toll',
+  driver_allowance: 'Driver allowance',
+  food: 'Food',
+  loading_unloading: 'Loading / unloading',
+  repair_maintenance: 'Repair / maintenance',
+  other: 'Other',
+};
+const CATEGORIES = Object.keys(CATEGORY_LABELS) as TripExpenseCategory[];
+
+function localDateString(): string {
+  const date = new Date();
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+function formatMoney(amount: number, currency: import('@truck-desk/domain').CurrencyCode): string {
+  return formatCurrency(amount, currency);
+}
+
+export default function ExpenseFormScreen() {
+  const database = useSQLiteContext();
+  const { showAlert } = useAppAlert();
+  const theme = useAppTheme();
+  const params = useLocalSearchParams<{ tripId?: string; expenseId?: string }>();
+  const [trips, setTrips] = useState<TripRecord[]>([]);
+  const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
+  const [tripId, setTripId] = useState(params.tripId ?? '');
+  const [amount, setAmount] = useState('');
+  const [category, setCategory] = useState<TripExpenseCategory>('diesel');
+  const [expenseDate, setExpenseDate] = useState(localDateString());
+  const [note, setNote] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState('');
+
+  const refresh = useCallback(async () => {
+    const [tripRecords, expenseRecords] = await Promise.all([
+      listTrips(database),
+      listTripExpenses(database),
+    ]);
+    setTrips(tripRecords);
+    setExpenses(expenseRecords);
+    setTripId((current) => current && tripRecords.some((trip) => trip.id === current)
+      ? current
+      : params.tripId && tripRecords.some((trip) => trip.id === params.tripId)
+        ? params.tripId
+        : tripRecords[0]?.id ?? '');
+    const editing = params.expenseId
+      ? expenseRecords.find((expense) => expense.id === params.expenseId)
+      : undefined;
+    if (editing) {
+      const trip = tripRecords.find((item) => item.id === editing.tripId);
+      const digits = getCurrencyMinorUnitDigits(trip?.currencyCode ?? 'INR');
+      setTripId(editing.tripId);
+      setAmount((editing.amountPaise / (10 ** digits)).toFixed(digits));
+      setCategory(editing.category);
+      setExpenseDate(editing.expenseDate.slice(0, 10));
+      setNote(editing.note ?? '');
+    }
+  }, [database, params.expenseId, params.tripId]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true);
+    refresh()
+      .then(() => { if (active) setLoadError(''); })
+      .catch((error: unknown) => {
+        if (active) setLoadError(error instanceof Error ? error.message : 'Could not load expense details.');
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [refresh]));
+
+  const selectedTrip = trips.find((trip) => trip.id === tripId) ?? null;
+  const editingExpense = params.expenseId
+    ? expenses.find((expense) => expense.id === params.expenseId)
+    : undefined;
+
+  async function handleSave() {
+    if (!selectedTrip) {
+      showAlert({ title: 'Select a trip', message: 'Choose the trip this expense belongs to.' });
+      return;
+    }
+    const amountPaise = parseMoneyToMinorUnits(amount, selectedTrip.currencyCode);
+    if (amountPaise === null || amountPaise <= 0) {
+      showAlert({ title: 'Check expense amount', message: 'Enter an amount greater than zero, using the selected currency precision.' });
+      return;
+    }
+    const input: TripExpenseInput = { amountPaise, category, expenseDate, note };
+    setSaving(true);
+    try {
+      if (params.expenseId) await updateTripExpense(database, params.expenseId, input);
+      else await createTripExpense(database, selectedTrip.id, input);
+      showAlert({ title: 'Expense saved', message: 'The trip expense has been recorded.' });
+      router.back();
+    } catch (error) {
+      showAlert({ title: 'Could not save expense', message: error instanceof Error ? error.message : 'Please try again.' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.page }]}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <View style={styles.topBar}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Go back" onPress={() => router.back()} style={styles.backButton}>
+              <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.heading} size={19} />
+            </Pressable>
+            <View style={styles.topText}>
+              <Text style={[styles.eyebrow, { color: theme.primary }]}>{params.expenseId ? 'UPDATE RECORD' : 'TRIP OPERATIONS'}</Text>
+              <Text style={[styles.title, { color: theme.heading }]}>{params.expenseId ? 'Edit expense' : 'Add trip expense'}</Text>
+            </View>
+          </View>
+
+          <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+            <View style={styles.introIcon}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor="#315F91" size={22} /></View>
+            <View style={styles.introCopy}>
+              <Text style={[styles.introTitle, { color: theme.text }]}>Record a trip cost</Text>
+              <Text style={[styles.introDescription, { color: theme.muted }]}>Keep every operating expense attached to the journey it belongs to.</Text>
+            </View>
+          </View>
+
+          {loading ? (
+            <View style={styles.stateCard}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trip details…</Text></View>
+          ) : loadError ? (
+            <View style={styles.stateCard}><Text style={styles.errorText}>{loadError}</Text></View>
+          ) : trips.length === 0 ? (
+            <View style={styles.stateCard}>
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips available</Text>
+              <Text style={[styles.stateText, { color: theme.muted }]}>Create a trip before adding an expense.</Text>
+              <Pressable onPress={() => router.back()} style={styles.secondaryAction}><Text style={styles.secondaryActionText}>Go back</Text></Pressable>
+            </View>
+          ) : (
+            <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+              <Text style={[styles.sectionTitle, { color: theme.text }]}>Expense details</Text>
+              <View style={styles.field}>
+                <Text style={styles.fieldLabel}>ATTACH TO TRIP</Text>
+                <View style={styles.tripChoices}>
+                  {trips.map((trip) => (
+                    <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: tripId === trip.id }}
+                      onPress={() => setTripId(trip.id)}
+                      style={[styles.tripChoice, tripId === trip.id && styles.tripChoiceSelected]}>
+                      <Text style={[styles.tripChoiceTitle, tripId === trip.id && styles.tripChoiceTextSelected]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
+                      <Text style={[styles.tripChoiceMeta, tripId === trip.id && styles.tripChoiceTextSelected]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.fieldLabel}>EXPENSE CATEGORY</Text>
+                <View style={styles.categoryChoices}>
+                  {CATEGORIES.map((item) => (
+                    <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: category === item }}
+                      onPress={() => setCategory(item)}
+                      style={[styles.categoryChoice, category === item && styles.categoryChoiceSelected]}>
+                      <Text style={[styles.categoryChoiceText, category === item && styles.categoryChoiceTextSelected]}>{CATEGORY_LABELS[item]}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              <View style={styles.field}>
+                <Text style={styles.fieldLabel}>AMOUNT · {selectedTrip?.currencyCode ?? 'INR'}</Text>
+                <TextInput accessibilityLabel={`Expense amount in ${selectedTrip?.currencyCode ?? 'INR'}`}
+                  value={amount} onChangeText={setAmount}
+                  placeholder={selectedTrip?.currencyCode === 'JPY' ? 'e.g. 2500' : selectedTrip?.currencyCode === 'BHD' || selectedTrip?.currencyCode === 'KWD' ? 'e.g. 2500.125' : 'e.g. 2500.00'}
+                  placeholderTextColor="#A0AAB7" keyboardType="decimal-pad" returnKeyType="done"
+                  style={[styles.amountInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
+              </View>
+
+              <DateField label="EXPENSE DATE" value={expenseDate} onChange={setExpenseDate} />
+
+              <View style={styles.field}>
+                <Text style={styles.fieldLabel}>NOTE · OPTIONAL</Text>
+                <TextInput accessibilityLabel="Optional expense note" value={note} onChangeText={setNote}
+                  placeholder="Station, receipt reference, or details" placeholderTextColor="#A0AAB7"
+                  returnKeyType="done" maxLength={300}
+                  style={[styles.amountInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
+              </View>
+
+              <View style={styles.tripContext}>
+                <Text style={styles.tripContextLabel}>SAVING AGAINST</Text>
+                <Text style={styles.tripContextValue}>{selectedTrip ? `${selectedTrip.origin} → ${selectedTrip.destination}` : 'Select a trip above'}</Text>
+                <Text style={styles.tripContextMeta}>{selectedTrip ? `Currency: ${selectedTrip.currencyCode}` : 'Trip required'}</Text>
+              </View>
+
+              <Pressable accessibilityRole="button" disabled={saving || !selectedTrip} onPress={() => void handleSave()}
+                style={[styles.saveButton, (saving || !selectedTrip) && styles.disabledButton]}>
+                <Text style={styles.saveButtonText}>{saving ? 'Saving…' : params.expenseId ? 'Save changes' : 'Save expense'}</Text>
+              </Pressable>
+              <Pressable accessibilityRole="button" disabled={saving} onPress={() => router.back()} style={styles.cancelButton}>
+                <Text style={styles.cancelButtonText}>Cancel</Text>
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safeArea: { flex: 1 },
+  flex: { flex: 1 },
+  content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 32, gap: 16 },
+  topBar: { flexDirection: 'row', alignItems: 'center', gap: 13 },
+  backButton: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#E9EFF5', alignItems: 'center', justifyContent: 'center' },
+  topText: { flex: 1, gap: 3 },
+  eyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
+  title: { fontSize: 25, fontWeight: '900', letterSpacing: -0.6 },
+  introCard: { borderWidth: 1, borderRadius: 16, padding: 15, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  introIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center' },
+  introCopy: { flex: 1, gap: 4 },
+  introTitle: { fontSize: 13, fontWeight: '900' },
+  introDescription: { fontSize: 11, lineHeight: 16 },
+  formCard: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 17 },
+  sectionTitle: { fontSize: 16, fontWeight: '900' },
+  field: { gap: 8 },
+  fieldLabel: { color: '#53657A', fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
+  tripChoices: { gap: 8 },
+  tripChoice: { borderWidth: 1, borderColor: '#E2E8EF', borderRadius: 12, padding: 12, gap: 4, backgroundColor: '#FFFFFF' },
+  tripChoiceSelected: { borderColor: '#315F91', backgroundColor: '#EEF3F8' },
+  tripChoiceTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
+  tripChoiceMeta: { color: '#8290A3', fontSize: 10 },
+  tripChoiceTextSelected: { color: '#244C75' },
+  categoryChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  categoryChoice: { minHeight: 40, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: '#DCE4ED', backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 9 },
+  categoryChoiceSelected: { backgroundColor: '#244C75', borderColor: '#244C75' },
+  categoryChoiceText: { color: '#52647A', fontSize: 11, fontWeight: '800' },
+  categoryChoiceTextSelected: { color: '#FFFFFF' },
+  amountInput: { minHeight: 50, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 14 },
+  tripContext: { borderRadius: 12, backgroundColor: '#F0F4F8', padding: 13, gap: 4 },
+  tripContextLabel: { color: '#8290A3', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  tripContextValue: { color: '#24364D', fontSize: 12, fontWeight: '900' },
+  tripContextMeta: { color: '#718096', fontSize: 10 },
+  saveButton: { minHeight: 50, borderRadius: 12, backgroundColor: '#244C75', alignItems: 'center', justifyContent: 'center' },
+  saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  cancelButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center' },
+  cancelButtonText: { color: '#718096', fontSize: 12, fontWeight: '800' },
+  disabledButton: { opacity: 0.55 },
+  stateCard: { borderRadius: 16, backgroundColor: '#FFFFFF', padding: 22, alignItems: 'center', gap: 10 },
+  stateText: { fontSize: 12, textAlign: 'center' },
+  emptyTitle: { fontSize: 15, fontWeight: '900' },
+  errorText: { color: '#A52D2D', fontSize: 12, textAlign: 'center' },
+  secondaryAction: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: '#EEF3F8' },
+  secondaryActionText: { color: '#315F91', fontSize: 12, fontWeight: '900' },
+});
