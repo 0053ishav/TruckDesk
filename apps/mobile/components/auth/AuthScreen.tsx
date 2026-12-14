@@ -14,7 +14,7 @@ function TruckDeskHeader() {
       <TruckDeskMark size={42} />
       <View style={styles.brandCopy}>
         <Text style={styles.brandName}>TRUCK DESK</Text>
-        <Text style={styles.brandCaption}>THE OWNER'S WORKSPACE</Text>
+        <Text style={styles.brandCaption}>THE OWNER’S WORKSPACE</Text>
       </View>
     </View>
   );
