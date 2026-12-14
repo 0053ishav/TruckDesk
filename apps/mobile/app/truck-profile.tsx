@@ -266,7 +266,7 @@ export default function TruckProfileScreen() {
 
         <View style={styles.hero}>
           <View style={styles.heroIcon}>
-            <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={27} />
+            <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={27} />
           </View>
           <Text style={styles.eyebrow}>VEHICLE & DRIVER</Text>
           <Text style={styles.title}>Truck profile</Text>
@@ -277,7 +277,7 @@ export default function TruckProfileScreen() {
 
         {loading ? (
           <View style={styles.loading}>
-            <ActivityIndicator color="#315F91" />
+            <ActivityIndicator color={theme.primary} />
             <Text style={styles.loadingText}>Loading truck profile…</Text>
           </View>
         ) : (
@@ -486,7 +486,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
   savedText: { color: theme.success, fontSize: 11, fontWeight: '700' },
   unsavedText: { color: theme.warning, fontSize: 11, fontWeight: '700' },
   saveButton: { backgroundColor: theme.primary, minHeight: 49, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, borderRadius: 12 },
-  saveButtonText: { color: '#FFFFFF', fontSize: 12, fontWeight: '900' },
+  saveButtonText: { color: theme.primaryText, fontSize: 12, fontWeight: '900' },
   saveButtonDisabled: { opacity: 0.6 },
   });
 }
