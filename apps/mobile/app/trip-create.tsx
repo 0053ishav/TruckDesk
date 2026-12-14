@@ -263,7 +263,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   driverOptionNameSelected: { color: theme.primary },
   driverOptionPhone: { fontSize: 10 },
   saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: theme.success, paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
-  saveButtonText: { color: theme.surface, fontSize: 13, fontWeight: '900' },
+  saveButtonText: { color: theme.primaryText, fontSize: 13, fontWeight: '900' },
   disabledButton: { opacity: 0.6 },
   errorText: { color: theme.danger, fontSize: 12, lineHeight: 18 },
 });
