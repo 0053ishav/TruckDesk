@@ -4,6 +4,7 @@ import { Link, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { useAppTheme } from '@/lib/theme';
+import { TruckDeskMark } from '@/components/brand/TruckDeskMark';
 
 import {
   getDashboardSummary,
@@ -145,9 +146,7 @@ export default function HomeScreen() {
           <Text style={[styles.brand, { color: theme.primary }]}>TRUCK DESK</Text>
           <Text style={[styles.headerSubtitle, { color: theme.muted }]}>OWNER WORKSPACE</Text>
         </View>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>TD</Text>
-        </View>
+        <TruckDeskMark size={42} />
       </View>
 
       <View style={styles.welcome}>
@@ -306,8 +305,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: '#14243A', fontSize: 16, fontWeight: '900', letterSpacing: 1.6 },
   headerSubtitle: { color: '#8290A3', fontSize: 9, fontWeight: '800', letterSpacing: 1.5, marginTop: 3 },
-  avatar: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#E5EBF3', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#263D5A', fontSize: 13, fontWeight: '900' },
   welcome: { gap: 6, marginTop: 4 },
   pageTitle: { color: '#14243A', fontSize: 25, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
   pageSubtitle: { color: '#718096', fontSize: 14, lineHeight: 21 },
