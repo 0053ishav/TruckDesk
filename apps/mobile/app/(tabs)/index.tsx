@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -152,7 +152,15 @@ export default function HomeScreen() {
           <Text style={[styles.brand, { color: theme.primary }]}>TRUCK DESK</Text>
           <Text style={[styles.headerSubtitle, { color: theme.muted }]}>OWNER WORKSPACE</Text>
         </View>
-        <TruckDeskMark size={42} />
+        <Link href="/(tabs)/truck" asChild>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open truck profile"
+            hitSlop={10}
+          >
+            <TruckDeskMark size={42} />
+          </Pressable>
+        </Link>
       </View>
 
       <View style={styles.welcome}>
