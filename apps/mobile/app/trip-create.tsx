@@ -158,7 +158,7 @@ export default function TripCreateScreen() {
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.page }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="theme.primary" size={18} />
+          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={18} />
           <Text style={styles.backText}>Back to trips</Text>
         </Pressable>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
@@ -203,7 +203,7 @@ export default function TripCreateScreen() {
               <Text style={[form.driverId ? styles.driverDropdownValue : styles.driverDropdownPlaceholder, { color: form.driverId ? theme.text : theme.faint }]}>
                 {drivers.find((driver) => driver.id === form.driverId)?.name ?? 'Choose a driver'}
               </Text>
-              <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor="theme.primary" size={18} />
+              <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor={theme.primary} size={18} />
             </Pressable>
             {showDriverOptions ? (
               <View style={[styles.driverOptions, { backgroundColor: theme.surface, borderColor: theme.line }]}>
