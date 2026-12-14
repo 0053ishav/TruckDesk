@@ -71,7 +71,6 @@ function RootLayoutNav() {
     workspaceId,
     workspaceError,
     refreshWorkspace,
-    signOut,
   } = useAuth();
   const database = useSQLiteContext();
   const syncRunning = useRef(false);
@@ -124,7 +123,7 @@ function RootLayoutNav() {
   // A signed-in user with a confirmed missing workspace can still open owner onboarding.
   const canAccessAuth = !authLoading && (!isSignedIn || (!!session && hasWorkspace === false));
   const canAccessApp = !authLoading && isSignedIn && !!session;
-  const workspaceNeedsAttention = canAccessApp && (Boolean(workspaceError) || hasWorkspace === false);
+  const workspaceNeedsAttention = canAccessApp && pathname !== "/onboarding" && (Boolean(workspaceError) || hasWorkspace === false);
 
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
