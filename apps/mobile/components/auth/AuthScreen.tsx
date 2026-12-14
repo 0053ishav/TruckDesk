@@ -7,6 +7,20 @@ type AuthScreenProps = {
   mode: "signIn" | "signUp";
 };
 
+function TruckDeskHeader() {
+  return (
+    <View style={styles.header} accessibilityRole="header">
+      <View style={styles.brandMark}>
+        <Text style={styles.brandMarkText}>TD</Text>
+      </View>
+      <View style={styles.brandCopy}>
+        <Text style={styles.brandName}>TRUCK DESK</Text>
+        <Text style={styles.brandCaption}>THE OWNER'S WORKSPACE</Text>
+      </View>
+    </View>
+  );
+}
+
 export function AuthScreen({ mode }: AuthScreenProps) {
   const isSignUp = mode === "signUp";
 
@@ -14,7 +28,11 @@ export function AuthScreen({ mode }: AuthScreenProps) {
     <SafeAreaView style={styles.safeArea} edges={["top", "bottom"]}>
       <View style={styles.container}>
         <View style={styles.authStage}>
-          <AuthView mode={mode} isDismissible={false} />
+          <AuthView
+            mode={mode}
+            isDismissible={false}
+            logo={<TruckDeskHeader />}
+          />
         </View>
 
         <Pressable
@@ -45,13 +63,49 @@ const styles = StyleSheet.create({
     flex: 1,
     width: "100%",
     alignItems: "stretch",
-    paddingHorizontal: 16,
   },
   authStage: {
     flex: 1,
     width: "100%",
     maxWidth: 480,
     alignSelf: "center",
+  },
+  header: {
+    height: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    alignSelf: "stretch",
+  },
+  brandMark: {
+    width: 38,
+    height: 38,
+    borderRadius: 11,
+    backgroundColor: "#244C75",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  brandMarkText: {
+    color: "#FFFFFF",
+    fontSize: 14,
+    fontWeight: "900",
+    letterSpacing: -0.4,
+  },
+  brandCopy: {
+    marginLeft: 10,
+    justifyContent: "center",
+  },
+  brandName: {
+    color: "#172D40",
+    fontSize: 12,
+    fontWeight: "900",
+    letterSpacing: 1.4,
+  },
+  brandCaption: {
+    color: "#647789",
+    fontSize: 8,
+    fontWeight: "700",
+    letterSpacing: 1.05,
+    marginTop: 2,
   },
   accountLink: {
     minHeight: 52,
