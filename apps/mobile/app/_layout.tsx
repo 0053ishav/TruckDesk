@@ -1,6 +1,7 @@
 import { ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { useFonts } from "expo-font";
+import { StatusBar } from "expo-status-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
@@ -134,6 +135,7 @@ function RootLayoutNav() {
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <AppAlertProvider>
         <View style={{ flex: 1 }}>
+          <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           {authFailed ? (
             <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#F4F7FA" }}>
               <View style={{ width: "100%", maxWidth: 480, alignSelf: "center", padding: 24, borderRadius: 18, borderWidth: 1, borderColor: "#E1E8EF", backgroundColor: "#FFFFFF" }}>
