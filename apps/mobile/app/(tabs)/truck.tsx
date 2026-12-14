@@ -78,7 +78,7 @@ export default function TruckScreen() {
   const { session, signOut, isWorkspaceOwner } = useAuth();
   const preferences = usePreferences();
   const theme = useAppTheme();
-  const darkMode = theme.page === '#081525';
+  const darkMode = theme.isDark;
   const styles = createStyles(theme);
   const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
