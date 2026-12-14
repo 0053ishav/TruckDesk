@@ -276,8 +276,8 @@ export default function HomeScreen() {
         </View>
       ) : (
         <View style={[styles.activityCard, { backgroundColor: theme.surface, borderColor: theme.line }]} >
-          <View style={styles.activityIcon}>
-            <Text style={styles.activityEmoji}>📋</Text>
+          <View style={[styles.activityIcon, { backgroundColor: theme.subtle }]}>
+            <Text style={[styles.activityEmoji, { color: theme.primary }]}>📋</Text>
           </View>
           <View style={styles.activityTextWrap}>
             <Text style={[styles.activityTitle, { color: theme.text }]}>Nothing recorded yet</Text>
