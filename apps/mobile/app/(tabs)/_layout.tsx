@@ -46,6 +46,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={color} size={21} />,
         }}
       />
+      <Tabs.Screen name="expense-form" options={{ href: null }} />
       <Tabs.Screen
         name="truck"
         options={{

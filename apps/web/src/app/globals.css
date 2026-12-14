@@ -729,3 +729,241 @@ html[data-theme="dark"] .td-clerk-root [class*="Badge"] {
   outline: 2px solid var(--td-focus) !important;
   outline-offset: 3px !important;
 }
+
+
+/* Fit the branded auth composition on shorter desktop laptop viewports. */
+@media (min-width: 701px) and (max-height: 760px) {
+  .td-auth-brand-panel {
+    padding: 26px clamp(28px, 4vw, 54px);
+  }
+
+  .td-auth-brand-copy {
+    padding-block: 24px;
+  }
+
+  .td-auth-eyebrow {
+    margin-bottom: 16px;
+  }
+
+  .td-auth-brand-copy h1 {
+    font-size: clamp(36px, 4vw, 48px);
+    line-height: 1.04;
+  }
+
+  .td-auth-brand-description {
+    margin-top: 16px;
+    font-size: 13px;
+    line-height: 1.65;
+  }
+
+  .td-auth-proof {
+    padding: 12px 14px;
+  }
+
+  .td-auth-panel-footer {
+    margin-top: 16px;
+  }
+
+  .td-auth-form-panel {
+    padding-top: 22px;
+    padding-bottom: 18px;
+  }
+
+  .td-auth-form-wrap {
+    max-width: 420px;
+  }
+
+  .td-auth-form-heading {
+    margin-bottom: 12px;
+  }
+
+  .td-auth-form-heading h2 {
+    font-size: clamp(25px, 2.6vw, 30px);
+  }
+
+  .td-auth-form-heading > p:last-child {
+    margin-top: 7px;
+    line-height: 1.55;
+  }
+
+  .td-clerk-root {
+    padding: 4px !important;
+  }
+
+  .td-clerk-card {
+    padding: 12px 14px 10px !important;
+  }
+
+  .td-clerk-social-button,
+  .td-clerk-field-input {
+    min-height: 42px !important;
+  }
+
+  .td-clerk-primary-button {
+    min-height: 43px !important;
+  }
+
+  .td-clerk-footer {
+    padding-top: 8px !important;
+  }
+
+  .td-auth-legal-consent {
+    margin-top: 10px !important;
+  }
+
+  .td-auth-form-footer {
+    margin-top: 14px;
+  }
+}
+
+
+/* Extend the short-viewport treatment to every Clerk state and owner onboarding. */
+@media (min-width: 701px) and (max-height: 760px) {
+  .td-auth-onboarding-content {
+    max-width: 440px;
+  }
+
+  .td-onboarding-heading {
+    margin-bottom: 16px;
+  }
+
+  .td-onboarding-heading .td-auth-form-kicker {
+    margin-bottom: 7px;
+  }
+
+  .td-onboarding-heading h1 {
+    font-size: clamp(26px, 2.7vw, 32px);
+    line-height: 1.08;
+  }
+
+  .td-onboarding-heading > p:last-child {
+    margin-top: 8px;
+    line-height: 1.55;
+  }
+
+  .td-onboarding-form {
+    gap: 12px;
+  }
+
+  .td-onboarding-form label {
+    gap: 6px;
+  }
+
+  .td-onboarding-form input {
+    min-height: 42px;
+    padding-inline: 12px;
+  }
+
+  .td-onboarding-form button {
+    min-height: 43px;
+  }
+
+  .td-onboarding-form .td-onboarding-secondary-button {
+    min-height: 38px;
+    margin-top: -5px;
+  }
+
+  .td-onboarding-note {
+    margin-top: 13px;
+    font-size: 9px;
+    line-height: 1.5;
+  }
+
+  .td-onboarding-error {
+    padding: 9px 11px;
+  }
+}
+
+/* On very short mobile viewports, keep all auth content reachable by natural scrolling. */
+@media (max-width: 700px) and (max-height: 680px) {
+  .td-auth-form-panel {
+    justify-content: flex-start;
+    padding-top: 18px;
+    padding-bottom: 18px;
+  }
+
+  .td-auth-mobile-brand {
+    margin-bottom: 18px;
+  }
+
+  .td-auth-form-wrap {
+    flex: none;
+    justify-content: flex-start;
+  }
+
+  .td-auth-form-heading {
+    margin-bottom: 16px;
+  }
+
+  .td-onboarding-heading {
+    margin-bottom: 18px;
+  }
+
+  .td-onboarding-form {
+    gap: 14px;
+  }
+
+  .td-onboarding-note {
+    margin-top: 15px;
+  }
+
+  .td-auth-form-footer {
+    margin-top: 18px;
+  }
+}
+
+
+/* Consistent, accessible loading placeholder while Clerk initializes its UI/session. */
+.td-auth-loading {
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
+  display: grid;
+  gap: 14px;
+  padding: 22px 20px 18px;
+  border: 1px solid var(--td-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--td-surface) 78%, transparent);
+}
+.td-auth-loading-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--td-muted);
+  font-size: 11px;
+  font-weight: 700;
+}
+.td-auth-loading-action,
+.td-auth-loading-field-label,
+.td-auth-loading-field,
+.td-auth-loading-submit,
+.td-auth-loading-footer,
+.td-auth-loading-divider {
+  display: block;
+  border-radius: 8px;
+  background: linear-gradient(90deg, var(--td-subtle) 20%, var(--td-subtle-hover) 38%, var(--td-subtle) 62%);
+  background-size: 300% 100%;
+  animation: td-auth-loading-shimmer 1.35s ease-in-out infinite;
+}
+.td-auth-loading-action { height: 43px; }
+.td-auth-loading-divider { height: 1px; margin-block: 2px; opacity: .8; }
+.td-auth-loading-field-label { width: 30%; height: 9px; border-radius: 5px; }
+.td-auth-loading-field { height: 45px; }
+.td-auth-loading-submit { height: 46px; margin-top: 3px; background: linear-gradient(90deg, color-mix(in srgb, var(--td-primary) 65%, #fff) 20%, var(--td-primary) 45%, color-mix(in srgb, var(--td-primary) 65%, #fff) 70%); background-size: 300% 100%; }
+.td-auth-loading-footer { width: 55%; height: 9px; justify-self: center; margin-top: 5px; }
+@keyframes td-auth-loading-shimmer {
+  from { background-position: 100% 0; }
+  to { background-position: 0 0; }
+}
+@media (max-width: 700px) {
+  .td-auth-loading { padding: 18px 16px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .td-auth-loading-action,
+  .td-auth-loading-field-label,
+  .td-auth-loading-field,
+  .td-auth-loading-submit,
+  .td-auth-loading-footer,
+  .td-auth-loading-divider {
+    animation: none;
+  }
+}

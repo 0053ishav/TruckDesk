@@ -1,9 +1,11 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { useAppTheme } from '@/lib/theme';
+import { TruckDeskMark } from '@/components/brand/TruckDeskMark';
 
 import {
   getDashboardSummary,
@@ -135,19 +137,18 @@ export default function HomeScreen() {
   ] : [];
 
   return (
-    <ScrollView
-      style={[styles.screen, { backgroundColor: theme.page }]}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-    >
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
       <View style={styles.header}>
         <View>
           <Text style={[styles.brand, { color: theme.primary }]}>TRUCK DESK</Text>
           <Text style={[styles.headerSubtitle, { color: theme.muted }]}>OWNER WORKSPACE</Text>
         </View>
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>TD</Text>
-        </View>
+        <TruckDeskMark size={42} />
       </View>
 
       <View style={styles.welcome}>
@@ -296,18 +297,18 @@ export default function HomeScreen() {
       <Text style={styles.footerNote}>
         Recorded operational figures only. This is not audited profit or live vehicle tracking.
       </Text>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: '#F4F6F9' },
+  scrollView: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 32, gap: 18 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: '#14243A', fontSize: 16, fontWeight: '900', letterSpacing: 1.6 },
   headerSubtitle: { color: '#8290A3', fontSize: 9, fontWeight: '800', letterSpacing: 1.5, marginTop: 3 },
-  avatar: { width: 42, height: 42, borderRadius: 14, backgroundColor: '#E5EBF3', alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#263D5A', fontSize: 13, fontWeight: '900' },
   welcome: { gap: 6, marginTop: 4 },
   pageTitle: { color: '#14243A', fontSize: 25, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
   pageSubtitle: { color: '#718096', fontSize: 14, lineHeight: 21 },
