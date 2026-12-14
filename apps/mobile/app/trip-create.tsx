@@ -56,6 +56,7 @@ function FormField({
   multiline?: boolean;
   theme: ReturnType<typeof useAppTheme>;
 }) {
+  const styles = createStyles(theme);
   return (
     <View style={styles.field}>
       <Text style={[styles.fieldLabel, { color: theme.muted }]}>{label}</Text>
