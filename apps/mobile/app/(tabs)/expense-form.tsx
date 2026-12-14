@@ -51,7 +51,6 @@ export default function ExpenseFormScreen() {
   const theme = useAppTheme();
   const params = useLocalSearchParams<{ tripId?: string; expenseId?: string }>();
   const [trips, setTrips] = useState<TripRecord[]>([]);
-  const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
   const [tripId, setTripId] = useState(params.tripId ?? '');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<TripExpenseCategory>('diesel');
@@ -67,7 +66,6 @@ export default function ExpenseFormScreen() {
       listTripExpenses(database),
     ]);
     setTrips(tripRecords);
-    setExpenses(expenseRecords);
     setTripId((current) => current && tripRecords.some((trip) => trip.id === current)
       ? current
       : params.tripId && tripRecords.some((trip) => trip.id === params.tripId)
