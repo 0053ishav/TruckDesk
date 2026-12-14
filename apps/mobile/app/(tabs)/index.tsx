@@ -190,9 +190,9 @@ export default function HomeScreen() {
 
       <SectionHeading title="Business overview" detail="Recorded figures only" />
       {loading && !summary ? (
-        <View style={styles.loadingCard}>
-          <ActivityIndicator color="#315F91" />
-          <Text style={styles.loadingText}>Loading your business figures…</Text>
+        <View style={[styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.line }]} >
+          <ActivityIndicator color={theme.primary} />
+          <Text style={[styles.loadingText, { color: theme.muted }]}>Loading your business figures…</Text>
         </View>
       ) : summary ? (
         <View style={styles.metricsGrid}>
@@ -209,8 +209,8 @@ export default function HomeScreen() {
 
       <SectionHeading title="Current trip" detail="Saved trip status" />
       {loading && !summary ? (
-        <View style={styles.loadingCard}>
-          <ActivityIndicator color="#315F91" />
+        <View style={[styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.line }]} >
+          <ActivityIndicator color={theme.primary} />
         </View>
       ) : currentTrip ? (
         <View style={[styles.currentTripCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -254,9 +254,9 @@ export default function HomeScreen() {
 
       <SectionHeading title="Recent activity" detail="Latest saved entries" />
       {loading && !summary ? (
-        <View style={styles.loadingCard}>
-          <ActivityIndicator color="#315F91" />
-          <Text style={styles.loadingText}>Loading recent activity…</Text>
+        <View style={[styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.line }]} >
+          <ActivityIndicator color={theme.primary} />
+          <Text style={[styles.loadingText, { color: theme.muted }]}>Loading recent activity…</Text>
         </View>
       ) : summary && summary.recentActivity.length > 0 ? (
         <View style={[styles.activityList, { backgroundColor: theme.surface, borderColor: theme.line }]} >
@@ -350,7 +350,7 @@ const styles = StyleSheet.create({
   tripMoneyLabel: { color: '#8290A3', fontSize: 8, fontWeight: '800' },
   tripMoneyValue: { color: '#24364D', fontSize: 12, fontWeight: '800' },
   tripMoneyOutstanding: { color: '#A14D25', fontSize: 12, fontWeight: '900' },
-  loadingCard: { minHeight: 74, alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 15 },
+  loadingCard: { minHeight: 74, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, borderWidth: 1, padding: 15 },
   loadingText: { color: '#8290A3', fontSize: 11 },
   errorCard: { backgroundColor: '#FFF5F2', borderColor: '#F1D4C8', borderWidth: 1, borderRadius: 14, padding: 13, gap: 5 },
   errorTitle: { color: '#914A32', fontSize: 12, fontWeight: '800' },
