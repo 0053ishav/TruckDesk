@@ -11,7 +11,10 @@ function TruckDeskHeader() {
   return (
     <View style={styles.header} accessibilityRole="header">
       <View style={styles.brandMark}>
-        <Text style={styles.brandMarkText}>TD</Text>
+        <View style={styles.markTrailer} />
+        <View style={styles.markCab} />
+        <View style={styles.markWheelLeft} />
+        <View style={styles.markWheelRight} />
       </View>
       <View style={styles.brandCopy}>
         <Text style={styles.brandName}>TRUCK DESK</Text>
@@ -77,18 +80,48 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
   },
   brandMark: {
-    width: 38,
-    height: 38,
-    borderRadius: 11,
-    backgroundColor: "#244C75",
-    alignItems: "center",
+    width: 42,
+    height: 42,
+    borderRadius: 13,
+    backgroundColor: "#173B5E",
     justifyContent: "center",
+    position: "relative",
+    paddingHorizontal: 8,
   },
-  brandMarkText: {
-    color: "#FFFFFF",
-    fontSize: 14,
-    fontWeight: "900",
-    letterSpacing: -0.4,
+  markTrailer: {
+    width: 17,
+    height: 11,
+    borderRadius: 2,
+    backgroundColor: "#FFFFFF",
+    marginLeft: 1,
+  },
+  markCab: {
+    position: "absolute",
+    right: 7,
+    top: 11,
+    width: 10,
+    height: 12,
+    borderTopLeftRadius: 3,
+    borderTopRightRadius: 3,
+    backgroundColor: "#E5AD55",
+  },
+  markWheelLeft: {
+    position: "absolute",
+    left: 11,
+    bottom: 9,
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "#E5AD55",
+  },
+  markWheelRight: {
+    position: "absolute",
+    right: 9,
+    bottom: 9,
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: "#E5AD55",
   },
   brandCopy: {
     marginLeft: 10,
