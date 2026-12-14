@@ -21,6 +21,7 @@ import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAppTheme } from '@/lib/theme';
 import {
   createTripExpense,
+  formatTripNumber,
   listTripExpenses,
   listTrips,
   updateTripExpense,
@@ -238,6 +239,10 @@ export default function ExpenseFormScreen() {
                     <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: tripId === trip.id }}
                       onPress={() => setTripId(trip.id)}
                       style={[styles.tripChoice, { backgroundColor: tripId === trip.id ? theme.subtle : theme.input, borderColor: tripId === trip.id ? theme.primary : theme.line }]}>
+                      <View style={styles.tripChoiceHeading}>
+                        <Text style={[styles.tripChoiceNumber, { color: tripId === trip.id ? theme.primary : theme.muted }]}>TRIP {formatTripNumber(trip.sequenceNumber)}</Text>
+                        {tripId === trip.id ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={17} /> : null}
+                      </View>
                       <Text style={[styles.tripChoiceTitle, { color: tripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
                       <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
                     </Pressable>
@@ -258,6 +263,7 @@ export default function ExpenseFormScreen() {
 
               <View style={[styles.tripContext, { backgroundColor: theme.subtle, borderColor: theme.line }]}>
                 <Text style={[styles.tripContextLabel, { color: theme.faint }]}>SAVING AGAINST</Text>
+                {selectedTrip ? <Text style={[styles.tripContextNumber, { color: theme.primary }]}>TRIP {formatTripNumber(selectedTrip.sequenceNumber)}</Text> : null}
                 <Text style={[styles.tripContextValue, { color: theme.text }]}>{selectedTrip ? `${selectedTrip.origin} → ${selectedTrip.destination}` : 'Select a trip above'}</Text>
                 <Text style={[styles.tripContextMeta, { color: theme.muted }]}>{selectedTrip ? `Currency: ${selectedTrip.currencyCode}` : 'Trip required'}</Text>
               </View>
@@ -303,6 +309,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   tripChoices: { gap: 8 },
   tripChoice: { borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 4, backgroundColor: theme.surface },
   tripChoiceSelected: { borderColor: theme.primary, backgroundColor: theme.subtle },
+  tripChoiceHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  tripChoiceNumber: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
   tripChoiceTitle: { color: theme.text, fontSize: 12, fontWeight: '800' },
   tripChoiceMeta: { color: theme.muted, fontSize: 10 },
   tripChoiceTextSelected: { color: theme.primary },
@@ -317,6 +325,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   categoryChoiceText: { flex: 1, fontSize: 10, fontWeight: '800' },
   tripContext: { borderRadius: 12, backgroundColor: theme.subtle, padding: 13, gap: 4 },
   tripContextLabel: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  tripContextNumber: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
   tripContextValue: { color: theme.text, fontSize: 12, fontWeight: '900' },
   tripContextMeta: { color: theme.muted, fontSize: 10 },
   saveButton: { minHeight: 50, borderRadius: 12, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
