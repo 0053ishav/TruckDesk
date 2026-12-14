@@ -19,6 +19,7 @@ import { useAppTheme } from '@/lib/theme';
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
 import {
   countCompletedTrips,
+  formatTripNumber,
   listDriverSettlements,
   listTripCollections,
   listTripExpenses,
@@ -653,12 +654,6 @@ export default function TripsScreen() {
   const visibleActiveTrips = showAllActiveTrips
     ? activeTrips
     : activeTrips.slice(0, ACTIVE_TRIP_PREVIEW_COUNT);
-  const tripNumberById = new Map(
-    trips.map((trip, index): [string, string] => [
-      trip.id,
-      `#${String(trip.sequenceNumber ?? index + 1).padStart(3, '0')}`,
-    ]),
-  );
 
   async function handleLoadMoreTrips() {
     if (loadingMore || completedTrips.length >= completedTripCount) return;
@@ -692,7 +687,7 @@ export default function TripsScreen() {
       <TripCard
         key={trip.id}
         trip={trip}
-        tripNumber={tripNumberById.get(trip.id) ?? '#---'}
+        tripNumber={formatTripNumber(trip.sequenceNumber)}
         expanded={false}
         onToggle={() => router.push({ pathname: '/trip-details', params: { tripId: trip.id } })}
         collections={collections.filter((item) => item.tripId === trip.id)}
