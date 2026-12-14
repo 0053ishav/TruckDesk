@@ -284,7 +284,7 @@ export default function TruckProfileScreen() {
           <>
             <View style={styles.formCard}>
               <View style={styles.sectionHeading}>
-                <SymbolView name={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} tintColor="#315F91" size={20} />
+                <SymbolView name={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={20} />
                 <View style={styles.sectionHeadingText}>
                   <Text style={styles.sectionTitle}>Truck details</Text>
                   <Text style={styles.sectionSubtitle}>Vehicle identification and notes</Text>
@@ -316,7 +316,7 @@ export default function TruckProfileScreen() {
 
             <View style={styles.formCard}>
               <View style={styles.sectionHeading}>
-                <SymbolView name={{ ios: 'person.crop.circle.fill', android: 'person', web: 'person' }} tintColor="#315F91" size={20} />
+                <SymbolView name={{ ios: 'person.crop.circle.fill', android: 'person', web: 'person' }} tintColor={theme.primary} size={20} />
                 <View style={styles.sectionHeadingText}>
                   <Text style={styles.sectionTitle}>Driver details</Text>
                   <Text style={styles.sectionSubtitle}>Primary driver assigned to this truck</Text>
@@ -351,7 +351,7 @@ export default function TruckProfileScreen() {
 
             <View style={styles.formCard}>
               <View style={styles.sectionHeading}>
-                <SymbolView name={{ ios: 'person.2.fill', android: 'groups', web: 'groups' }} tintColor="#315F91" size={20} />
+                <SymbolView name={{ ios: 'person.2.fill', android: 'groups', web: 'groups' }} tintColor={theme.primary} size={20} />
                 <View style={styles.sectionHeadingText}>
                   <Text style={styles.sectionTitle}>Saved drivers</Text>
                   <Text style={styles.sectionSubtitle}>Select one of these drivers when creating a trip</Text>
@@ -361,7 +361,7 @@ export default function TruckProfileScreen() {
                 <View key={driver.id} style={styles.driverEntry}>
                   <View style={styles.driverRow}>
                     <View style={styles.driverAvatar}>
-                      <SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} tintColor="#315F91" size={16} />
+                      <SymbolView name={{ ios: 'person.fill', android: 'person', web: 'person' }} tintColor={theme.primary} size={16} />
                     </View>
                     <View style={styles.driverRowText}>
                       <Text style={styles.driverName}>{driver.name}</Text>
