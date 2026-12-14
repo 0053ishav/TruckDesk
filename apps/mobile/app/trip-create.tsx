@@ -158,7 +158,7 @@ export default function TripCreateScreen() {
     <KeyboardAvoidingView style={[styles.screen, { backgroundColor: theme.page }]} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="#315F91" size={18} />
+          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor="theme.primary" size={18} />
           <Text style={styles.backText}>Back to trips</Text>
         </Pressable>
         <Text style={styles.eyebrow}>OPERATIONS</Text>
@@ -203,7 +203,7 @@ export default function TripCreateScreen() {
               <Text style={[form.driverId ? styles.driverDropdownValue : styles.driverDropdownPlaceholder, { color: form.driverId ? theme.text : theme.faint }]}>
                 {drivers.find((driver) => driver.id === form.driverId)?.name ?? 'Choose a driver'}
               </Text>
-              <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor="#536F91" size={18} />
+              <SymbolView name={{ ios: showDriverOptions ? 'chevron.up' : 'chevron.down', android: showDriverOptions ? 'expand_less' : 'expand_more', web: showDriverOptions ? 'expand_less' : 'expand_more' }} tintColor="theme.primary" size={18} />
             </Pressable>
             {showDriverOptions ? (
               <View style={[styles.driverOptions, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -240,31 +240,31 @@ export default function TripCreateScreen() {
 }
 
 function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
-  screen: { flex: 1, backgroundColor: 'theme.page' },
+  screen: { flex: 1, backgroundColor: theme.page },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 12 },
   backButton: { minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 5 },
-  backText: { color: 'theme.primary', fontSize: 12, fontWeight: '800' },
-  eyebrow: { color: 'theme.muted', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  title: { color: 'theme.heading', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
-  subtitle: { color: 'theme.muted', fontSize: 13, lineHeight: 20, marginBottom: 5 },
-  formCard: { backgroundColor: 'theme.surface', borderRadius: 17, borderWidth: 1, borderColor: 'theme.line', padding: 15, gap: 13 },
-  formTitle: { color: 'theme.text', fontSize: 16, fontWeight: '900' },
+  backText: { color: theme.primary, fontSize: 12, fontWeight: '800' },
+  eyebrow: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
+  title: { color: theme.heading, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
+  subtitle: { color: theme.muted, fontSize: 13, lineHeight: 20, marginBottom: 5 },
+  formCard: { backgroundColor: theme.surface, borderRadius: 17, borderWidth: 1, borderColor: theme.line, padding: 15, gap: 13 },
+  formTitle: { color: theme.text, fontSize: 16, fontWeight: '900' },
   field: { gap: 6 },
-  fieldLabel: { color: 'theme.muted', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
-  input: { minHeight: 48, borderWidth: 1, borderColor: 'theme.line', borderRadius: 11, paddingHorizontal: 12, color: 'theme.text', backgroundColor: 'theme.input', fontSize: 13 },
+  fieldLabel: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  input: { minHeight: 48, borderWidth: 1, borderColor: theme.line, borderRadius: 11, paddingHorizontal: 12, color: theme.text, backgroundColor: theme.input, fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },
-  formHint: { color: 'theme.faint', fontSize: 10, lineHeight: 15 },
+  formHint: { color: theme.faint, fontSize: 10, lineHeight: 15 },
   driverDropdown: { minHeight: 48, borderWidth: 1, borderRadius: 11, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   driverDropdownValue: { fontSize: 13, fontWeight: '700' },
   driverDropdownPlaceholder: { fontSize: 13 },
   driverOptions: { borderWidth: 1, borderRadius: 11, overflow: 'hidden' },
   driverOption: { minHeight: 48, paddingHorizontal: 12, paddingVertical: 9, justifyContent: 'center', borderBottomWidth: 1, gap: 2 },
   driverOptionName: { fontSize: 12, fontWeight: '800' },
-  driverOptionNameSelected: { color: 'theme.primary' },
+  driverOptionNameSelected: { color: theme.primary },
   driverOptionPhone: { fontSize: 10 },
-  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: 'theme.success', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
-  saveButtonText: { color: 'theme.surface', fontSize: 13, fontWeight: '900' },
+  saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: theme.success, paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
+  saveButtonText: { color: theme.surface, fontSize: 13, fontWeight: '900' },
   disabledButton: { opacity: 0.6 },
-  errorText: { color: 'theme.danger', fontSize: 12, lineHeight: 18 },
+  errorText: { color: theme.danger, fontSize: 12, lineHeight: 18 },
 });
 }
