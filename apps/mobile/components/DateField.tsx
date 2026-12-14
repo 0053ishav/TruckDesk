@@ -93,20 +93,20 @@ export function DateField({
 
 function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
   field: { gap: 6 },
-  label: { color: 'theme.muted', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  label: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   trigger: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: 'theme.line',
+    borderColor: theme.line,
     borderRadius: 11,
     paddingHorizontal: 13,
-    backgroundColor: 'theme.input',
+    backgroundColor: theme.input,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  value: { flex: 1, color: 'theme.text', fontSize: 13, fontWeight: '700' },
-  hint: { color: 'theme.primary', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
-  iosPicker: { minHeight: 48, justifyContent: 'center', borderWidth: 1, borderColor: 'theme.line', borderRadius: 11, paddingHorizontal: 12, backgroundColor: 'theme.input' },
+  value: { flex: 1, color: theme.text, fontSize: 13, fontWeight: '700' },
+  hint: { color: theme.primary, fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  iosPicker: { minHeight: 48, justifyContent: 'center', borderWidth: 1, borderColor: theme.line, borderRadius: 11, paddingHorizontal: 12, backgroundColor: theme.input },
 });
 }
