@@ -13,15 +13,15 @@ import {
 } from "react-native";
 import { router } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { StatusBar } from "expo-status-bar";
+
 import { getSupabaseClient } from "@/lib/supabase";
 import { getSupabaseFunctionErrorMessage } from "@/lib/supabase-function-error";
 import { useAuth } from "@/lib/auth";
 import { useAppTheme } from "@/lib/theme";
+import { TruckDeskMark } from "@/components/brand/TruckDeskMark";
 
 export default function OwnerOnboardingScreen() {
   const theme = useAppTheme();
-  const colorScheme = useColorScheme();
   const { session, refreshWorkspace } = useAuth();
   const workspaceInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [displayName, setDisplayName] = useState("");
@@ -66,7 +66,6 @@ export default function OwnerOnboardingScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: theme.page }]} edges={["top", "bottom"]}>
-      <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -77,12 +76,7 @@ export default function OwnerOnboardingScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.brandRow}>
-            <View style={styles.brandMark}>
-              <View style={styles.markTrailer} />
-              <View style={styles.markCab} />
-              <View style={styles.markWheelLeft} />
-              <View style={styles.markWheelRight} />
-            </View>
+            <TruckDeskMark size={42} />
             <View>
               <Text style={[styles.brand, { color: theme.heading }]}>TRUCK DESK</Text>
               <Text style={[styles.brandCaption, { color: theme.muted }]}>TRANSPORT OPERATIONS</Text>
@@ -188,11 +182,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, paddingHorizontal: 22, paddingTop: 18, paddingBottom: 28 },
   brandRow: { flexDirection: "row", alignItems: "center", gap: 11, width: "100%", maxWidth: 520, alignSelf: "center" },
-  brandMark: { width: 42, height: 42, borderRadius: 13, backgroundColor: "#173B5E", justifyContent: "center", position: "relative", paddingHorizontal: 8 },
-  markTrailer: { width: 17, height: 11, borderRadius: 2, backgroundColor: "#FFFFFF", marginLeft: 1 },
-  markCab: { position: "absolute", right: 7, top: 11, width: 10, height: 12, borderTopLeftRadius: 3, borderTopRightRadius: 3, backgroundColor: "#E5AD55" },
-  markWheelLeft: { position: "absolute", left: 11, bottom: 9, width: 5, height: 5, borderRadius: 3, backgroundColor: "#E5AD55" },
-  markWheelRight: { position: "absolute", right: 9, bottom: 9, width: 5, height: 5, borderRadius: 3, backgroundColor: "#E5AD55" },
   brand: { fontSize: 13, fontWeight: "900", letterSpacing: 2.1 },
   brandCaption: { fontSize: 8, fontWeight: "800", letterSpacing: 1.35, marginTop: 3 },
   intro: { width: "100%", maxWidth: 520, alignSelf: "center", marginTop: 34, marginBottom: 22 },
