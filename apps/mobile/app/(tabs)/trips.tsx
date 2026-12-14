@@ -30,6 +30,8 @@ import {
   type TripRecord,
 } from '@/lib/database';
 
+const TRIP_HISTORY_PAGE_SIZE = 10;
+
 function localDateString(): string {
   const date = new Date();
   const year = date.getFullYear();
@@ -609,20 +611,24 @@ export default function TripsScreen() {
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [completedTripCount, setCompletedTripCount] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
       Promise.all([
-        listTrips(database),
+        listTrips(database, TRIP_HISTORY_PAGE_SIZE, 0),
+        countCompletedTrips(database),
         listTripCollections(database),
         listTripExpenses(database),
         listDriverSettlements(database),
       ])
-        .then(([tripRecords, collectionRecords, expenseRecords, settlementRecords]) => {
+        .then(([tripRecords, completedCount, collectionRecords, expenseRecords, settlementRecords]) => {
           if (!active) return;
           setTrips(tripRecords);
+          setCompletedTripCount(completedCount);
           setCollections(collectionRecords);
           setExpenses(expenseRecords);
           setSettlements(settlementRecords);
@@ -641,10 +647,37 @@ export default function TripsScreen() {
   const activeTrips = trips.filter((trip) => trip.status === 'in_progress');
   const completedTrips = trips.filter((trip) => trip.status === 'completed');
   const tripNumberById = new Map(
-    [...trips]
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
-      .map((trip, index): [string, string] => [trip.id, `#${String(index + 1).padStart(3, '0')}`]),
+    trips.map((trip, index): [string, string] => [
+      trip.id,
+      `#${String(trip.sequenceNumber ?? index + 1).padStart(3, '0')}`,
+    ]),
   );
+
+  async function handleLoadMoreTrips() {
+    if (loadingMore || completedTrips.length >= completedTripCount) return;
+    setLoadingMore(true);
+    try {
+      const [nextTrips, nextCount] = await Promise.all([
+        listTrips(database, TRIP_HISTORY_PAGE_SIZE, completedTrips.length),
+        countCompletedTrips(database),
+      ]);
+      setTrips((currentTrips) => {
+        const active = currentTrips.filter((trip) => trip.status === 'in_progress');
+        const existingCompleted = currentTrips.filter((trip) => trip.status === 'completed');
+        const existingIds = new Set(existingCompleted.map((trip) => trip.id));
+        const additionalCompleted = nextTrips.filter(
+          (trip) => trip.status === 'completed' && !existingIds.has(trip.id),
+        );
+        return [...active, ...existingCompleted, ...additionalCompleted];
+      });
+      setCompletedTripCount(nextCount);
+      setLoadError('');
+    } catch {
+      setLoadError('Could not load more trip history. Please try again.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   function renderTripCard(trip: TripRecord) {
     const settlement = settlements.find((item) => item.tripId === trip.id);
@@ -704,6 +737,25 @@ export default function TripsScreen() {
             {completedTrips.length ? completedTrips.map(renderTripCard) : (
               <Text style={[styles.historyHint, themed.historyHint]}>Completed trips will stay here for future reference.</Text>
             )}
+            {completedTripCount > 0 ? (
+              <Text style={[styles.historyHint, themed.historyHint]}>
+                Showing {completedTrips.length} of {completedTripCount} completed trips
+              </Text>
+            ) : null}
+            {completedTrips.length < completedTripCount ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: loadingMore }}
+                disabled={loadingMore}
+                onPress={handleLoadMoreTrips}
+                style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+              >
+                {loadingMore ? <ActivityIndicator color={theme.primary} /> : null}
+                <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>
+                  {loadingMore ? 'Loading trips…' : 'See more trips'}
+                </Text>
+              </Pressable>
+            ) : null}
           </>
         )}
       </ScrollView>
@@ -847,5 +899,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   emptyTitle: { fontSize: 14, fontWeight: '900' },
   emptyDescription: { fontSize: 11, lineHeight: 17, textAlign: 'center' },
   historyHint: { color: theme.faint, fontSize: 11, lineHeight: 17, paddingVertical: 6 },
+  loadMoreButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  loadMoreButtonText: { fontSize: 12, fontWeight: '900' },
 });
 }
