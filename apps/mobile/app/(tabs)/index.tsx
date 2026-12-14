@@ -288,11 +288,6 @@ export default function HomeScreen() {
         </View>
       )}
 
-      <View style={styles.quickLinks}>
-        <Link href="/(tabs)/trips" style={styles.quickLink}>Trips <Text style={styles.linkArrow}>→</Text></Link>
-        <Link href="/(tabs)/expenses" style={styles.quickLink}>Expenses <Text style={styles.linkArrow}>→</Text></Link>
-        <Link href="/(tabs)/truck" style={styles.quickLink}>Truck profile <Text style={styles.linkArrow}>→</Text></Link>
-      </View>
 
       <Text style={styles.footerNote}>
         Recorded operational figures only. This is not audited profit or live vehicle tracking.
@@ -365,7 +360,5 @@ const styles = StyleSheet.create({
   activityDate: { color: '#9AA5B3', fontSize: 9 },
   activityAmount: { color: '#24364D', fontSize: 11, fontWeight: '800' },
   activityCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15 },
-  quickLinks: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  quickLink: { backgroundColor: '#E8EEF5', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, color: '#315F91', fontSize: 11, fontWeight: '800' },
   footerNote: { color: '#98A3B1', fontSize: 10, textAlign: 'center', marginTop: 2 },
 });
