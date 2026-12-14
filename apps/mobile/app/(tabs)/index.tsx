@@ -57,7 +57,7 @@ function ActivityIcon({ type, currencyCode }: { type: DashboardActivityRecord['t
         : '🤝';
   return (
     <View style={[styles.activityIcon, { backgroundColor: theme.subtle }]} >
-      <Text style={styles.activityEmoji}>{icon}</Text>
+      <Text style={[styles.activityEmoji, { color: theme.primary }]}>{icon}</Text>
     </View>
   );
 }
@@ -215,22 +215,22 @@ export default function HomeScreen() {
       ) : currentTrip ? (
         <View style={[styles.currentTripCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
           <View style={styles.tripStatusRow}>
-            <Text style={styles.tripStatus}>IN PROGRESS</Text>
-            <Text style={styles.tripDate}>{formatDate(currentTrip.tripDate)}</Text>
+            <Text style={[styles.tripStatus, { color: theme.success }]}>IN PROGRESS</Text>
+            <Text style={[styles.tripDate, { color: theme.muted }]}>{formatDate(currentTrip.tripDate)}</Text>
           </View>
           <Text style={[styles.routeTitle, { color: theme.text }]}>{currentTrip.origin} → {currentTrip.destination}</Text>
           <View style={styles.tripMoneyRow}>
             <View style={styles.tripMoneyCell}>
-              <Text style={styles.tripMoneyLabel}>AGREED FREIGHT</Text>
-              <Text style={styles.tripMoneyValue}>{formatMoney(currentTrip.agreedFreightPaise, currentTrip.currencyCode)}</Text>
+              <Text style={[styles.tripMoneyLabel, { color: theme.muted }]}>AGREED FREIGHT</Text>
+              <Text style={[styles.tripMoneyValue, { color: theme.text }]}>{formatMoney(currentTrip.agreedFreightPaise, currentTrip.currencyCode)}</Text>
             </View>
             <View style={styles.tripMoneyCell}>
-              <Text style={styles.tripMoneyLabel}>COLLECTED</Text>
-              <Text style={styles.tripMoneyValue}>{formatMoney(currentTrip.collectedFreightPaise, currentTrip.currencyCode)}</Text>
+              <Text style={[styles.tripMoneyLabel, { color: theme.muted }]}>COLLECTED</Text>
+              <Text style={[styles.tripMoneyValue, { color: theme.text }]}>{formatMoney(currentTrip.collectedFreightPaise, currentTrip.currencyCode)}</Text>
             </View>
             <View style={styles.tripMoneyCell}>
-              <Text style={styles.tripMoneyLabel}>TO COLLECT</Text>
-              <Text style={styles.tripMoneyOutstanding}>{formatMoney(currentTrip.outstandingFreightPaise, currentTrip.currencyCode)}</Text>
+              <Text style={[styles.tripMoneyLabel, { color: theme.muted }]}>TO COLLECT</Text>
+              <Text style={[styles.tripMoneyOutstanding, { color: theme.warning }]}>{formatMoney(currentTrip.outstandingFreightPaise, currentTrip.currencyCode)}</Text>
             </View>
           </View>
           <Link href="/(tabs)/trips" style={styles.textLink}>Open trip records <Text style={styles.linkArrow}>→</Text></Link>
@@ -259,29 +259,29 @@ export default function HomeScreen() {
           <Text style={styles.loadingText}>Loading recent activity…</Text>
         </View>
       ) : summary && summary.recentActivity.length > 0 ? (
-        <View style={styles.activityList}>
+        <View style={[styles.activityList, { backgroundColor: theme.surface, borderColor: theme.line }]} >
           {summary.recentActivity.map((activity) => (
-            <View key={activity.id} style={styles.activityRow}>
+            <View key={activity.id} style={[styles.activityRow, { borderBottomColor: theme.line }]} >
               <ActivityIcon type={activity.type} currencyCode={activity.currencyCode} />
               <View style={styles.activityTextWrap}>
-                <Text style={styles.activityTitle}>{activity.title}</Text>
-                <Text style={styles.activityDescription}>{activity.description}</Text>
-                <Text style={styles.activityDate}>{formatDate(activity.activityDate)}</Text>
+                <Text style={[styles.activityTitle, { color: theme.text }]}>{activity.title}</Text>
+                <Text style={[styles.activityDescription, { color: theme.muted }]}>{activity.description}</Text>
+                <Text style={[styles.activityDate, { color: theme.faint }]}>{formatDate(activity.activityDate)}</Text>
               </View>
               {activity.amountPaise !== null ? (
-                <Text style={styles.activityAmount}>{formatMoney(activity.amountPaise, activity.currencyCode)}</Text>
+                <Text style={[styles.activityAmount, { color: theme.text }]}>{formatMoney(activity.amountPaise, activity.currencyCode)}</Text>
               ) : null}
             </View>
           ))}
         </View>
       ) : (
-        <View style={styles.activityCard}>
+        <View style={[styles.activityCard, { backgroundColor: theme.surface, borderColor: theme.line }]} >
           <View style={styles.activityIcon}>
             <Text style={styles.activityEmoji}>📋</Text>
           </View>
           <View style={styles.activityTextWrap}>
-            <Text style={styles.activityTitle}>Nothing recorded yet</Text>
-            <Text style={styles.activityDescription}>
+            <Text style={[styles.activityTitle, { color: theme.text }]}>Nothing recorded yet</Text>
+            <Text style={[styles.activityDescription, { color: theme.muted }]}>
               Trips, collections, expenses and driver payments will appear here.
             </Text>
           </View>
