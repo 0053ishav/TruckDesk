@@ -2,6 +2,7 @@ import { AuthView } from "@clerk/expo/native-components";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { TruckDeskMark } from "@/components/brand/TruckDeskMark";
 
 type AuthScreenProps = {
   mode: "signIn" | "signUp";
@@ -10,12 +11,7 @@ type AuthScreenProps = {
 function TruckDeskHeader() {
   return (
     <View style={styles.header} accessibilityRole="header">
-      <View style={styles.brandMark}>
-        <View style={styles.markTrailer} />
-        <View style={styles.markCab} />
-        <View style={styles.markWheelLeft} />
-        <View style={styles.markWheelRight} />
-      </View>
+      <TruckDeskMark size={42} />
       <View style={styles.brandCopy}>
         <Text style={styles.brandName}>TRUCK DESK</Text>
         <Text style={styles.brandCaption}>THE OWNER'S WORKSPACE</Text>
@@ -78,50 +74,6 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     alignSelf: "stretch",
-  },
-  brandMark: {
-    width: 42,
-    height: 42,
-    borderRadius: 13,
-    backgroundColor: "#173B5E",
-    justifyContent: "center",
-    position: "relative",
-    paddingHorizontal: 8,
-  },
-  markTrailer: {
-    width: 17,
-    height: 11,
-    borderRadius: 2,
-    backgroundColor: "#FFFFFF",
-    marginLeft: 1,
-  },
-  markCab: {
-    position: "absolute",
-    right: 7,
-    top: 11,
-    width: 10,
-    height: 12,
-    borderTopLeftRadius: 3,
-    borderTopRightRadius: 3,
-    backgroundColor: "#E5AD55",
-  },
-  markWheelLeft: {
-    position: "absolute",
-    left: 11,
-    bottom: 9,
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: "#E5AD55",
-  },
-  markWheelRight: {
-    position: "absolute",
-    right: 9,
-    bottom: 9,
-    width: 5,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: "#E5AD55",
   },
   brandCopy: {
     marginLeft: 10,
