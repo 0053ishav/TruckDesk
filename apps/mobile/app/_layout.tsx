@@ -2,7 +2,7 @@ import { ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, router } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useRef } from "react";
@@ -18,7 +18,8 @@ import { getSupabaseClient } from "@/lib/supabase";
 import { runAutomaticWorkspaceSync } from "@/lib/automatic-sync";
 
 export { ErrorBoundary } from "expo-router";
-export const unstable_settings = { anchor: "(tabs)" };
+// The root index is always available and acts as the deep-link fallback while Clerk initializes.
+export const unstable_settings = { anchor: "index" };
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -119,71 +120,58 @@ function RootLayoutNav() {
     };
   }, [runSync, pathname]);
 
-  const authFailed =
-    isConfigured && !isLoading && isSignedIn && !session && Boolean(workspaceError);
-  const authLoading =
-    !isConfigured ||
-    isLoading ||
-    (isSignedIn && !session && !workspaceError) ||
-    (!!session && hasWorkspace === null);
-  const canAccessAuth =
-    isConfigured &&
-    !isLoading &&
-    ((!isSignedIn) || (!!session && hasWorkspace === false));
+  const authLoading = !isConfigured || isLoading;
+  const canAccessAuth = !authLoading && !isSignedIn;
+  const canAccessApp = !authLoading && isSignedIn && !!session;
+  const workspaceNeedsAttention = canAccessApp && (Boolean(workspaceError) || hasWorkspace === false);
 
   return (
     <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
       <AppAlertProvider>
         <View style={{ flex: 1 }}>
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
-          {authFailed ? (
-            <View style={{ flex: 1, justifyContent: "center", padding: 24, backgroundColor: "#F4F7FA" }}>
-              <View style={{ width: "100%", maxWidth: 480, alignSelf: "center", padding: 24, borderRadius: 18, borderWidth: 1, borderColor: "#E1E8EF", backgroundColor: "#FFFFFF" }}>
-                <Text style={{ color: "#52718E", fontSize: 10, fontWeight: "900", letterSpacing: 1.6 }}>
-                  ACCOUNT VERIFICATION
+          {workspaceNeedsAttention ? (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#FFF4E5", borderBottomWidth: 1, borderBottomColor: "#F0D7B5" }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: "#754719", fontSize: 12, fontWeight: "800" }}>
+                  {hasWorkspace === false ? "Workspace setup required" : "Cloud connection unavailable"}
                 </Text>
-                <Text style={{ color: "#142B40", fontSize: 25, lineHeight: 32, fontWeight: "800", marginTop: 10 }}>
-                  We couldn’t verify this account.
+                <Text style={{ color: "#805A35", fontSize: 10, lineHeight: 15, marginTop: 2 }}>
+                  {hasWorkspace === false
+                    ? "You can use your device records now. Set up a workspace to enable cloud features."
+                    : "Your Truck Desk session is active. Device records remain available; cloud features will retry when the connection is restored."}
                 </Text>
-                <Text accessibilityRole="alert" style={{ color: "#8F2D25", fontSize: 13, lineHeight: 20, marginTop: 12 }}>
-                  {workspaceError}
-                </Text>
-                <Text style={{ color: "#68798A", fontSize: 12, lineHeight: 19, marginTop: 12 }}>
-                  Your existing profile and workspace have not been merged or changed. If you have used Truck Desk before, sign in with that original account or contact support for an account review.
-                </Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => { void refreshWorkspace(); }}
-                  style={{ minHeight: 48, alignItems: "center", justifyContent: "center", backgroundColor: "#173B5E", borderRadius: 10, marginTop: 20 }}
-                >
-                  <Text style={{ color: "#FFFFFF", fontWeight: "800" }}>Try again</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => { void signOut(); }}
-                  style={{ minHeight: 46, alignItems: "center", justifyContent: "center", marginTop: 8 }}
-                >
-                  <Text style={{ color: "#526579", fontWeight: "700" }}>Sign out and use another account</Text>
-                </Pressable>
               </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  if (hasWorkspace === false) router.push("/onboarding");
+                  else void refreshWorkspace();
+                }}
+                style={{ minHeight: 38, justifyContent: "center", paddingHorizontal: 10, borderRadius: 8, backgroundColor: "#754719" }}
+              >
+                <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>
+                  {hasWorkspace === false ? "Set up" : "Retry"}
+                </Text>
+              </Pressable>
             </View>
-          ) : (
-            <Stack>
-              <Stack.Protected guard={authLoading}>
-                <Stack.Screen name="loading" options={{ headerShown: false }} />
-              </Stack.Protected>
-              <Stack.Protected guard={canAccessAuth}>
-                <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-              </Stack.Protected>
-              <Stack.Protected guard={isConfigured && !isLoading && isSignedIn && !!session && hasWorkspace === true}>
-                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-                <Stack.Screen name="truck-profile" options={{ headerShown: false }} />
-                <Stack.Screen name="trip-create" options={{ headerShown: false }} />
-                <Stack.Screen name="trip-details" options={{ headerShown: false }} />
-                <Stack.Screen name="modal" options={{ presentation: "modal" }} />
-              </Stack.Protected>
-            </Stack>
-          )}
+          ) : null}
+          <Stack>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Protected guard={authLoading}>
+              <Stack.Screen name="loading" options={{ headerShown: false }} />
+            </Stack.Protected>
+            <Stack.Protected guard={canAccessAuth}>
+              <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+            </Stack.Protected>
+            <Stack.Protected guard={canAccessApp}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="truck-profile" options={{ headerShown: false }} />
+              <Stack.Screen name="trip-create" options={{ headerShown: false }} />
+              <Stack.Screen name="trip-details" options={{ headerShown: false }} />
+              <Stack.Screen name="modal" options={{ presentation: "modal" }} />
+            </Stack.Protected>
+          </Stack>
         </View>
       </AppAlertProvider>
     </ThemeProvider>
