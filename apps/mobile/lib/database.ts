@@ -930,6 +930,10 @@ export interface TripRecord {
   sequenceNumber?: number;
 }
 
+export function formatTripNumber(sequenceNumber?: number): string {
+  return sequenceNumber == null ? '#---' : `#${String(sequenceNumber).padStart(3, '0')}`;
+}
+
 export interface CreateTripInput {
   driverId?: string;
   origin: string;
