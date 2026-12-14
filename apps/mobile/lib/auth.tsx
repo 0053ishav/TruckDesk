@@ -93,7 +93,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
         ? cause.message
         : "Could not check your workspace. Cloud features may be unavailable until this is resolved.");
     }
-  }, [clerkIsSignedIn, clerkUser]);
+  }, [clerkIsSignedIn, clerkUser?.id]);
 
   useEffect(() => {
     if (!isLoaded || (clerkIsSignedIn && (!isUserLoaded || !clerkUser?.id))) return;
