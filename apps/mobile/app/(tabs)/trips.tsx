@@ -66,13 +66,13 @@ function FormField({
   keyboardType?: 'default' | 'decimal-pad';
   multiline?: boolean;
 }) {
-  return (
-    <View style={styles.field}>
   const theme = useAppTheme();
   const themed = {
     fieldLabel: { color: theme.muted },
     input: { color: theme.text, backgroundColor: theme.input, borderColor: theme.line },
   };
+  return (
+    <View style={styles.field}>
       <Text style={[styles.fieldLabel, themed.fieldLabel]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
