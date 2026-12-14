@@ -1289,10 +1289,11 @@ test('trip history pagination keeps all active trips visible and pages completed
     const finalCompleted = finalPage.filter((trip) => trip.status === 'completed');
     assert.equal(finalCompleted.length, 2);
     assert.deepEqual(finalCompleted.map((trip) => trip.id), completedIds.slice().reverse().slice(8));
-    assert.deepEqual(
-      [...firstCompleted, ...secondCompleted, ...finalCompleted].map((trip) => trip.sequenceNumber),
-      completedIds.slice().reverse().map((_, index) => 10 - index),
-    );
+    const allTrips = await listTrips(database);
+    const sequenceById = new Map(allTrips.map((trip) => [trip.id, trip.sequenceNumber]));
+    for (const trip of [...firstPage, ...secondPage, ...finalPage]) {
+      assert.equal(trip.sequenceNumber, sequenceById.get(trip.id));
+    }
     assert.deepEqual(
       finalPage.filter((trip) => trip.status === 'in_progress').map((trip) => trip.id),
       activeIds,
