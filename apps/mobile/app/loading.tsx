@@ -4,7 +4,7 @@ export default function LoadingScreen() {
   const { isConfigured, workspaceError, refreshWorkspace } = useAuth();
   return <View style={styles.screen}>
     <Text style={styles.brand}>TRUCK DESK</Text>
-    {!isConfigured ? <Text style={styles.message}>Clerk or Supabase is not configured. Check apps/mobile/.env and restart Expo.</Text>
+    {!isConfigured ? <Text style={styles.message}>Clerk is not configured. Check apps/mobile/.env and restart Expo.</Text>
       : workspaceError ? <><Text style={styles.message}>{workspaceError}</Text><Pressable onPress={() => void refreshWorkspace()} style={styles.retry}><Text style={styles.retryText}>Retry connection</Text></Pressable></>
       : <><ActivityIndicator size="large" color="#173B5E" /><Text style={styles.message}>Securing your Truck Desk session…</Text></>}
   </View>;
