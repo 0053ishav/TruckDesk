@@ -30,10 +30,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
     isSignedIn && clerkUser?.id
       ? { user: { id: clerkUser.id, email: clerkUser.primaryEmailAddress?.emailAddress } }
       : null
-  ), [isSignedIn, clerkUser?.id, clerkUser?.primaryEmailAddress?.emailAddress]);
+  ), [isSignedIn, clerkUser]);
 
   const [workspaceCheck, setWorkspaceCheck] = useState<WorkspaceCheck | null>(null);
-  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [workspaceErrorState, setWorkspaceErrorState] = useState<{ userId: string; message: string } | null>(null);
   const workspaceRequest = useRef(0);
 
   useEffect(() => {
@@ -45,7 +45,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (!clerkIsSignedIn) {
       workspaceRequest.current += 1;
       setWorkspaceCheck(null);
-      setWorkspaceError(null);
       return;
     }
 
@@ -54,7 +53,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     const requestId = ++workspaceRequest.current;
     setWorkspaceCheck(null);
-    setWorkspaceError(null);
+    setWorkspaceErrorState(null);
 
     try {
       const supabase = getSupabaseClient();
@@ -89,22 +88,23 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // A Supabase/workspace failure must not erase a valid Clerk session.
       if (workspaceRequest.current !== requestId) return;
       setWorkspaceCheck(null);
-      setWorkspaceError(cause instanceof Error
-        ? cause.message
-        : "Could not check your workspace. Cloud features may be unavailable until this is resolved.");
+      setWorkspaceErrorState({
+        userId: clerkUserId,
+        message: cause instanceof Error
+          ? cause.message
+          : "Could not check your workspace. Cloud features may be unavailable until this is resolved.",
+      });
     }
-  }, [clerkIsSignedIn, clerkUser?.id]);
+  }, [clerkIsSignedIn, clerkUser]);
 
   useEffect(() => {
     if (!isLoaded || (clerkIsSignedIn && (!isUserLoaded || !clerkUser?.id))) return;
     if (!clerkIsSignedIn) {
       workspaceRequest.current += 1;
-      setWorkspaceCheck(null);
-      setWorkspaceError(null);
       return;
     }
     void refreshWorkspace();
-  }, [isLoaded, clerkIsSignedIn, isUserLoaded, clerkUser?.id, refreshWorkspace]);
+  }, [isLoaded, clerkIsSignedIn, isUserLoaded, clerkUser, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
     await clerkSignOut();
@@ -113,6 +113,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const current = session && workspaceCheck?.userId === session.user.id ? workspaceCheck : null;
   const hasWorkspace = current?.hasWorkspace ?? (session ? null : false);
   const workspaceId = current?.workspaceId ?? null;
+  const workspaceError = session && workspaceErrorState?.userId === session.user.id
+    ? workspaceErrorState.message
+    : null;
   const isWorkspaceOwner = current ? current.hasWorkspace && current.role === "owner" : null;
   const value = useMemo(() => ({
     session, isSignedIn, isLoading, hasWorkspace, workspaceId, isWorkspaceOwner,
