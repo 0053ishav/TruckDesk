@@ -18,6 +18,7 @@ import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAppTheme } from '@/lib/theme';
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
 import {
+  countCompletedTrips,
   listDriverSettlements,
   listTripCollections,
   listTripExpenses,
@@ -732,7 +733,7 @@ export default function TripsScreen() {
 
             <View style={styles.sectionHeading}>
               <Text style={[styles.sectionTitle, themed.sectionTitle]}>Trip history</Text>
-              <Text style={[styles.sectionCount, themed.sectionCount]}>{completedTrips.length}</Text>
+              <Text style={[styles.sectionCount, themed.sectionCount]}>{completedTripCount}</Text>
             </View>
             {completedTrips.length ? completedTrips.map(renderTripCard) : (
               <Text style={[styles.historyHint, themed.historyHint]}>Completed trips will stay here for future reference.</Text>
