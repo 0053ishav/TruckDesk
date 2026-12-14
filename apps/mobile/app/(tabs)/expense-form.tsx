@@ -49,6 +49,7 @@ export default function ExpenseFormScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const params = useLocalSearchParams<{ tripId?: string; expenseId?: string }>();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [tripId, setTripId] = useState(params.tripId ?? '');
@@ -224,49 +225,50 @@ export default function ExpenseFormScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
   safeArea: { flex: 1 },
   flex: { flex: 1 },
   content: { paddingHorizontal: 18, paddingTop: 10, paddingBottom: 32, gap: 16 },
   topBar: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  backButton: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#E9EFF5', alignItems: 'center', justifyContent: 'center' },
+  backButton: { width: 42, height: 42, borderRadius: 13, backgroundColor: 'theme.subtle', alignItems: 'center', justifyContent: 'center' },
   topText: { flex: 1, gap: 3 },
   eyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.4 },
   title: { fontSize: 25, fontWeight: '900', letterSpacing: -0.6 },
   introCard: { borderWidth: 1, borderRadius: 16, padding: 15, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  introIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: '#EEF3F8', alignItems: 'center', justifyContent: 'center' },
+  introIcon: { width: 44, height: 44, borderRadius: 13, backgroundColor: 'theme.subtle', alignItems: 'center', justifyContent: 'center' },
   introCopy: { flex: 1, gap: 4 },
   introTitle: { fontSize: 13, fontWeight: '900' },
   introDescription: { fontSize: 11, lineHeight: 16 },
   formCard: { borderWidth: 1, borderRadius: 18, padding: 16, gap: 17 },
   sectionTitle: { fontSize: 16, fontWeight: '900' },
   field: { gap: 8 },
-  fieldLabel: { color: '#53657A', fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
+  fieldLabel: { color: 'theme.muted', fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
   tripChoices: { gap: 8 },
-  tripChoice: { borderWidth: 1, borderColor: '#E2E8EF', borderRadius: 12, padding: 12, gap: 4, backgroundColor: '#FFFFFF' },
-  tripChoiceSelected: { borderColor: '#315F91', backgroundColor: '#EEF3F8' },
-  tripChoiceTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
-  tripChoiceMeta: { color: '#8290A3', fontSize: 10 },
-  tripChoiceTextSelected: { color: '#244C75' },
+  tripChoice: { borderWidth: 1, borderColor: '#E2E8EF', borderRadius: 12, padding: 12, gap: 4, backgroundColor: 'theme.surface' },
+  tripChoiceSelected: { borderColor: 'theme.primary', backgroundColor: 'theme.subtle' },
+  tripChoiceTitle: { color: 'theme.text', fontSize: 12, fontWeight: '800' },
+  tripChoiceMeta: { color: 'theme.muted', fontSize: 10 },
+  tripChoiceTextSelected: { color: 'theme.primary' },
   categoryChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  categoryChoice: { minHeight: 40, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: '#DCE4ED', backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 9 },
-  categoryChoiceSelected: { backgroundColor: '#244C75', borderColor: '#244C75' },
-  categoryChoiceText: { color: '#52647A', fontSize: 11, fontWeight: '800' },
-  categoryChoiceTextSelected: { color: '#FFFFFF' },
+  categoryChoice: { minHeight: 40, justifyContent: 'center', borderRadius: 20, borderWidth: 1, borderColor: 'theme.line', backgroundColor: 'theme.surface', paddingHorizontal: 12, paddingVertical: 9 },
+  categoryChoiceSelected: { backgroundColor: 'theme.primary', borderColor: 'theme.primary' },
+  categoryChoiceText: { color: 'theme.muted', fontSize: 11, fontWeight: '800' },
+  categoryChoiceTextSelected: { color: 'theme.surface' },
   amountInput: { minHeight: 50, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, fontSize: 14 },
-  tripContext: { borderRadius: 12, backgroundColor: '#F0F4F8', padding: 13, gap: 4 },
-  tripContextLabel: { color: '#8290A3', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  tripContextValue: { color: '#24364D', fontSize: 12, fontWeight: '900' },
-  tripContextMeta: { color: '#718096', fontSize: 10 },
-  saveButton: { minHeight: 50, borderRadius: 12, backgroundColor: '#244C75', alignItems: 'center', justifyContent: 'center' },
-  saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
+  tripContext: { borderRadius: 12, backgroundColor: 'theme.subtle', padding: 13, gap: 4 },
+  tripContextLabel: { color: 'theme.muted', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  tripContextValue: { color: 'theme.text', fontSize: 12, fontWeight: '900' },
+  tripContextMeta: { color: 'theme.muted', fontSize: 10 },
+  saveButton: { minHeight: 50, borderRadius: 12, backgroundColor: 'theme.primary', alignItems: 'center', justifyContent: 'center' },
+  saveButtonText: { color: 'theme.surface', fontSize: 13, fontWeight: '900' },
   cancelButton: { minHeight: 42, alignItems: 'center', justifyContent: 'center' },
-  cancelButtonText: { color: '#718096', fontSize: 12, fontWeight: '800' },
+  cancelButtonText: { color: 'theme.muted', fontSize: 12, fontWeight: '800' },
   disabledButton: { opacity: 0.55 },
-  stateCard: { borderRadius: 16, backgroundColor: '#FFFFFF', padding: 22, alignItems: 'center', gap: 10 },
+  stateCard: { borderRadius: 16, backgroundColor: 'theme.surface', padding: 22, alignItems: 'center', gap: 10 },
   stateText: { fontSize: 12, textAlign: 'center' },
   emptyTitle: { fontSize: 15, fontWeight: '900' },
-  errorText: { color: '#A52D2D', fontSize: 12, textAlign: 'center' },
-  secondaryAction: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: '#EEF3F8' },
-  secondaryActionText: { color: '#315F91', fontSize: 12, fontWeight: '900' },
+  errorText: { color: 'theme.danger', fontSize: 12, textAlign: 'center' },
+  secondaryAction: { paddingHorizontal: 18, paddingVertical: 10, borderRadius: 10, backgroundColor: 'theme.subtle' },
+  secondaryActionText: { color: 'theme.primary', fontSize: 12, fontWeight: '900' },
 });
+}
