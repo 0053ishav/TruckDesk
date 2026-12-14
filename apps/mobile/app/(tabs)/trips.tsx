@@ -121,7 +121,7 @@ export function TripCard({
 }) {
   const { showAlert } = useAppAlert();
   const theme = useAppTheme();
-  const active = trip.status
+  const active = trip.status === 'in_progress';
   const themed = {
     tripNumberWrap: { backgroundColor: theme.subtle },
     tripNumber: { color: theme.primary },
@@ -179,7 +179,7 @@ export function TripCard({
     completeButtonText: { color: theme.primary },
     completedNote: { color: theme.faint },
     tripNotes: { color: theme.faint },
-  }; === 'in_progress';
+  };
   const [showCollectionForm, setShowCollectionForm] = useState(false);
   const [collectionAmount, setCollectionAmount] = useState('');
   const [collectionDate, setCollectionDate] = useState(localDateString());
