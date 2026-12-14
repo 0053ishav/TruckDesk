@@ -927,6 +927,7 @@ export interface TripRecord {
   completedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  sequenceNumber?: number;
 }
 
 export interface CreateTripInput {
@@ -943,8 +944,26 @@ function createRecordId(prefix: string): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]> {
+export async function listTrips(
+  database: SQLiteDatabase,
+  completedLimit?: number,
+  completedOffset = 0,
+): Promise<TripRecord[]> {
+  const paginated = completedLimit !== undefined;
+  if (paginated && (!Number.isInteger(completedLimit) || completedLimit <= 0)) {
+    throw new Error('Trip history page size must be a positive integer.');
+  }
+  if (!Number.isInteger(completedOffset) || completedOffset < 0) {
+    throw new Error('Trip history offset must be a non-negative integer.');
+  }
+
   return database.getAllAsync<TripRecord>(`
+    WITH ranked_trips AS (
+      SELECT
+        t.*,
+        ROW_NUMBER() OVER (ORDER BY t.created_at ASC, t.id ASC) AS sequenceNumber
+      FROM trips t
+    )
     SELECT
       t.id,
       t.driver_id AS driverId,
@@ -958,14 +977,30 @@ export async function listTrips(database: SQLiteDatabase): Promise<TripRecord[]>
       t.notes,
       t.completed_at AS completedAt,
       t.created_at AS createdAt,
-      t.updated_at AS updatedAt
-    FROM trips t
+      t.updated_at AS updatedAt,
+      t.sequenceNumber
+    FROM ranked_trips t
     JOIN drivers d ON d.id = t.driver_id
+    ${paginated ? `WHERE t.status = 'in_progress' OR t.id IN (
+      SELECT id
+      FROM trips
+      WHERE status = 'completed'
+      ORDER BY trip_date DESC, created_at DESC, id DESC
+      LIMIT ? OFFSET ?
+    )` : ''}
     ORDER BY
       CASE t.status WHEN 'in_progress' THEN 0 ELSE 1 END,
       t.trip_date DESC,
-      t.created_at DESC
-  `);
+      t.created_at DESC,
+      t.id DESC
+  `, ...(paginated ? [completedLimit!, completedOffset] : []));
+}
+
+export async function countCompletedTrips(database: SQLiteDatabase): Promise<number> {
+  const result = await database.getFirstAsync<{ total: number }>(
+    "SELECT COUNT(*) AS total FROM trips WHERE status = 'completed'",
+  );
+  return result?.total ?? 0;
 }
 
 export async function createTrip(
