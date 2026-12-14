@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 
 import { DateField } from '@/components/DateField';
@@ -703,14 +705,11 @@ export default function TripsScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.page }]}>
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={[styles.eyebrow, themed.eyebrow]}>OPERATIONS</Text>
-        <Text style={[styles.title, { color: theme.heading }]}>Trips</Text>
-        <Text style={[styles.subtitle, themed.subtitle]}>Your active journeys and completed trip history.</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}>
-          <Text style={[styles.newTripButtonText, { color: theme.primaryText }]}>+  New trip</Text>
-        </Pressable>
+        <ScreenHeader eyebrow="OPERATIONS" title="Trips" subtitle="Your active journeys and completed trip history."
+          rightContent={<Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}><Text style={[styles.newTripButtonText, { color: theme.primaryText }]}>+ New trip</Text></Pressable>}
+        />
 
         {loadError ? <Text style={[styles.errorText, themed.errorText]}>{loadError}</Text> : null}
         {loading ? (
@@ -791,7 +790,7 @@ export default function TripsScreen() {
           </>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
