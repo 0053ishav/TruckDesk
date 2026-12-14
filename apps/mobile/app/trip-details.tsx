@@ -142,7 +142,7 @@ export default function TripDetailsScreen() {
         <Text style={[styles.title, { color: theme.heading }]}>Trip details</Text>
         {loading ? (
           <View style={styles.loading}>
-            <ActivityIndicator color="theme.primary" />
+            <ActivityIndicator color={theme.primary} />
             <Text style={styles.loadingText}>Loading trip details…</Text>
           </View>
         ) : loadError ? (
