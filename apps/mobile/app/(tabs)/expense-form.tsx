@@ -5,7 +5,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
@@ -13,7 +12,8 @@ import {
   View,
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
-import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 import { SymbolView } from 'expo-symbols';
 
 import { DateField } from '@/components/DateField';
@@ -26,7 +26,6 @@ import {
   updateTripExpense,
   type TripExpenseCategory,
   type TripExpenseInput,
-  type TripExpenseRecord,
   type TripRecord,
 } from '@/lib/database';
 
@@ -44,9 +43,6 @@ const CATEGORIES = Object.keys(CATEGORY_LABELS) as TripExpenseCategory[];
 function localDateString(): string {
   const date = new Date();
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-function formatMoney(amount: number, currency: import('@truck-desk/domain').CurrencyCode): string {
-  return formatCurrency(amount, currency);
 }
 
 export default function ExpenseFormScreen() {
@@ -104,10 +100,6 @@ export default function ExpenseFormScreen() {
   }, [refresh]));
 
   const selectedTrip = trips.find((trip) => trip.id === tripId) ?? null;
-  const editingExpense = params.expenseId
-    ? expenses.find((expense) => expense.id === params.expenseId)
-    : undefined;
-
   async function handleSave() {
     if (!selectedTrip) {
       showAlert({ title: 'Select a trip', message: 'Choose the trip this expense belongs to.' });
