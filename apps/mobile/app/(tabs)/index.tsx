@@ -348,7 +348,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   tripMoneyCell: { flex: 1, minWidth: '28%', gap: 4 },
   tripMoneyLabel: { color: theme.muted, fontSize: 8, fontWeight: '800' },
   tripMoneyValue: { color: theme.text, fontSize: 12, fontWeight: '800' },
-  tripMoneyOutstanding: { color: 'theme.warning', fontSize: 12, fontWeight: '900' },
+  tripMoneyOutstanding: { color: theme.warning, fontSize: 12, fontWeight: '900' },
   loadingCard: { minHeight: 74, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, borderWidth: 1, padding: 15 },
   loadingText: { color: theme.muted, fontSize: 11 },
   errorCard: { backgroundColor: theme.subtle, borderColor: theme.line, borderWidth: 1, borderRadius: 14, padding: 13, gap: 5 },
