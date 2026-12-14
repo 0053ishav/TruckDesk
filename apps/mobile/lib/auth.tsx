@@ -101,7 +101,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
       workspaceRequest.current += 1;
       return;
     }
-    void refreshWorkspace();
+
+    let active = true;
+    // Defer the async workspace probe until after the auth-state effect commits.
+    void Promise.resolve().then(() => {
+      if (active) void refreshWorkspace();
+    });
+    return () => {
+      active = false;
+      workspaceRequest.current += 1;
+    };
   }, [isLoaded, clerkIsSignedIn, userId, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
