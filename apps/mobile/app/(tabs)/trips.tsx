@@ -68,20 +68,25 @@ function FormField({
 }) {
   return (
     <View style={styles.field}>
-      <Text style={styles.fieldLabel}>{label}</Text>
+  const theme = useAppTheme();
+  const themed = {
+    fieldLabel: { color: theme.muted },
+    input: { color: theme.text, backgroundColor: theme.input, borderColor: theme.line },
+  };
+      <Text style={[styles.fieldLabel, themed.fieldLabel]}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
         returnKeyType="done"
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#A0AAB7"
+        placeholderTextColor={theme.faint}
         keyboardType={keyboardType}
         autoCapitalize="sentences"
         multiline={multiline}
         textAlignVertical={multiline ? 'top' : 'center'}
         maxLength={multiline ? 300 : 100}
-        style={[styles.input, multiline && styles.multiline]}
+        style={[styles.input, themed.input, multiline && styles.multiline]}
       />
     </View>
   );
@@ -116,7 +121,65 @@ export function TripCard({
 }) {
   const { showAlert } = useAppAlert();
   const theme = useAppTheme();
-  const active = trip.status === 'in_progress';
+  const active = trip.status
+  const themed = {
+    tripNumberWrap: { backgroundColor: theme.subtle },
+    tripNumber: { color: theme.primary },
+    tripSummaryPlace: { color: theme.text },
+    routePanel: { backgroundColor: theme.subtle, borderColor: theme.line },
+    routeEndpointLabel: { color: theme.faint },
+    tripDriverLine: { color: theme.muted },
+    tripDateTile: { backgroundColor: theme.subtle },
+    tripFreightTile: { backgroundColor: theme.subtle },
+    tripBalanceDue: { backgroundColor: theme.subtle },
+    tripBalanceClear: { backgroundColor: theme.subtle },
+    tripSummaryLabel: { color: theme.muted },
+    tripSummaryDate: { color: theme.text },
+    tripSummaryFreight: { color: theme.text },
+    tripSummaryBalance: { color: theme.warning },
+    tripBalanceSettled: { color: theme.success },
+    tripSummaryAction: { color: theme.primary },
+    tripSummaryFooter: { borderTopColor: theme.line },
+    tripDetails: { borderTopColor: theme.line },
+    freightLabel: { color: theme.muted },
+    collectionSummary: { backgroundColor: theme.subtle },
+    collectionType: { color: theme.text },
+    collectionDate: { color: theme.faint },
+    collectionNote: { color: theme.faint },
+    collectionAmount: { color: theme.success },
+    noCollections: { color: theme.muted },
+    collectionToggle: { backgroundColor: theme.subtle },
+    collectionToggleText: { color: theme.primary },
+    collectionForm: { backgroundColor: theme.subtle, borderColor: theme.line },
+    formTitle: { color: theme.text },
+    collectionTypeChoice: { backgroundColor: theme.input, borderColor: theme.line },
+    collectionTypeChoiceText: { color: theme.muted },
+    tripEconomicsCard: { backgroundColor: theme.subtle, borderColor: theme.line },
+    tripEconomicsHeading: { color: theme.muted },
+    tripEconomicsLabel: { color: theme.muted },
+    tripEconomicsValue: { color: theme.text },
+    tripEconomicsDivider: { backgroundColor: theme.line },
+    tripEconomicsContributionLabel: { color: theme.text },
+    tripEconomicsContributionValue: { color: theme.success },
+    tripEconomicsNote: { color: theme.faint },
+    financialError: { color: theme.danger },
+    financialErrorValue: { color: theme.danger },
+    settlementCard: { backgroundColor: theme.subtle, borderColor: theme.line },
+    settlementTitle: { color: theme.text },
+    settlementSubTitle: { color: theme.faint },
+    settlementOutstanding: { color: theme.warning },
+    settlementStat: { color: theme.muted },
+    paymentRow: { borderTopColor: theme.line },
+    paymentDate: { color: theme.muted },
+    paymentAmount: { color: theme.success },
+    paymentForm: { backgroundColor: theme.subtle, borderColor: theme.line },
+    settledNote: { color: theme.success },
+    freightValue: { color: theme.text },
+    completeButton: { backgroundColor: theme.subtle },
+    completeButtonText: { color: theme.primary },
+    completedNote: { color: theme.faint },
+    tripNotes: { color: theme.faint },
+  }; === 'in_progress';
   const [showCollectionForm, setShowCollectionForm] = useState(false);
   const [collectionAmount, setCollectionAmount] = useState('');
   const [collectionDate, setCollectionDate] = useState(localDateString());
@@ -231,14 +294,14 @@ export function TripCard({
         style={styles.tripSummary}
       >
         <View style={styles.tripSummaryTop}>
-          <View style={styles.tripNumberWrap}>
-            <SymbolView name={{ ios: 'number', android: 'tag', web: 'tag' }} tintColor="#315F91" size={13} />
-            <Text style={styles.tripNumber}>TRIP {tripNumber}</Text>
+          <View style={[styles.tripNumberWrap, themed.tripNumberWrap]}>
+            <SymbolView name={{ ios: 'number', android: 'tag', web: 'tag' }} tintColor={theme.primary} size={13} />
+            <Text style={[styles.tripNumber, themed.tripNumber]}>TRIP {tripNumber}</Text>
           </View>
           <View style={[styles.statusPill, active ? styles.activePill : styles.completedPill]}>
             <SymbolView
               name={{ ios: active ? 'arrow.trianglehead.2.clockwise.rotate.90' : 'checkmark.circle.fill', android: active ? 'local_shipping' : 'check_circle', web: active ? 'local_shipping' : 'check_circle' }}
-              tintColor={active ? '#23734F' : '#536C89'}
+              tintColor={active ? theme.success : theme.muted}
               size={12}
             />
             <Text style={[styles.statusText, active ? styles.activeText : styles.completedText]}>
@@ -246,66 +309,66 @@ export function TripCard({
             </Text>
           </View>
         </View>
-        <View style={styles.routePanel}>
+        <View style={[styles.routePanel, themed.routePanel]}>
           <View style={styles.routeIconRail}>
-            <SymbolView name={{ ios: 'circle.fill', android: 'radio_button_checked', web: 'circle' }} tintColor="#25845B" size={11} />
+            <SymbolView name={{ ios: 'circle.fill', android: 'radio_button_checked', web: 'circle' }} tintColor={theme.success} size={11} />
             <View style={styles.routeRailLine} />
-            <SymbolView name={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'place' }} tintColor="#315F91" size={15} />
+            <SymbolView name={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'place' }} tintColor={theme.primary} size={15} />
           </View>
           <View style={styles.tripSummaryRoute}>
-            <Text numberOfLines={1} style={styles.tripSummaryPlace}>{trip.origin}</Text>
-            <Text numberOfLines={1} style={styles.tripSummaryPlace}>{trip.destination}</Text>
+            <Text numberOfLines={1} style={[styles.tripSummaryPlace, themed.tripSummaryPlace]}>{trip.origin}</Text>
+            <Text numberOfLines={1} style={[styles.tripSummaryPlace, themed.tripSummaryPlace]}>{trip.destination}</Text>
           </View>
           <View style={styles.routeLabelColumn}>
-            <Text style={styles.routeEndpointLabel}>FROM</Text>
-            <Text style={styles.routeEndpointLabel}>TO</Text>
+            <Text style={[styles.routeEndpointLabel, themed.routeEndpointLabel]}>FROM</Text>
+            <Text style={[styles.routeEndpointLabel, themed.routeEndpointLabel]}>TO</Text>
           </View>
         </View>
-        <Text style={styles.tripDriverLine}>Driver: {trip.driverName}</Text>
+        <Text style={[styles.tripDriverLine, themed.tripDriverLine]}>Driver: {trip.driverName}</Text>
         <View style={styles.tripSummaryBottom}>
-          <View style={[styles.tripMetricTile, styles.tripDateTile]}>
+          <View style={[styles.tripMetricTile, styles.tripDateTile, themed.tripDateTile]}>
             <View style={styles.metricIconRow}>
-              <SymbolView name={{ ios: 'calendar', android: 'event' }} tintColor="#536F91" size={14} />
-              <Text style={styles.tripSummaryLabel}>TRIP DATE</Text>
+              <SymbolView name={{ ios: 'calendar', android: 'event' }} tintColor={theme.muted} size={14} />
+              <Text style={[styles.tripSummaryLabel, themed.tripSummaryLabel]}>TRIP DATE</Text>
             </View>
-            <Text style={styles.tripSummaryDate}>{formatTripDate(trip.tripDate)}</Text>
+            <Text style={[styles.tripSummaryDate, themed.tripSummaryDate]}>{formatTripDate(trip.tripDate)}</Text>
           </View>
-          <View style={[styles.tripMetricTile, styles.tripFreightTile]}>
+          <View style={[styles.tripMetricTile, styles.tripFreightTile, themed.tripFreightTile]}>
             <View style={styles.metricIconRow}>
               <SymbolView name={{ ios: 'indianrupeesign.circle', android: 'payments', web: 'payments' }} tintColor="#315F91" size={14} />
-              <Text style={styles.tripSummaryLabel}>AGREED FREIGHT</Text>
+              <Text style={[styles.tripSummaryLabel, themed.tripSummaryLabel]}>AGREED FREIGHT</Text>
             </View>
-            <Text style={styles.tripSummaryFreight}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
+            <Text style={[styles.tripSummaryFreight, themed.tripSummaryFreight]}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
           </View>
-          <View style={[styles.tripMetricTile, styles.tripBalanceTile, remainingFreightPaise > 0 ? styles.tripBalanceDue : styles.tripBalanceClear]}>
+          <View style={[styles.tripMetricTile, styles.tripBalanceTile, remainingFreightPaise > 0 ? styles.tripBalanceDue : styles.tripBalanceClear, remainingFreightPaise > 0 ? themed.tripBalanceDue : themed.tripBalanceClear]}>
             <View style={styles.metricIconRow}>
-              <SymbolView name={{ ios: 'wallet.bifold', android: 'account_balance_wallet', web: 'account_balance_wallet' }} tintColor={remainingFreightPaise > 0 ? '#9A5A16' : '#23734F'} size={14} />
-              <Text style={styles.tripSummaryLabel}>TO COLLECT</Text>
+              <SymbolView name={{ ios: 'wallet.bifold', android: 'account_balance_wallet', web: 'account_balance_wallet' }} tintColor={remainingFreightPaise > 0 ? theme.warning : theme.success} size={14} />
+              <Text style={[styles.tripSummaryLabel, themed.tripSummaryLabel]}>TO COLLECT</Text>
             </View>
-            <Text style={[styles.tripSummaryBalance, remainingFreightPaise === 0 && styles.tripBalanceSettled]}>{formatMoney(remainingFreightPaise, trip.currencyCode)}</Text>
+            <Text style={[styles.tripSummaryBalance, themed.tripSummaryBalance, remainingFreightPaise === 0 && styles.tripBalanceSettled, remainingFreightPaise === 0 && themed.tripBalanceSettled]}>{formatMoney(remainingFreightPaise, trip.currencyCode)}</Text>
           </View>
         </View>
         {!expanded ? (
-          <View style={styles.tripSummaryFooter}>
-            <Text style={styles.tripSummaryAction}>View trip details</Text>
+          <View style={[styles.tripSummaryFooter, themed.tripSummaryFooter]}>
+            <Text style={[styles.tripSummaryAction, themed.tripSummaryAction]}>View trip details</Text>
             <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor="#315F91" size={17} />
           </View>
         ) : null}
       </Pressable>
       {expanded ? (
-      <View style={styles.tripDetails}>
-      <View style={styles.collectionSummary}>
+      <View style={[styles.tripDetails, themed.tripDetails]}>
+      <View style={[styles.collectionSummary, themed.collectionSummary]}>
         <View style={styles.financialSummaryMetric}>
           <View style={styles.metricIconRow}>
-            <SymbolView name={{ ios: 'arrow.down.left.circle.fill', android: 'south_west', web: 'south_west' }} tintColor="#1D6A4B" size={15} />
-            <Text style={styles.freightLabel}>FREIGHT COLLECTED</Text>
+            <SymbolView name={{ ios: 'arrow.down.left.circle.fill', android: 'south_west', web: 'south_west' }} tintColor={theme.success} size={15} />
+            <Text style={[styles.freightLabel, themed.freightLabel]}>FREIGHT COLLECTED</Text>
           </View>
           <Text style={styles.collectionTotal}>{formatMoney(totalCollectedPaise, trip.currencyCode)}</Text>
         </View>
         <View style={[styles.financialSummaryMetric, styles.remainingBlock]}>
           <View style={styles.metricIconRow}>
             <SymbolView name={{ ios: 'hourglass', android: 'hourglass_bottom', web: 'hourglass_bottom' }} tintColor="#315F91" size={14} />
-            <Text style={styles.freightLabel}>REMAINING FREIGHT</Text>
+            <Text style={[styles.freightLabel, themed.freightLabel]}>REMAINING FREIGHT</Text>
           </View>
           <Text style={styles.remainingValue}>{formatMoney(remainingFreightPaise, trip.currencyCode)}</Text>
         </View>
@@ -315,27 +378,27 @@ export function TripCard({
           {collections.map((item) => (
             <View key={item.id} style={styles.collectionRow}>
               <View style={styles.collectionDetails}>
-                <Text style={styles.collectionType}>{item.collectionType === 'advance' ? 'Advance' : 'Subsequent collection'}</Text>
-                <Text style={styles.collectionDate}>{formatTripDate(item.collectionDate)}</Text>
-                {item.note ? <Text style={styles.collectionNote}>{item.note}</Text> : null}
+                <Text style={[styles.collectionType, themed.collectionType]}>{item.collectionType === 'advance' ? 'Advance' : 'Subsequent collection'}</Text>
+                <Text style={[styles.collectionDate, themed.collectionDate]}>{formatTripDate(item.collectionDate)}</Text>
+                {item.note ? <Text style={[styles.collectionNote, themed.collectionNote]}>{item.note}</Text> : null}
               </View>
-              <Text style={styles.collectionAmount}>{formatMoney(item.amountPaise, trip.currencyCode)}</Text>
+              <Text style={[styles.collectionAmount, themed.collectionAmount]}>{formatMoney(item.amountPaise, trip.currencyCode)}</Text>
             </View>
           ))}
         </View>
       ) : (
-        <Text style={styles.noCollections}>No freight collections recorded yet.</Text>
+        <Text style={[styles.noCollections, themed.noCollections]}>No freight collections recorded yet.</Text>
       )}
       <Pressable
         accessibilityRole="button"
         onPress={() => setShowCollectionForm((visible) => !visible)}
-        style={styles.collectionToggle}
+        style={[styles.collectionToggle, themed.collectionToggle]}
       >
-        <Text style={styles.collectionToggleText}>{showCollectionForm ? 'Close collection form' : '+ Record collection'}</Text>
+        <Text style={[styles.collectionToggleText, themed.collectionToggleText]}>{showCollectionForm ? 'Close collection form' : '+ Record collection'}</Text>
       </Pressable>
       {showCollectionForm ? (
-        <View style={styles.collectionForm}>
-          <Text style={styles.formTitle}>New freight collection</Text>
+        <View style={[styles.collectionForm, themed.collectionForm]}>
+          <Text style={[styles.formTitle, themed.formTitle]}>New freight collection</Text>
           <View style={styles.collectionTypeChoices}>
             <Pressable
               accessibilityRole="button"
@@ -368,82 +431,82 @@ export function TripCard({
         </View>
       ) : null}
       {financialResult.valid ? (
-        <View style={styles.tripEconomicsCard}>
-          <Text style={styles.tripEconomicsHeading}>TRIP FINANCIAL RECONCILIATION</Text>
+        <View style={[styles.tripEconomicsCard, themed.tripEconomicsCard]}>
+          <Text style={[styles.tripEconomicsHeading, themed.tripEconomicsHeading]}>TRIP FINANCIAL RECONCILIATION</Text>
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsLabel}>Agreed freight</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Agreed freight</Text>
+            <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsLabel}>Collections received</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalCollectedPaise, trip.currencyCode)}</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Collections received</Text>
+            <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(financialResult.summary.totalCollectedPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsLabel}>Balance to collect</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.remainingFreightPaise, trip.currencyCode)}</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Balance to collect</Text>
+            <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(financialResult.summary.remainingFreightPaise, trip.currencyCode)}</Text>
           </View>
-          <View style={styles.tripEconomicsDivider} />
+          <View style={[styles.tripEconomicsDivider, themed.tripEconomicsDivider]} />
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsLabel}>Operating expenses</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalOperatingExpensesPaise, trip.currencyCode)}</Text>
-          </View>
-          <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsLabel}>Driver payment due</Text>
-            <Text style={styles.tripEconomicsValue}>{settlement ? formatMoney(financialResult.summary.driverPaymentDuePaise, trip.currencyCode) : 'Not recorded'}</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Operating expenses</Text>
+            <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(financialResult.summary.totalOperatingExpensesPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsLabel}>Driver payments made</Text>
-            <Text style={styles.tripEconomicsValue}>{formatMoney(financialResult.summary.totalDriverPaidPaise, trip.currencyCode)}</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Driver payment due</Text>
+            <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{settlement ? formatMoney(financialResult.summary.driverPaymentDuePaise, trip.currencyCode) : 'Not recorded'}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsLabel}>Driver balance due</Text>
-            <Text style={styles.tripEconomicsValue}>{settlement ? formatMoney(financialResult.summary.remainingDriverPaymentPaise, trip.currencyCode) : 'Not recorded'}</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Driver payments made</Text>
+            <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(financialResult.summary.totalDriverPaidPaise, trip.currencyCode)}</Text>
           </View>
-          <View style={styles.tripEconomicsDivider} />
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsContributionLabel}>Estimated trip contribution</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Driver balance due</Text>
+            <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{settlement ? formatMoney(financialResult.summary.remainingDriverPaymentPaise, trip.currencyCode) : 'Not recorded'}</Text>
+          </View>
+          <View style={[styles.tripEconomicsDivider, themed.tripEconomicsDivider]} />
+          <View style={styles.tripEconomicsRow}>
+            <Text style={[styles.tripEconomicsContributionLabel, themed.tripEconomicsContributionLabel]}>Estimated trip contribution</Text>
             {settlement ? (
-              <Text style={styles.tripEconomicsContributionValue}>{formatMoney(financialResult.summary.tripContributionPaise, trip.currencyCode)}</Text>
+              <Text style={[styles.tripEconomicsContributionValue, themed.tripEconomicsContributionValue]}>{formatMoney(financialResult.summary.tripContributionPaise, trip.currencyCode)}</Text>
             ) : (
-              <Text style={styles.tripEconomicsValue}>Set driver payment due</Text>
+              <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>Set driver payment due</Text>
             )}
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={styles.tripEconomicsContributionLabel}>Recorded cash position</Text>
+            <Text style={[styles.tripEconomicsContributionLabel, themed.tripEconomicsContributionLabel]}>Recorded cash position</Text>
             <Text style={[styles.tripEconomicsContributionValue, financialResult.summary.recordedCashPositionPaise < 0 && styles.financialErrorValue]}>{formatMoney(financialResult.summary.recordedCashPositionPaise, trip.currencyCode)}</Text>
           </View>
-          <Text style={styles.tripEconomicsNote}>Contribution is shown only after the agreed driver payment due is recorded. It uses agreed freight minus operating expenses and the full driver obligation. Recorded cash position uses collections received minus recorded expenses and actual driver payments. Neither figure is net business profit.</Text>
+          <Text style={[styles.tripEconomicsNote, themed.tripEconomicsNote]}>Contribution is shown only after the agreed driver payment due is recorded. It uses agreed freight minus operating expenses and the full driver obligation. Recorded cash position uses collections received minus recorded expenses and actual driver payments. Neither figure is net business profit.</Text>
         </View>
       ) : (
-        <Text style={styles.financialError}>Trip financial summary unavailable: {financialResult.errors.join(' ')}</Text>
+        <Text style={[styles.financialError, themed.financialError]}>Trip financial summary unavailable: {financialResult.errors.join(' ')}</Text>
       )}
-      <View style={styles.settlementCard}>
+      <View style={[styles.settlementCard, themed.settlementCard]}>
         <View style={styles.settlementHeader}>
           <View style={styles.settlementHeaderText}>
             <View style={styles.metricIconRow}>
-              <SymbolView name={{ ios: 'steeringwheel', android: 'person', web: 'person' }} tintColor="#536F91" size={15} />
-              <Text style={styles.settlementTitle}>DRIVER SETTLEMENT</Text>
+              <SymbolView name={{ ios: 'steeringwheel', android: 'person', web: 'person' }} tintColor={theme.muted} size={15} />
+              <Text style={[styles.settlementTitle, themed.settlementTitle]}>DRIVER SETTLEMENT</Text>
             </View>
-            <Text style={styles.settlementSubTitle}>Separate from driver allowance and trip expenses</Text>
+            <Text style={[styles.settlementSubTitle, themed.settlementSubTitle]}>Separate from driver allowance and trip expenses</Text>
           </View>
           <View style={styles.settlementAmounts}>
-            <Text style={styles.settlementOutstanding}>{settlement ? formatMoney(settlement.outstandingPaise, trip.currencyCode) : 'Not set'}</Text>
-            {settlement ? <Text style={styles.settlementSubTitle}>Outstanding</Text> : null}
+            <Text style={[styles.settlementOutstanding, themed.settlementOutstanding]}>{settlement ? formatMoney(settlement.outstandingPaise, trip.currencyCode) : 'Not set'}</Text>
+            {settlement ? <Text style={[styles.settlementSubTitle, themed.settlementSubTitle]}>Outstanding</Text> : null}
           </View>
         </View>
         {settlement ? (
           <>
             <View style={styles.settlementStats}>
-              <Text style={styles.settlementStat}>Agreed: {formatMoney(settlement.amountDuePaise, trip.currencyCode)}</Text>
-              <Text style={styles.settlementStat}>Paid: {formatMoney(settlement.totalPaidPaise, trip.currencyCode)}</Text>
+              <Text style={[styles.settlementStat, themed.settlementStat]}>Agreed: {formatMoney(settlement.amountDuePaise, trip.currencyCode)}</Text>
+              <Text style={[styles.settlementStat, themed.settlementStat]}>Paid: {formatMoney(settlement.totalPaidPaise, trip.currencyCode)}</Text>
             </View>
             {settlementPayments.map((payment) => (
-              <View key={payment.id} style={styles.paymentRow}>
+              <View key={payment.id} style={[styles.paymentRow, themed.paymentRow]}>
                 <View style={styles.collectionDetails}>
-                  <Text style={styles.paymentDate}>{formatTripDate(payment.paidDate)}</Text>
-                  {payment.note ? <Text style={styles.collectionNote}>{payment.note}</Text> : null}
+                  <Text style={[styles.paymentDate, themed.paymentDate]}>{formatTripDate(payment.paidDate)}</Text>
+                  {payment.note ? <Text style={[styles.collectionNote, themed.collectionNote]}>{payment.note}</Text> : null}
                 </View>
-                <Text style={styles.paymentAmount}>{formatMoney(payment.amountPaise, trip.currencyCode)}</Text>
+                <Text style={[styles.paymentAmount, themed.paymentAmount]}>{formatMoney(payment.amountPaise, trip.currencyCode)}</Text>
               </View>
             ))}
             {settlement.outstandingPaise > 0 ? (
@@ -452,13 +515,13 @@ export function TripCard({
                   accessibilityRole="button"
                   accessibilityState={{ expanded: showPaymentForm }}
                   onPress={() => setShowPaymentForm((visible) => !visible)}
-                  style={styles.collectionToggle}
+                  style={[styles.collectionToggle, themed.collectionToggle]}
                 >
-                  <Text style={styles.collectionToggleText}>{showPaymentForm ? 'Close payment form' : '+ Record a payment'}</Text>
+                  <Text style={[styles.collectionToggleText, themed.collectionToggleText]}>{showPaymentForm ? 'Close payment form' : '+ Record a payment'}</Text>
                 </Pressable>
                 {showPaymentForm ? (
-                  <View style={styles.paymentForm}>
-                    <Text style={styles.formTitle}>Record a payment</Text>
+                  <View style={[styles.paymentForm, themed.paymentForm]}>
+                    <Text style={[styles.formTitle, themed.formTitle]}>Record a payment</Text>
                     <FormField label={`AMOUNT PAID (${trip.currencyCode})`} value={paymentAmount} onChangeText={setPaymentAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 5000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 5000.125" : "e.g. 5000.00"} keyboardType="decimal-pad" />
                     <DateField label="PAYMENT DATE" value={paymentDate} onChange={setPaymentDate} />
                     <FormField label="NOTE · OPTIONAL" value={paymentNote} onChangeText={setPaymentNote} placeholder="Cash, bank transfer reference, etc." />
@@ -468,9 +531,9 @@ export function TripCard({
                   </View>
                 ) : null}
               </>
-            ) : <Text style={styles.settledNote}>Driver payment fully settled.</Text>}
+            ) : <Text style={[styles.settledNote, themed.settledNote]}>Driver payment fully settled.</Text>}
           </>
-        ) : <Text style={styles.noCollections}>No driver trip payment due recorded yet.</Text>}
+        ) : <Text style={[styles.noCollections, themed.noCollections]}>No driver trip payment due recorded yet.</Text>}
         <Pressable
           accessibilityRole="button"
           onPress={() => {
@@ -478,13 +541,13 @@ export function TripCard({
             setSettlementNote(settlement?.note ?? '');
             setShowSettlementForm((visible) => !visible);
           }}
-          style={styles.collectionToggle}
+          style={[styles.collectionToggle, themed.collectionToggle]}
         >
-          <Text style={styles.collectionToggleText}>{showSettlementForm ? 'Close settlement form' : settlement ? 'Edit agreed driver payment' : '+ Set driver payment due'}</Text>
+          <Text style={[styles.collectionToggleText, themed.collectionToggleText]}>{showSettlementForm ? 'Close settlement form' : settlement ? 'Edit agreed driver payment' : '+ Set driver payment due'}</Text>
         </Pressable>
         {showSettlementForm ? (
-          <View style={styles.paymentForm}>
-            <Text style={styles.formTitle}>{settlement ? 'Update agreed payment' : 'Agreed driver trip payment'}</Text>
+          <View style={[styles.paymentForm, themed.paymentForm]}>
+            <Text style={[styles.formTitle, themed.formTitle]}>{settlement ? 'Update agreed payment' : 'Agreed driver trip payment'}</Text>
             <FormField label={`AMOUNT DUE (${trip.currencyCode})`} value={dueAmount} onChangeText={setDueAmount} placeholder={trip.currencyCode === "JPY" ? "e.g. 8000" : trip.currencyCode === "BHD" || trip.currencyCode === "KWD" ? "e.g. 8000.125" : "e.g. 8000.00"} keyboardType="decimal-pad" />
             <FormField label="NOTE · OPTIONAL" value={settlementNote} onChangeText={setSettlementNote} placeholder="Agreed trip payment details" />
             <Pressable accessibilityRole="button" disabled={savingSettlement} onPress={() => void handleSaveSettlementForm()} style={[styles.saveButton, savingSettlement && styles.disabledButton]}>
@@ -495,22 +558,22 @@ export function TripCard({
       </View>
       <View style={styles.tripFooter}>
         <View>
-          <Text style={styles.freightLabel}>AGREED FREIGHT</Text>
-          <Text style={styles.freightValue}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
+          <Text style={[styles.freightLabel, themed.freightLabel]}>AGREED FREIGHT</Text>
+          <Text style={[styles.freightValue, themed.freightValue]}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
         </View>
         {active ? (
           <Pressable
             accessibilityRole="button"
             onPress={() => onComplete(trip)}
-            style={styles.completeButton}
+            style={[styles.completeButton, themed.completeButton]}
           >
-            <Text style={styles.completeButtonText}>Complete trip</Text>
+            <Text style={[styles.completeButtonText, themed.completeButtonText]}>Complete trip</Text>
           </Pressable>
         ) : (
-          <Text style={styles.completedNote}>History saved</Text>
+          <Text style={[styles.completedNote, themed.completedNote]}>History saved</Text>
         )}
       </View>
-      {trip.notes ? <Text style={styles.tripNotes}>{trip.notes}</Text> : null}
+      {trip.notes ? <Text style={[styles.tripNotes, themed.tripNotes]}>{trip.notes}</Text> : null}
       </View>
       ) : null}
     </View>
@@ -519,6 +582,18 @@ export function TripCard({
 
 export default function TripsScreen() {
   const theme = useAppTheme();
+  const themed = {
+    eyebrow: { color: theme.faint },
+    subtitle: { color: theme.muted },
+    loadingText: { color: theme.muted },
+    sectionTitle: { color: theme.text },
+    sectionCount: { color: theme.muted },
+    emptyCard: { backgroundColor: theme.surface, borderColor: theme.line },
+    emptyTitle: { color: theme.text },
+    emptyDescription: { color: theme.muted },
+    historyHint: { color: theme.faint },
+    errorText: { color: theme.danger },
+  };
   const database = useSQLiteContext();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
@@ -587,39 +662,39 @@ export default function TripsScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={styles.eyebrow}>OPERATIONS</Text>
+        <Text style={[styles.eyebrow, themed.eyebrow]}>OPERATIONS</Text>
         <Text style={[styles.title, { color: theme.heading }]}>Trips</Text>
-        <Text style={styles.subtitle}>Your active journeys and completed trip history.</Text>
+        <Text style={[styles.subtitle, themed.subtitle]}>Your active journeys and completed trip history.</Text>
         <Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={styles.newTripButton}>
           <Text style={styles.newTripButtonText}>+  New trip</Text>
         </Pressable>
 
-        {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
+        {loadError ? <Text style={[styles.errorText, themed.errorText]}>{loadError}</Text> : null}
         {loading ? (
           <View style={styles.loading}>
-            <ActivityIndicator color="#315F91" />
-            <Text style={styles.loadingText}>Loading trips…</Text>
+            <ActivityIndicator color={theme.primary} />
+            <Text style={[styles.loadingText, themed.loadingText]}>Loading trips…</Text>
           </View>
         ) : (
           <>
             <View style={styles.sectionHeading}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>In progress</Text>
-              <Text style={styles.sectionCount}>{activeTrips.length}</Text>
+              <Text style={[styles.sectionCount, themed.sectionCount]}>{activeTrips.length}</Text>
             </View>
             {activeTrips.length ? activeTrips.map(renderTripCard) : (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyIcon}>🛣️</Text>
-                <Text style={styles.emptyTitle}>No active trips</Text>
-                <Text style={styles.emptyDescription}>Create a trip when the truck starts a new journey.</Text>
+                <Text style={[styles.emptyTitle, themed.emptyTitle]}>No active trips</Text>
+                <Text style={[styles.emptyDescription, themed.emptyDescription]}>Create a trip when the truck starts a new journey.</Text>
               </View>
             )}
 
             <View style={styles.sectionHeading}>
-              <Text style={styles.sectionTitle}>Trip history</Text>
-              <Text style={styles.sectionCount}>{completedTrips.length}</Text>
+              <Text style={[styles.sectionTitle, themed.sectionTitle]}>Trip history</Text>
+              <Text style={[styles.sectionCount, themed.sectionCount]}>{completedTrips.length}</Text>
             </View>
             {completedTrips.length ? completedTrips.map(renderTripCard) : (
-              <Text style={styles.historyHint}>Completed trips will stay here for future reference.</Text>
+              <Text style={[styles.historyHint, themed.historyHint]}>Completed trips will stay here for future reference.</Text>
             )}
           </>
         )}
@@ -629,7 +704,7 @@ export default function TripsScreen() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F9' },
+  screen: { flex: 1 },
   content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 12 },
   eyebrow: { color: '#8290A3', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: '#14243A', fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
@@ -656,9 +731,9 @@ const styles = StyleSheet.create({
   saveButton: { minHeight: 48, justifyContent: 'center', backgroundColor: '#1D6A4B', paddingVertical: 15, borderRadius: 12, alignItems: 'center' },
   saveButtonText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   disabledButton: { opacity: 0.6 },
-  errorText: { color: '#A52D2D', fontSize: 12, lineHeight: 18 },
+  errorText: { fontSize: 12, lineHeight: 18 },
   loading: { padding: 30, alignItems: 'center', gap: 10 },
-  loadingText: { color: '#718096', fontSize: 12 },
+  loadingText: { fontSize: 12 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 9 },
   sectionTitle: { color: '#1C2E45', fontSize: 16, fontWeight: '900' },
   sectionCount: { color: '#6F7E91', fontSize: 11, fontWeight: '800' },
@@ -670,7 +745,7 @@ const styles = StyleSheet.create({
   tripNumberWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: '#EAF1F8', borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
   tripNumber: { color: '#244C75', fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
   tripSummaryRoute: { flex: 1, justifyContent: 'space-between', gap: 10 },
-  tripSummaryPlace: { color: '#24364D', fontSize: 14, fontWeight: '900' },
+  tripSummaryPlace: { fontSize: 14, fontWeight: '900' },
   routePanel: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#F5F8FC', borderRadius: 12, borderWidth: 1, borderColor: '#EAF0F6', paddingHorizontal: 12, paddingVertical: 10, minHeight: 72 },
   routeIconRail: { width: 18, alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', paddingVertical: 3 },
   routeRailLine: { width: 2, flex: 1, backgroundColor: '#C8D7E6', marginVertical: 3, borderRadius: 2 },
@@ -686,9 +761,9 @@ const styles = StyleSheet.create({
   tripBalanceClear: { backgroundColor: '#EAF5EE' },
   metricIconRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   tripSummaryLabel: { color: '#7C8A9B', fontSize: 8, fontWeight: '900', letterSpacing: 0.35 },
-  tripSummaryDate: { color: '#354B64', fontSize: 10, fontWeight: '800' },
-  tripSummaryFreight: { color: '#244C75', fontSize: 12, fontWeight: '900' },
-  tripSummaryBalance: { color: '#9A5A16', fontSize: 12, fontWeight: '900' },
+  tripSummaryDate: { fontSize: 10, fontWeight: '800' },
+  tripSummaryFreight: { fontSize: 12, fontWeight: '900' },
+  tripSummaryBalance: { fontSize: 12, fontWeight: '900' },
   tripBalanceSettled: { color: '#23734F' },
   tripSummaryFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, borderTopWidth: 1, borderTopColor: '#EDF1F5', paddingTop: 8 },
   tripSummaryAction: { color: '#315F91', fontSize: 10, fontWeight: '900' },
@@ -759,9 +834,9 @@ const styles = StyleSheet.create({
   completeButtonText: { color: '#315F91', fontSize: 11, fontWeight: '900' },
   completedNote: { color: '#748195', fontSize: 10, fontWeight: '700' },
   tripNotes: { color: '#7D8999', fontSize: 11, lineHeight: 16 },
-  emptyCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 22, alignItems: 'center', gap: 8 },
+  emptyCard: { borderRadius: 16, borderWidth: 1, padding: 22, alignItems: 'center', gap: 8 },
   emptyIcon: { fontSize: 28 },
-  emptyTitle: { color: '#24364D', fontSize: 14, fontWeight: '900' },
-  emptyDescription: { color: '#7D8999', fontSize: 11, lineHeight: 17, textAlign: 'center' },
+  emptyTitle: { fontSize: 14, fontWeight: '900' },
+  emptyDescription: { fontSize: 11, lineHeight: 17, textAlign: 'center' },
   historyHint: { color: '#8A97A8', fontSize: 11, lineHeight: 17, paddingVertical: 6 },
 });
