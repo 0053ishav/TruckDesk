@@ -53,6 +53,8 @@ export default function ExpenseFormScreen() {
   const params = useLocalSearchParams<{ tripId?: string; expenseId?: string }>();
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [tripId, setTripId] = useState(params.tripId ?? '');
+  const [tripSearch, setTripSearch] = useState('');
+  const [tripStatusFilter, setTripStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<TripExpenseCategory>('diesel');
   const [expenseDate, setExpenseDate] = useState(localDateString());
@@ -99,6 +101,12 @@ export default function ExpenseFormScreen() {
   }, [refresh]));
 
   const selectedTrip = trips.find((trip) => trip.id === tripId) ?? null;
+  const filteredTrips = trips.filter((trip) => {
+    const query = tripSearch.trim().toLocaleLowerCase();
+    const matchesSearch = !query || `${trip.origin} ${trip.destination}`.toLocaleLowerCase().includes(query);
+    const matchesStatus = tripStatusFilter === 'all' || trip.status === tripStatusFilter;
+    return matchesSearch && matchesStatus;
+  });
   async function handleSave() {
     if (!selectedTrip) {
       showAlert({ title: 'Select a trip', message: 'Choose the trip this expense belongs to.' });
@@ -160,8 +168,31 @@ export default function ExpenseFormScreen() {
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Expense details</Text>
               <View style={styles.field}>
                 <Text style={[styles.fieldLabel, { color: theme.muted }]}>ATTACH TO TRIP</Text>
+                <TextInput
+                  accessibilityLabel="Search trips by origin or destination"
+                  value={tripSearch}
+                  onChangeText={setTripSearch}
+                  placeholder="Search origin or destination"
+                  placeholderTextColor={theme.faint}
+                  returnKeyType="search"
+                  style={[styles.tripSearchInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]}
+                />
+                <View style={styles.tripFilters}>
+                  {([
+                    { value: 'all', label: 'All' },
+                    { value: 'in_progress', label: 'Active' },
+                    { value: 'completed', label: 'Completed' },
+                  ] as const).map((filter) => (
+                    <Pressable key={filter.value} accessibilityRole="button" accessibilityState={{ selected: tripStatusFilter === filter.value }}
+                      onPress={() => setTripStatusFilter(filter.value)}
+                      style={[styles.tripFilter, { backgroundColor: tripStatusFilter === filter.value ? theme.primary : theme.subtle, borderColor: tripStatusFilter === filter.value ? theme.primary : theme.line }]}>
+                      <Text style={[styles.tripFilterText, { color: tripStatusFilter === filter.value ? theme.primaryText : theme.muted }]}>{filter.label}</Text>
+                    </Pressable>
+                  ))}
+                  <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{filteredTrips.length} shown</Text>
+                </View>
                 <View style={styles.tripChoices}>
-                  {trips.map((trip) => (
+                  {filteredTrips.map((trip) => (
                     <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: tripId === trip.id }}
                       onPress={() => setTripId(trip.id)}
                       style={[styles.tripChoice, { backgroundColor: tripId === trip.id ? theme.subtle : theme.input, borderColor: tripId === trip.id ? theme.primary : theme.line }]}>
@@ -169,6 +200,7 @@ export default function ExpenseFormScreen() {
                       <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
                     </Pressable>
                   ))}
+                  {filteredTrips.length === 0 ? <Text style={[styles.noTripsFound, { color: theme.muted }]}>No trips match your search or filter.</Text> : null}
                 </View>
               </View>
 
@@ -243,6 +275,11 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   sectionTitle: { fontSize: 16, fontWeight: '900' },
   field: { gap: 8 },
   fieldLabel: { color: theme.muted, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
+  tripSearchInput: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 13, fontSize: 12 },
+  tripFilters: { flexDirection: 'row', alignItems: 'center', gap: 7, flexWrap: 'wrap' },
+  tripFilter: { minHeight: 32, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 12 },
+  tripFilterText: { fontSize: 10, fontWeight: '800' },
+  noTripsFound: { fontSize: 11, paddingVertical: 10, textAlign: 'center' },
   tripChoices: { gap: 8 },
   tripChoice: { borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 4, backgroundColor: theme.surface },
   tripChoiceSelected: { borderColor: theme.primary, backgroundColor: theme.subtle },
