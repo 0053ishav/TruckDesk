@@ -131,6 +131,7 @@ export function TripCard({
     tripNumber: { color: theme.primary },
     tripSummaryPlace: { color: theme.text },
     routePanel: { backgroundColor: theme.subtle, borderColor: theme.line },
+    routeRailLine: { backgroundColor: theme.line },
     routeEndpointLabel: { color: theme.faint },
     tripDriverLine: { color: theme.muted },
     tripDateTile: { backgroundColor: theme.subtle },
@@ -316,7 +317,7 @@ export function TripCard({
         <View style={[styles.routePanel, themed.routePanel]}>
           <View style={styles.routeIconRail}>
             <SymbolView name={{ ios: 'circle.fill', android: 'radio_button_checked', web: 'circle' }} tintColor={theme.success} size={11} />
-            <View style={styles.routeRailLine} />
+            <View style={[styles.routeRailLine, themed.routeRailLine]} />
             <SymbolView name={{ ios: 'mappin.and.ellipse', android: 'location_on', web: 'place' }} tintColor={theme.primary} size={15} />
           </View>
           <View style={styles.tripSummaryRoute}>
@@ -750,9 +751,9 @@ const styles = StyleSheet.create({
   tripNumber: { color: '#244C75', fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
   tripSummaryRoute: { flex: 1, justifyContent: 'space-between', gap: 10 },
   tripSummaryPlace: { fontSize: 14, fontWeight: '900' },
-  routePanel: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: theme.subtle, borderRadius: 12, borderWidth: 1, borderColor: theme.line, paddingHorizontal: 12, paddingVertical: 10, minHeight: 72 },
+  routePanel: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, minHeight: 72 },
   routeIconRail: { width: 18, alignItems: 'center', justifyContent: 'space-between', alignSelf: 'stretch', paddingVertical: 3 },
-  routeRailLine: { width: 2, flex: 1, backgroundColor: theme.line, marginVertical: 3, borderRadius: 2 },
+  routeRailLine: { width: 2, flex: 1, marginVertical: 3, borderRadius: 2 },
   routeLabelColumn: { justifyContent: 'space-between', alignSelf: 'stretch', alignItems: 'flex-end' },
   routeEndpointLabel: { color: '#96A2B1', fontSize: 8, fontWeight: '900', letterSpacing: 0.7 },
   statusPill: { borderRadius: 20, paddingHorizontal: 9, paddingVertical: 6, flexDirection: 'row', alignItems: 'center', gap: 5 },
