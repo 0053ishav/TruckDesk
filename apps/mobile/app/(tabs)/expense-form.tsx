@@ -199,7 +199,7 @@ export default function ExpenseFormScreen() {
               <View style={styles.field}>
                 <Text style={styles.fieldLabel}>NOTE · OPTIONAL</Text>
                 <TextInput accessibilityLabel="Optional expense note" value={note} onChangeText={setNote}
-                  placeholder="Station, receipt reference, or details" placeholderTextColor="theme.faint"
+                  placeholder="Station, receipt reference, or details" placeholderTextColor={theme.faint}
                   returnKeyType="done" maxLength={300}
                   style={[styles.amountInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
               </View>
@@ -244,7 +244,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   field: { gap: 8 },
   fieldLabel: { color: theme.muted, fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
   tripChoices: { gap: 8 },
-  tripChoice: { borderWidth: 1, borderColor: 'theme.line', borderRadius: 12, padding: 12, gap: 4, backgroundColor: theme.surface },
+  tripChoice: { borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 4, backgroundColor: theme.surface },
   tripChoiceSelected: { borderColor: theme.primary, backgroundColor: theme.subtle },
   tripChoiceTitle: { color: theme.text, fontSize: 12, fontWeight: '800' },
   tripChoiceMeta: { color: theme.muted, fontSize: 10 },
