@@ -6,6 +6,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { useAppTheme } from '@/lib/theme';
 import { TruckDeskMark } from '@/components/brand/TruckDeskMark';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 
 import {
   getDashboardSummary,
@@ -147,21 +148,9 @@ export default function HomeScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-      <View style={styles.header}>
-        <View>
-          <Text style={[styles.brand, { color: theme.primary }]}>TRUCK DESK</Text>
-          <Text style={[styles.headerSubtitle, { color: theme.muted }]}>OWNER WORKSPACE</Text>
-        </View>
-        <Link href="/truck-profile" asChild>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open truck profile"
-            hitSlop={10}
-          >
-            <TruckDeskMark size={42} />
-          </Pressable>
-        </Link>
-      </View>
+      <ScreenHeader eyebrow="TRUCK DESK" title="Home" subtitle="OWNER WORKSPACE"
+        rightContent={<Link href="/truck-profile" asChild><Pressable accessibilityRole="button" accessibilityLabel="Open truck profile" hitSlop={10}><TruckDeskMark size={42} /></Pressable></Link>}
+      />
 
       <View style={styles.welcome}>
         <Text style={[styles.pageTitle, { color: theme.heading }]}>Your business, at a glance.</Text>
