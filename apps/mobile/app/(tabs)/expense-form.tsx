@@ -137,7 +137,7 @@ export default function ExpenseFormScreen() {
           </View>
 
           <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-            <View style={styles.introIcon}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor="#315F91" size={22} /></View>
+            <View style={[styles.introIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={22} /></View>
             <View style={styles.introCopy}>
               <Text style={[styles.introTitle, { color: theme.text }]}>Record a trip cost</Text>
               <Text style={[styles.introDescription, { color: theme.muted }]}>Keep every operating expense attached to the journey it belongs to.</Text>
@@ -145,40 +145,40 @@ export default function ExpenseFormScreen() {
           </View>
 
           {loading ? (
-            <View style={styles.stateCard}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trip details…</Text></View>
+            <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><ActivityIndicator color={theme.primary} /><Text style={[styles.stateText, { color: theme.muted }]}>Loading trip details…</Text></View>
           ) : loadError ? (
-            <View style={styles.stateCard}><Text style={styles.errorText}>{loadError}</Text></View>
+            <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line, borderWidth: 1 }]}><Text style={[styles.errorText, { color: theme.danger }]}>{loadError}</Text></View>
           ) : trips.length === 0 ? (
             <View style={styles.stateCard}>
               <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips available</Text>
               <Text style={[styles.stateText, { color: theme.muted }]}>Create a trip before adding an expense.</Text>
-              <Pressable onPress={() => router.back()} style={styles.secondaryAction}><Text style={styles.secondaryActionText}>Go back</Text></Pressable>
+              <Pressable onPress={() => router.back()} style={[styles.secondaryAction, { backgroundColor: theme.subtle }]}><Text style={[styles.secondaryActionText, { color: theme.primary }]}>Go back</Text></Pressable>
             </View>
           ) : (
             <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Expense details</Text>
               <View style={styles.field}>
-                <Text style={styles.fieldLabel}>ATTACH TO TRIP</Text>
+                <Text style={[styles.fieldLabel, { color: theme.muted }]}>ATTACH TO TRIP</Text>
                 <View style={styles.tripChoices}>
                   {trips.map((trip) => (
                     <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: tripId === trip.id }}
                       onPress={() => setTripId(trip.id)}
-                      style={[styles.tripChoice, tripId === trip.id && styles.tripChoiceSelected]}>
-                      <Text style={[styles.tripChoiceTitle, tripId === trip.id && styles.tripChoiceTextSelected]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
-                      <Text style={[styles.tripChoiceMeta, tripId === trip.id && styles.tripChoiceTextSelected]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+                      style={[styles.tripChoice, { backgroundColor: tripId === trip.id ? theme.subtle : theme.input, borderColor: tripId === trip.id ? theme.primary : theme.line }]}>
+                      <Text style={[styles.tripChoiceTitle, { color: tripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
+                      <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
                     </Pressable>
                   ))}
                 </View>
               </View>
 
               <View style={styles.field}>
-                <Text style={styles.fieldLabel}>EXPENSE CATEGORY</Text>
+                <Text style={[styles.fieldLabel, { color: theme.muted }]}>EXPENSE CATEGORY</Text>
                 <View style={styles.categoryChoices}>
                   {CATEGORIES.map((item) => (
                     <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected: category === item }}
                       onPress={() => setCategory(item)}
-                      style={[styles.categoryChoice, category === item && styles.categoryChoiceSelected]}>
-                      <Text style={[styles.categoryChoiceText, category === item && styles.categoryChoiceTextSelected]}>{CATEGORY_LABELS[item]}</Text>
+                      style={[styles.categoryChoice, { backgroundColor: category === item ? theme.primary : theme.input, borderColor: category === item ? theme.primary : theme.line }]}>
+                      <Text style={[styles.categoryChoiceText, { color: category === item ? theme.primaryText : theme.text }]}>{CATEGORY_LABELS[item]}</Text>
                     </Pressable>
                   ))}
                 </View>
@@ -189,7 +189,7 @@ export default function ExpenseFormScreen() {
                 <TextInput accessibilityLabel={`Expense amount in ${selectedTrip?.currencyCode ?? 'INR'}`}
                   value={amount} onChangeText={setAmount}
                   placeholder={selectedTrip?.currencyCode === 'JPY' ? 'e.g. 2500' : selectedTrip?.currencyCode === 'BHD' || selectedTrip?.currencyCode === 'KWD' ? 'e.g. 2500.125' : 'e.g. 2500.00'}
-                  placeholderTextColor="#A0AAB7" keyboardType="decimal-pad" returnKeyType="done"
+                  placeholderTextColor={theme.faint} keyboardType="decimal-pad" returnKeyType="done"
                   style={[styles.amountInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
               </View>
 
@@ -203,10 +203,10 @@ export default function ExpenseFormScreen() {
                   style={[styles.amountInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
               </View>
 
-              <View style={styles.tripContext}>
-                <Text style={styles.tripContextLabel}>SAVING AGAINST</Text>
-                <Text style={styles.tripContextValue}>{selectedTrip ? `${selectedTrip.origin} → ${selectedTrip.destination}` : 'Select a trip above'}</Text>
-                <Text style={styles.tripContextMeta}>{selectedTrip ? `Currency: ${selectedTrip.currencyCode}` : 'Trip required'}</Text>
+              <View style={[styles.tripContext, { backgroundColor: theme.subtle, borderColor: theme.line }]}>
+                <Text style={[styles.tripContextLabel, { color: theme.faint }]}>SAVING AGAINST</Text>
+                <Text style={[styles.tripContextValue, { color: theme.text }]}>{selectedTrip ? `${selectedTrip.origin} → ${selectedTrip.destination}` : 'Select a trip above'}</Text>
+                <Text style={[styles.tripContextMeta, { color: theme.muted }]}>{selectedTrip ? `Currency: ${selectedTrip.currencyCode}` : 'Trip required'}</Text>
               </View>
 
               <Pressable accessibilityRole="button" disabled={saving || !selectedTrip} onPress={() => void handleSave()}
@@ -214,7 +214,7 @@ export default function ExpenseFormScreen() {
                 <Text style={styles.saveButtonText}>{saving ? 'Saving…' : params.expenseId ? 'Save changes' : 'Save expense'}</Text>
               </Pressable>
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => router.back()} style={styles.cancelButton}>
-                <Text style={styles.cancelButtonText}>Cancel</Text>
+                <Text style={[styles.cancelButtonText, { color: theme.muted }]}>Cancel</Text>
               </Pressable>
             </View>
           )}
