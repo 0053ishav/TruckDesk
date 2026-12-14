@@ -121,7 +121,8 @@ function RootLayoutNav() {
   }, [runSync, pathname]);
 
   const authLoading = !isConfigured || isLoading;
-  const canAccessAuth = !authLoading && !isSignedIn;
+  // A signed-in user with a confirmed missing workspace can still open owner onboarding.
+  const canAccessAuth = !authLoading && (!isSignedIn || (!!session && hasWorkspace === false));
   const canAccessApp = !authLoading && isSignedIn && !!session;
   const workspaceNeedsAttention = canAccessApp && (Boolean(workspaceError) || hasWorkspace === false);
 
