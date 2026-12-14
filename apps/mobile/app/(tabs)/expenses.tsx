@@ -167,7 +167,7 @@ export default function ExpensesScreen() {
                 <View style={styles.emptyHistory}>
                   <SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor="#8290A3" size={25} />
                   <Text style={styles.emptyHistoryTitle}>No expenses yet</Text>
-                  <Text style={styles.cardDescription}>Add the first cost for this trip. It will be included in the trip's operating expense total.</Text>
+                  <Text style={styles.cardDescription}>Add the first cost for this trip. It will be included in the trip’s operating expense total.</Text>
                 </View>
               ) : visibleExpenses.map((expense) => (
                 <View key={expense.id} style={[styles.expenseCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
