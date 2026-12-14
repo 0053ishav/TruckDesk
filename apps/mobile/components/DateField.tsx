@@ -35,6 +35,7 @@ export function DateField({
   const [open, setOpen] = useState(false);
   const colorScheme = useColorScheme();
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const pickerThemeVariant = colorScheme === 'dark' ? 'dark' : 'light';
   const selectedDate = parseDate(value);
 
@@ -90,21 +91,22 @@ export function DateField({
   );
 }
 
-const styles = StyleSheet.create({
+function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
   field: { gap: 6 },
-  label: { color: '#53657A', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
+  label: { color: 'theme.muted', fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   trigger: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: '#DCE5EF',
+    borderColor: 'theme.line',
     borderRadius: 11,
     paddingHorizontal: 13,
-    backgroundColor: '#F7FAFD',
+    backgroundColor: 'theme.input',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
   },
-  value: { flex: 1, color: '#1D3048', fontSize: 13, fontWeight: '700' },
-  hint: { color: '#315F91', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
-  iosPicker: { minHeight: 48, justifyContent: 'center', borderWidth: 1, borderColor: '#DCE5EF', borderRadius: 11, paddingHorizontal: 12, backgroundColor: '#F7FAFD' },
+  value: { flex: 1, color: 'theme.text', fontSize: 13, fontWeight: '700' },
+  hint: { color: 'theme.primary', fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
+  iosPicker: { minHeight: 48, justifyContent: 'center', borderWidth: 1, borderColor: 'theme.line', borderRadius: 11, paddingHorizontal: 12, backgroundColor: 'theme.input' },
 });
+}
