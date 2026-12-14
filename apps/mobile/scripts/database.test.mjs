@@ -44,6 +44,7 @@ import {
   exportLocalBusinessData,
   initializeDatabase,
   listTrips,
+  countCompletedTrips,
   listDrivers,
   saveTruckDriverProfile,
 } from '../lib/database.ts';
@@ -1240,6 +1241,63 @@ test('driver creation requires a name and trip creation rejects unknown driver I
       }),
       /Choose a driver saved in the truck profile/,
     );
+  } finally {
+    database.close();
+  }
+});
+
+test('trip history pagination keeps all active trips visible and pages completed trips without renumbering', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const completedIds = [];
+    const activeIds = [];
+
+    for (let index = 0; index < 12; index += 1) {
+      const tripId = await createTrip(database, {
+        driverId: profile.driverId,
+        origin: `Origin ${index + 1}`,
+        destination: `Destination ${index + 1}`,
+        tripDate: `2026-12-${String(index + 1).padStart(2, '0')}`,
+        agreedFreightPaise: 100000,
+        notes: '',
+      });
+      if (index < 10) {
+        await completeTrip(database, tripId);
+        completedIds.push(tripId);
+      } else {
+        activeIds.push(tripId);
+      }
+    }
+
+    assert.equal(await countCompletedTrips(database), 10);
+
+    const firstPage = await listTrips(database, 4, 0);
+    const firstCompleted = firstPage.filter((trip) => trip.status === 'completed');
+    assert.equal(firstPage.filter((trip) => trip.status === 'in_progress').length, 2);
+    assert.equal(firstCompleted.length, 4);
+    assert.deepEqual(firstCompleted.map((trip) => trip.id), completedIds.slice().reverse().slice(0, 4));
+
+    const secondPage = await listTrips(database, 4, 4);
+    const secondCompleted = secondPage.filter((trip) => trip.status === 'completed');
+    assert.equal(secondCompleted.length, 4);
+    assert.deepEqual(secondCompleted.map((trip) => trip.id), completedIds.slice().reverse().slice(4, 8));
+
+    const finalPage = await listTrips(database, 4, 8);
+    const finalCompleted = finalPage.filter((trip) => trip.status === 'completed');
+    assert.equal(finalCompleted.length, 2);
+    assert.deepEqual(finalCompleted.map((trip) => trip.id), completedIds.slice().reverse().slice(8));
+    assert.deepEqual(
+      [...firstCompleted, ...secondCompleted, ...finalCompleted].map((trip) => trip.sequenceNumber),
+      completedIds.slice().reverse().map((_, index) => 10 - index),
+    );
+    assert.deepEqual(
+      finalPage.filter((trip) => trip.status === 'in_progress').map((trip) => trip.id),
+      activeIds,
+    );
+    assert.equal(await countCompletedTrips(database), 10);
   } finally {
     database.close();
   }
