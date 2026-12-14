@@ -373,7 +373,7 @@ export function TripCard({
         </View>
         <View style={[styles.financialSummaryMetric, styles.remainingBlock]}>
           <View style={styles.metricIconRow}>
-            <SymbolView name={{ ios: 'hourglass', android: 'hourglass_bottom', web: 'hourglass_bottom' }} tintColor="theme.primary" size={14} />
+            <SymbolView name={{ ios: 'hourglass', android: 'hourglass_bottom', web: 'hourglass_bottom' }} tintColor={theme.primary} size={14} />
             <Text style={[styles.freightLabel, themed.freightLabel]}>REMAINING FREIGHT</Text>
           </View>
           <Text style={styles.remainingValue}>{formatMoney(remainingFreightPaise, trip.currencyCode)}</Text>
@@ -743,8 +743,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   loadingText: { fontSize: 12 },
   sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 9 },
   sectionTitle: { color: theme.heading, fontSize: 16, fontWeight: '900' },
-  sectionCount: { color: 'theme.muted', fontSize: 11, fontWeight: '800' },
-  tripCard: { backgroundColor: theme.surface, borderRadius: 18, borderWidth: 1, borderColor: theme.line, borderLeftWidth: 4, padding: 14, gap: 13, shadowColor: 'theme.heading', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.05, shadowRadius: 9, elevation: 2 },
+  sectionCount: { color: theme.muted, fontSize: 11, fontWeight: '800' },
+  tripCard: { backgroundColor: theme.surface, borderRadius: 18, borderWidth: 1, borderColor: theme.line, borderLeftWidth: 4, padding: 14, gap: 13, shadowColor: theme.heading, shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.05, shadowRadius: 9, elevation: 2 },
   activeTripCard: { borderLeftColor: theme.success },
   completedTripCard: { borderLeftColor: theme.faint, backgroundColor: theme.surface },
   tripSummary: { gap: 11 },
@@ -767,12 +767,12 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   tripBalanceDue: { backgroundColor: theme.subtle },
   tripBalanceClear: { backgroundColor: theme.subtle },
   metricIconRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  tripSummaryLabel: { color: 'theme.faint', fontSize: 8, fontWeight: '900', letterSpacing: 0.35 },
+  tripSummaryLabel: { color: theme.faint, fontSize: 8, fontWeight: '900', letterSpacing: 0.35 },
   tripSummaryDate: { fontSize: 10, fontWeight: '800' },
   tripSummaryFreight: { fontSize: 12, fontWeight: '900' },
   tripSummaryBalance: { fontSize: 12, fontWeight: '900' },
   tripBalanceSettled: { color: theme.success },
-  tripSummaryFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, borderTopWidth: 1, borderTopColor: 'theme.line', paddingTop: 8 },
+  tripSummaryFooter: { flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 3, borderTopWidth: 1, borderTopColor: theme.line, paddingTop: 8 },
   tripSummaryAction: { color: theme.primary, fontSize: 10, fontWeight: '900' },
   tripDetails: { gap: 13, borderTopWidth: 1, borderTopColor: theme.line, paddingTop: 12 },
   tripTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -786,9 +786,9 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   routePoint: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   originDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.success },
   destinationDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: theme.primary },
-  routeLine: { height: 11, width: 1, backgroundColor: 'theme.line', marginLeft: 3 },
+  routeLine: { height: 11, width: 1, backgroundColor: theme.line, marginLeft: 3 },
   routeText: { color: theme.text, fontSize: 15, fontWeight: '800' },
-  settlementCard: { backgroundColor: theme.subtle, borderWidth: 1, borderColor: 'theme.line', borderRadius: 12, padding: 12, gap: 10 },
+  settlementCard: { backgroundColor: theme.subtle, borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 10 },
   settlementHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   settlementHeaderText: { flex: 1, gap: 3 },
   settlementTitle: { color: theme.text, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
@@ -802,12 +802,12 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   paymentAmount: { color: theme.success, fontSize: 11, fontWeight: '900' },
   paymentForm: { backgroundColor: theme.surface, borderRadius: 10, borderWidth: 1, borderColor: theme.line, padding: 10, gap: 9 },
   settledNote: { color: theme.success, fontSize: 10, fontWeight: '800' },
-  tripEconomicsCard: { backgroundColor: theme.subtle, borderWidth: 1, borderColor: 'theme.line', borderRadius: 12, padding: 12, gap: 9 },
+  tripEconomicsCard: { backgroundColor: theme.subtle, borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 9 },
   tripEconomicsHeading: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   tripEconomicsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   tripEconomicsLabel: { color: theme.muted, fontSize: 10, fontWeight: '700' },
   tripEconomicsValue: { color: theme.text, fontSize: 11, fontWeight: '800' },
-  tripEconomicsDivider: { height: 1, backgroundColor: 'theme.line' },
+  tripEconomicsDivider: { height: 1, backgroundColor: theme.line },
   tripEconomicsContributionLabel: { color: theme.text, fontSize: 11, fontWeight: '900', flex: 1 },
   tripEconomicsContributionValue: { color: theme.success, fontSize: 14, fontWeight: '900' },
   tripEconomicsNote: { color: theme.muted, fontSize: 9, lineHeight: 14 },
