@@ -1,18 +1,38 @@
 import { useColorScheme } from 'react-native';
 
-// Kept in sync with the web workspace semantic palette.
+// Shared semantic palette for every mobile screen and color scheme.
 export const APP_THEME_TOKENS = {
   light: {
-    page: '#F3F5F7', surface: '#FFFFFF', subtle: '#EDF1F4', input: '#FFFFFF',
-    text: '#334B5E', heading: '#10283D', muted: '#52697D', faint: '#5F7485',
-    line: '#DFE6EB', primary: '#244C75', primaryText: '#FFFFFF',
-    success: '#1D6A4B', warning: '#A14D25', danger: '#A52D2D',
+    page: '#F5F8FF',
+    surface: '#FFFFFF',
+    subtle: '#EAF1FF',
+    input: '#F8FAFF',
+    text: '#24344D',
+    heading: '#12233F',
+    muted: '#5C6F89',
+    faint: '#71839B',
+    line: '#D9E4F2',
+    primary: '#2563EB',
+    primaryText: '#FFFFFF',
+    success: '#15803D',
+    warning: '#B45309',
+    danger: '#B91C1C',
   },
   dark: {
-    page: '#0D1722', surface: '#142231', subtle: '#1C3042', input: '#101D2A',
-    text: '#DCE6EE', heading: '#F0F5F8', muted: '#B4C1CC', faint: '#A3B4C2',
-    line: '#2A3D4E', primary: '#83ABC9', primaryText: '#10283D',
-    success: '#7CC69A', warning: '#F0A36B', danger: '#ED9292',
+    page: '#081525',
+    surface: '#10243A',
+    subtle: '#18324D',
+    input: '#0E2034',
+    text: '#E4EEFF',
+    heading: '#F4F8FF',
+    muted: '#B1C3DA',
+    faint: '#93A9C4',
+    line: '#29415F',
+    primary: '#77B5FF',
+    primaryText: '#07182A',
+    success: '#72D6A0',
+    warning: '#FFB86B',
+    danger: '#FF8F91',
   },
 } as const;
 
