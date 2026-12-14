@@ -24,6 +24,8 @@ import {
   type TripRecord,
 } from '@/lib/database';
 
+const EXPENSE_CATEGORIES: TripExpenseCategory[] = ['diesel', 'toll', 'driver_allowance', 'food', 'loading_unloading', 'repair_maintenance', 'other'];
+
 const CATEGORY_LABELS: Record<TripExpenseCategory, string> = {
   diesel: 'Diesel',
   toll: 'Toll',
@@ -78,6 +80,7 @@ export default function ExpensesScreen() {
   const [tripSearch, setTripSearch] = useState('');
   const [tripStatusFilter, setTripStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
   const [showTripPicker, setShowTripPicker] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<TripExpenseCategory | 'all'>('all');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -116,16 +119,20 @@ export default function ExpensesScreen() {
   });
   const visibleExpenses = expenses.filter((expense) => expense.tripId === selectedTripId);
   const totalExpenses = visibleExpenses.reduce((total, expense) => total + expense.amountPaise, 0);
+  const filteredExpenses = useMemo(
+    () => selectedCategory === 'all' ? visibleExpenses : visibleExpenses.filter((expense) => expense.category === selectedCategory),
+    [visibleExpenses, selectedCategory],
+  );
   const groupedExpenses = useMemo(() => {
     const groups = new Map<string, TripExpenseRecord[]>();
-    visibleExpenses.forEach((expense) => {
+    filteredExpenses.forEach((expense) => {
       const key = expense.expenseDate.slice(0, 10);
       const existing = groups.get(key) ?? [];
       existing.push(expense);
       groups.set(key, existing);
     });
     return Array.from(groups.entries());
-  }, [visibleExpenses]);
+  }, [filteredExpenses]);
 
   function confirmDelete(expense: TripExpenseRecord) {
     showAlert({
@@ -282,6 +289,7 @@ export default function ExpensesScreen() {
                     accessibilityState={{ selected: selectedTripId === trip.id }}
                     onPress={() => {
                       setSelectedTripId(trip.id);
+                      setSelectedCategory('all');
                       setShowTripPicker(false);
                       setTripSearch('');
                       setTripStatusFilter('all');
@@ -358,18 +366,38 @@ export default function ExpensesScreen() {
                   <Text style={[styles.sectionTitle, { color: theme.text }]}>Expense history</Text>
                   <Text style={[styles.historySubtitle, { color: theme.muted }]}>Costs recorded for this trip</Text>
                 </View>
-                <Text style={[styles.sectionHint, { color: theme.muted }]}>{visibleExpenses.length} entries</Text>
+                <Text style={[styles.sectionHint, { color: theme.muted }]}>{filteredExpenses.length} {selectedCategory === 'all' ? 'entries' : 'shown'}</Text>
               </View>
 
-              {visibleExpenses.length === 0 ? (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryFilters}>
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: selectedCategory === 'all' }} onPress={() => setSelectedCategory('all')} style={[styles.categoryFilter, { backgroundColor: selectedCategory === 'all' ? theme.primary : theme.surface, borderColor: selectedCategory === 'all' ? theme.primary : theme.line }]}>
+                  <Text style={[styles.categoryFilterText, { color: selectedCategory === 'all' ? theme.primaryText : theme.muted }]}>All</Text>
+                </Pressable>
+                {EXPENSE_CATEGORIES.map((category) => {
+                  const selected = selectedCategory === category;
+                  const count = visibleExpenses.filter((expense) => expense.category === category).length;
+                  return (
+                    <Pressable key={category} accessibilityRole="button" accessibilityState={{ selected }} accessibilityLabel={`${CATEGORY_LABELS[category]}, ${count} expenses`} onPress={() => setSelectedCategory(category)} style={[styles.categoryFilter, { backgroundColor: selected ? theme.primary : theme.surface, borderColor: selected ? theme.primary : theme.line }]}>
+                      <Text style={[styles.categoryFilterText, { color: selected ? theme.primaryText : theme.muted }]}>{CATEGORY_LABELS[category]}{count > 0 ? ` · ${count}` : ''}</Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              {filteredExpenses.length === 0 ? (
                 <View style={[styles.emptyHistory, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                   <View style={[styles.emptyIcon, { backgroundColor: theme.subtle }]}>
                     <SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} />
                   </View>
-                  <Text style={[styles.emptyHistoryTitle, { color: theme.text }]}>No expenses yet</Text>
+                  <Text style={[styles.emptyHistoryTitle, { color: theme.text }]}>{visibleExpenses.length === 0 ? 'No expenses yet' : `No ${CATEGORY_LABELS[selectedCategory as TripExpenseCategory]} expenses`}</Text>
                   <Text style={[styles.cardDescription, { color: theme.muted }]}>
-                    Add the first cost for this trip. It will be included in the trip’s operating expense total.
+                    {visibleExpenses.length === 0 ? 'Add the first cost for this trip. It will be included in the trip’s operating expense total.' : 'There are no expenses in this category for the selected trip. Choose another category or view all expenses.'}
                   </Text>
+                  {visibleExpenses.length > 0 ? (
+                    <Pressable accessibilityRole="button" onPress={() => setSelectedCategory('all')} style={styles.clearCategoryButton}>
+                      <Text style={[styles.changeTripText, { color: theme.primary }]}>Show all expenses</Text>
+                    </Pressable>
+                  ) : null}
                 </View>
               ) : (
                 groupedExpenses.map(([date, dayExpenses]) => (
@@ -485,6 +513,10 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
     addSubtitle: { fontSize: 10, lineHeight: 15 },
     historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 1 },
     historySubtitle: { fontSize: 10, marginTop: 3 },
+    categoryFilters: { gap: 7, paddingVertical: 1 },
+    categoryFilter: { minHeight: 34, justifyContent: 'center', borderWidth: 1, borderRadius: 18, paddingHorizontal: 12 },
+    categoryFilterText: { fontSize: 10, fontWeight: '800' },
+    clearCategoryButton: { paddingHorizontal: 12, paddingVertical: 7 },
     dayGroup: { gap: 8 },
     dayHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2 },
     dayTitle: { fontSize: 12, fontWeight: '900' },
