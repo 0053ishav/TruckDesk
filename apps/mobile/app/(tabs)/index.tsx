@@ -38,6 +38,7 @@ function formatDate(value: string): string {
 
 function SectionHeading({ title, detail }: { title: string; detail?: string }) {
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   return (
     <View style={styles.sectionHeading}>
       <Text style={[styles.sectionTitle, { color: theme.text }]}>{title}</Text>
@@ -48,6 +49,7 @@ function SectionHeading({ title, detail }: { title: string; detail?: string }) {
 
 function ActivityIcon({ type, currencyCode }: { type: DashboardActivityRecord['type']; currencyCode: CurrencyCode }) {
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const icon = type === 'trip_created' || type === 'trip_completed'
     ? '🛣️'
     : type === 'freight_collection'
@@ -72,6 +74,7 @@ function MetricCard({
   note: string;
 }) {
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   return (
     <View style={[styles.metricCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
       <Text style={[styles.metricLabel, { color: theme.muted }]}>{label}</Text>
@@ -84,6 +87,7 @@ function MetricCard({
 export default function HomeScreen() {
   const database = useSQLiteContext();
   const theme = useAppTheme();
+  const styles = createStyles(theme);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -297,68 +301,69 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#F4F6F9' },
+function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
+  screen: { flex: 1, backgroundColor: 'theme.page' },
   scrollView: { flex: 1 },
   content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 32, gap: 18 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brand: { color: '#14243A', fontSize: 16, fontWeight: '900', letterSpacing: 1.6 },
-  headerSubtitle: { color: '#8290A3', fontSize: 9, fontWeight: '800', letterSpacing: 1.5, marginTop: 3 },
+  brand: { color: 'theme.heading', fontSize: 16, fontWeight: '900', letterSpacing: 1.6 },
+  headerSubtitle: { color: 'theme.muted', fontSize: 9, fontWeight: '800', letterSpacing: 1.5, marginTop: 3 },
   welcome: { gap: 6, marginTop: 4 },
-  pageTitle: { color: '#14243A', fontSize: 25, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
-  pageSubtitle: { color: '#718096', fontSize: 14, lineHeight: 21 },
-  setupCard: { backgroundColor: '#172B45', borderRadius: 20, padding: 19, gap: 10 },
+  pageTitle: { color: 'theme.heading', fontSize: 25, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
+  pageSubtitle: { color: 'theme.muted', fontSize: 14, lineHeight: 21 },
+  setupCard: { backgroundColor: 'theme.heading', borderRadius: 20, padding: 19, gap: 10 },
   setupTopline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  setupIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: '#29415F', alignItems: 'center', justifyContent: 'center' },
+  setupIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: 'theme.subtle', alignItems: 'center', justifyContent: 'center' },
   setupEmoji: { fontSize: 21 },
-  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#29415F', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 },
-  statusPillComplete: { backgroundColor: '#244D45' },
-  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: '#F3B65D' },
-  statusDotComplete: { backgroundColor: '#79C7A3' },
-  statusText: { color: '#D9E2EF', fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
-  setupTitle: { color: '#FFFFFF', fontSize: 19, fontWeight: '800', marginTop: 4 },
-  setupDescription: { color: '#C2CDDB', fontSize: 13, lineHeight: 20 },
-  setupLink: { color: '#FFFFFF', fontSize: 13, fontWeight: '800', marginTop: 3 },
+  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'theme.subtle', borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 },
+  statusPillComplete: { backgroundColor: 'theme.success' },
+  statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: 'theme.warning' },
+  statusDotComplete: { backgroundColor: 'theme.success' },
+  statusText: { color: 'theme.line', fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
+  setupTitle: { color: 'theme.surface', fontSize: 19, fontWeight: '800', marginTop: 4 },
+  setupDescription: { color: 'theme.line', fontSize: 13, lineHeight: 20 },
+  setupLink: { color: 'theme.surface', fontSize: 13, fontWeight: '800', marginTop: 3 },
   linkArrow: { fontSize: 16 },
   sectionHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 },
-  sectionTitle: { color: '#1C2E45', fontSize: 16, fontWeight: '800' },
-  sectionDetail: { color: '#8A97A8', fontSize: 10, fontWeight: '600' },
+  sectionTitle: { color: 'theme.heading', fontSize: 16, fontWeight: '800' },
+  sectionDetail: { color: 'theme.faint', fontSize: 10, fontWeight: '600' },
   metricsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  metricCard: { width: '48%', flexGrow: 1, minHeight: 112, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#E9EDF2', gap: 7 },
-  metricLabel: { color: '#68788D', fontSize: 11, fontWeight: '700' },
-  metricValue: { color: '#182B43', fontSize: 23, fontWeight: '800', letterSpacing: -0.5 },
-  metricNote: { color: '#98A3B1', fontSize: 10, lineHeight: 14 },
-  emptyCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 12 },
-  emptyIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: '#F0F4F8', alignItems: 'center', justifyContent: 'center' },
+  metricCard: { width: '48%', flexGrow: 1, minHeight: 112, backgroundColor: 'theme.surface', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: 'theme.line', gap: 7 },
+  metricLabel: { color: 'theme.muted', fontSize: 11, fontWeight: '700' },
+  metricValue: { color: 'theme.heading', fontSize: 23, fontWeight: '800', letterSpacing: -0.5 },
+  metricNote: { color: 'theme.faint', fontSize: 10, lineHeight: 14 },
+  emptyCard: { backgroundColor: 'theme.surface', borderRadius: 16, borderWidth: 1, borderColor: 'theme.line', padding: 15, gap: 12 },
+  emptyIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: 'theme.subtle', alignItems: 'center', justifyContent: 'center' },
   emptyEmoji: { fontSize: 18 },
   emptyTextWrap: { gap: 4 },
-  emptyTitle: { color: '#24364D', fontSize: 14, fontWeight: '800' },
-  emptyDescription: { color: '#7D8999', fontSize: 12, lineHeight: 18 },
-  textLink: { color: '#315F91', fontSize: 12, fontWeight: '800' },
-  currentTripCard: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15, gap: 12 },
+  emptyTitle: { color: 'theme.text', fontSize: 14, fontWeight: '800' },
+  emptyDescription: { color: 'theme.muted', fontSize: 12, lineHeight: 18 },
+  textLink: { color: 'theme.primary', fontSize: 12, fontWeight: '800' },
+  currentTripCard: { backgroundColor: 'theme.surface', borderRadius: 16, borderWidth: 1, borderColor: 'theme.line', padding: 15, gap: 12 },
   tripStatusRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  tripStatus: { color: '#1D6A4B', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  tripDate: { color: '#8290A3', fontSize: 10, fontWeight: '700' },
-  routeTitle: { color: '#24364D', fontSize: 17, fontWeight: '800' },
+  tripStatus: { color: 'theme.success', fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  tripDate: { color: 'theme.muted', fontSize: 10, fontWeight: '700' },
+  routeTitle: { color: 'theme.text', fontSize: 17, fontWeight: '800' },
   tripMoneyRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   tripMoneyCell: { flex: 1, minWidth: '28%', gap: 4 },
-  tripMoneyLabel: { color: '#8290A3', fontSize: 8, fontWeight: '800' },
-  tripMoneyValue: { color: '#24364D', fontSize: 12, fontWeight: '800' },
+  tripMoneyLabel: { color: 'theme.muted', fontSize: 8, fontWeight: '800' },
+  tripMoneyValue: { color: 'theme.text', fontSize: 12, fontWeight: '800' },
   tripMoneyOutstanding: { color: '#A14D25', fontSize: 12, fontWeight: '900' },
   loadingCard: { minHeight: 74, alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 16, borderWidth: 1, padding: 15 },
-  loadingText: { color: '#8290A3', fontSize: 11 },
-  errorCard: { backgroundColor: '#FFF5F2', borderColor: '#F1D4C8', borderWidth: 1, borderRadius: 14, padding: 13, gap: 5 },
-  errorTitle: { color: '#914A32', fontSize: 12, fontWeight: '800' },
-  errorText: { color: '#914A32', fontSize: 11, lineHeight: 16 },
-  activityList: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', paddingHorizontal: 14 },
-  activityRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: '#EEF1F5', paddingVertical: 12 },
-  activityIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: '#F0F4F8', alignItems: 'center', justifyContent: 'center' },
-  activityEmoji: { color: '#315F91', fontSize: 15, fontWeight: '900' },
+  loadingText: { color: 'theme.muted', fontSize: 11 },
+  errorCard: { backgroundColor: 'theme.subtle', borderColor: 'theme.line', borderWidth: 1, borderRadius: 14, padding: 13, gap: 5 },
+  errorTitle: { color: 'theme.warning', fontSize: 12, fontWeight: '800' },
+  errorText: { color: 'theme.warning', fontSize: 11, lineHeight: 16 },
+  activityList: { backgroundColor: 'theme.surface', borderRadius: 16, borderWidth: 1, borderColor: 'theme.line', paddingHorizontal: 14 },
+  activityRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderBottomWidth: 1, borderBottomColor: 'theme.line', paddingVertical: 12 },
+  activityIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: 'theme.subtle', alignItems: 'center', justifyContent: 'center' },
+  activityEmoji: { color: 'theme.primary', fontSize: 15, fontWeight: '900' },
   activityTextWrap: { flex: 1, gap: 3 },
-  activityTitle: { color: '#24364D', fontSize: 12, fontWeight: '800' },
-  activityDescription: { color: '#7D8999', fontSize: 10, lineHeight: 15 },
-  activityDate: { color: '#9AA5B3', fontSize: 9 },
-  activityAmount: { color: '#24364D', fontSize: 11, fontWeight: '800' },
-  activityCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E9EDF2', padding: 15 },
-  footerNote: { color: '#98A3B1', fontSize: 10, textAlign: 'center', marginTop: 2 },
+  activityTitle: { color: 'theme.text', fontSize: 12, fontWeight: '800' },
+  activityDescription: { color: 'theme.muted', fontSize: 10, lineHeight: 15 },
+  activityDate: { color: 'theme.faint', fontSize: 9 },
+  activityAmount: { color: 'theme.text', fontSize: 11, fontWeight: '800' },
+  activityCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: 'theme.surface', borderRadius: 16, borderWidth: 1, borderColor: 'theme.line', padding: 15 },
+  footerNote: { color: 'theme.faint', fontSize: 10, textAlign: 'center', marginTop: 2 },
 });
+}
