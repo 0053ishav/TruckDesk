@@ -232,7 +232,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   addButton: { minHeight: 76, borderRadius: 16, backgroundColor: theme.primary, paddingHorizontal: 15, paddingVertical: 13, flexDirection: 'row', alignItems: 'center', gap: 12 },
   addIcon: { width: 38, height: 38, borderRadius: 12, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center' },
   addCopy: { flex: 1, gap: 4 },
-  addTitle: { color: theme.surface, fontSize: 13, fontWeight: '900' },
+  addTitle: { color: theme.primaryText, fontSize: 13, fontWeight: '900' },
   addSubtitle: { color: theme.primaryText, fontSize: 10 },
   historyHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 4 },
   emptyHistory: { backgroundColor: theme.surface, borderWidth: 1, borderColor: theme.line, borderRadius: 15, padding: 22, alignItems: 'center', gap: 9 },
