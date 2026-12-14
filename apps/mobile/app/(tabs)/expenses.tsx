@@ -151,7 +151,7 @@ export default function ExpensesScreen() {
               </View>
 
               <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id } })} style={[styles.addButton, { backgroundColor: theme.primary }]} >
-                <View style={[styles.addIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor={theme.primaryText} size={20} /></View>
+                <View style={[styles.addIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} tintColor={theme.primary} size={20} /></View>
                 <View style={styles.addCopy}>
                   <Text style={[styles.addTitle, { color: theme.primaryText }]}>Add trip expense</Text>
                   <Text style={[styles.addSubtitle, { color: theme.primaryText }]}>Diesel, toll, food, allowance and more</Text>
