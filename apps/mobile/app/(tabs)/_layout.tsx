@@ -13,6 +13,9 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.faint,
+        // Use a theme-aware Android ripple instead of the platform's default
+        // dark pressed feedback.
+        tabBarRippleColor: theme.subtle,
         tabBarStyle: {
           backgroundColor: theme.surface,
           borderTopColor: theme.line,
