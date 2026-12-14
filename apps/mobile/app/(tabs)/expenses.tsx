@@ -52,6 +52,7 @@ export default function ExpensesScreen() {
   const [selectedTripId, setSelectedTripId] = useState('');
   const [tripSearch, setTripSearch] = useState('');
   const [tripStatusFilter, setTripStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
+  const [showTripPicker, setShowTripPicker] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -135,16 +136,43 @@ export default function ExpensesScreen() {
             <Text style={[styles.sectionTitle, { color: theme.text }]}>Choose a trip</Text>
             <Text style={[styles.sectionHint, { color: theme.muted }]}>{trips.length} trip{trips.length === 1 ? '' : 's'}</Text>
           </View>
-          <TextInput
-            accessibilityLabel="Search trips by origin or destination"
-            value={tripSearch}
-            onChangeText={setTripSearch}
-            placeholder="Search origin or destination"
-            placeholderTextColor={theme.faint}
-            returnKeyType="search"
-            style={[styles.tripSearchInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]}
-          />
-          <View style={styles.tripFilters}>
+          {!showTripPicker && selectedTrip ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Selected trip: ${selectedTrip.origin} to ${selectedTrip.destination}. Change trip.`}
+                onPress={() => setShowTripPicker(true)}
+                style={[styles.tripChoice, { backgroundColor: theme.subtle, borderColor: theme.primary }]}
+              >
+                <View style={styles.tripChoiceTop}>
+                  <Text style={[styles.tripChoiceTitle, { color: theme.primary }]} numberOfLines={1}>{selectedTrip.origin} → {selectedTrip.destination}</Text>
+                  <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={18} />
+                </View>
+                <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{formatDate(selectedTrip.tripDate)} · {selectedTrip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+              </Pressable>
+              {trips.length > 1 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setShowTripPicker(true)}
+                  style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+                >
+                  <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>Change trip · {trips.length} available</Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : null}
+          {showTripPicker ? (
+            <>
+              <TextInput
+                accessibilityLabel="Search trips by origin or destination"
+                value={tripSearch}
+                onChangeText={setTripSearch}
+                placeholder="Search origin or destination"
+                placeholderTextColor={theme.faint}
+                returnKeyType="search"
+                style={[styles.tripSearchInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]}
+              />
+              <View style={styles.tripFilters}>
             {([
               { value: 'all', label: 'All' },
               { value: 'in_progress', label: 'Active' },
@@ -171,7 +199,16 @@ export default function ExpensesScreen() {
               </Pressable>
             ))}
             {filteredTrips.length === 0 ? <Text style={[styles.noTripsFound, { color: theme.muted }]}>No trips match your search or filter.</Text> : null}
-          </View>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => { setShowTripPicker(false); setTripSearch(''); setTripStatusFilter('all'); }}
+                style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+              >
+                <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>Done choosing trip</Text>
+              </Pressable>
+            </>
+          ) : null}
 
           {selectedTrip ? (
             <>
