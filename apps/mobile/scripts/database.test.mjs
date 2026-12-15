@@ -737,6 +737,61 @@ test('cloud change pages are validated and durably inboxed before the cursor adv
   }
 });
 
+test('download recovery applies parents before children even when child revisions are older', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const vehicleId = '22222222-2222-4222-8222-222222222222';
+  const driverId = '33333333-3333-4333-8333-333333333333';
+  const tripId = '44444444-4444-4444-8444-444444444444';
+  const timestamp = '2026-12-11T09:00:00.000Z';
+  const addInboxChange = async (revision, table, id, payload) => {
+    await database.runAsync(
+      `INSERT INTO sync_inbox (
+        workspace_id, revision, table_name, record_id, operation,
+        payload_json, change_created_at, received_at
+      ) VALUES (?, ?, ?, ?, 'INSERT', ?, ?, ?)`,
+      workspaceId, revision, table, id, JSON.stringify({
+        id, workspace_id: workspaceId, created_at: timestamp, updated_at: timestamp, ...payload,
+      }), timestamp, timestamp,
+    );
+  };
+
+  try {
+    await initializeDatabase(database);
+    // Deliberately persist the child first to simulate interrupted/out-of-order
+    // delivery across pages or a previously failed parent application.
+    await addInboxChange('1', 'trips', tripId, {
+      vehicle_id: vehicleId, driver_id: driverId, origin: 'Panipat',
+      destination: 'Delhi', start_date: '2026-12-11', status: 'in_progress',
+      agreed_freight_paise: 500000, currency_code: 'INR', notes: null, completed_at: null,
+    });
+    await addInboxChange('2', 'vehicles', vehicleId, {
+      registration_number_display: 'HR 00 AB 1234', registration_number_normalized: 'HR00AB1234',
+      nickname: 'Recovery truck', notes: null, archived_at: null,
+    });
+    await addInboxChange('3', 'drivers', driverId, {
+      name: 'Recovery Driver', phone: null, notes: null, archived_at: null,
+    });
+
+    const supabase = new FakeSupabase('owner-1', workspaceId);
+    const result = await runAutomaticWorkspaceSync(database, supabase, 'owner-1', workspaceId);
+    assert.equal(result.applied, 3);
+
+    const truck = await database.getFirstAsync('SELECT id, registration_number FROM trucks WHERE id = ?', 'primary-truck');
+    const driver = await database.getFirstAsync('SELECT id, name FROM drivers WHERE id = ?', driverId);
+    const trip = await database.getFirstAsync('SELECT id, truck_id, driver_id FROM trips WHERE id = ?', tripId);
+    assert.equal(truck.registration_number, 'HR 00 AB 1234');
+    assert.equal(driver.name, 'Recovery Driver');
+    assert.deepEqual(trip, { id: tripId, truck_id: 'primary-truck', driver_id: driverId });
+    assert.equal((await database.getFirstAsync(
+      'SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL',
+      workspaceId,
+    )).count, 0);
+  } finally {
+    database.close();
+  }
+});
+
 test('cloud pull rejects foreign-workspace payloads without advancing the cursor', async () => {
   const database = new NodeSqliteAdapter();
   const workspaceId = '11111111-1111-4111-8111-111111111111';
