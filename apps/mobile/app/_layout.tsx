@@ -205,9 +205,21 @@ function RootLayoutNav() {
       retryTimer.current = null;
     }
     try {
-      await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
-      retryAttempt.current = 0;
-      setSyncIssue(null);
+      const result = await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
+      if (result.pendingUploads > 0) {
+        setSyncIssue(`${result.pendingUploads} local change(s) are waiting to sync. Truck Desk will retry automatically.`);
+        if (AppState.currentState === "active") {
+          const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
+          retryAttempt.current += 1;
+          retryTimer.current = setTimeout(() => {
+            retryTimer.current = null;
+            if (AppState.currentState === "active") retrySync.current();
+          }, delay);
+        }
+      } else {
+        retryAttempt.current = 0;
+        setSyncIssue(null);
+      }
     } catch (error) {
       if (error instanceof WorkspaceBindingConflictError) {
         // A workspace mismatch is an ownership boundary, not a prompt to move
