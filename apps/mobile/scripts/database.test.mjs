@@ -1047,7 +1047,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 3);
-    assert.equal(exported.databaseSchemaVersion, 17);
+    assert.equal(exported.databaseSchemaVersion, 18);
     assert.equal(exported.moneyUnit, 'currency-specific minor units');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
@@ -1087,8 +1087,8 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 18;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17/);
+    unsupported.databaseSchemaVersion = 19;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 18/);
 
     const legacy = structuredClone(valid);
     legacy.formatVersion = 1;
