@@ -292,6 +292,59 @@ test('automatic sync retains failed outbox rows and retries them without duplica
   }
 });
 
+test('automatic sync preserves both versions when the same record changed locally and remotely', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+
+    // First sync establishes the remote mapping and version checkpoint.
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    const truck = await database.getFirstAsync(
+      "SELECT id, updated_at FROM trucks WHERE id = 'primary-truck'",
+    );
+    const mapping = await database.getFirstAsync(
+      "SELECT remote_id FROM sync_record_mappings WHERE workspace_id = 'workspace-1' AND entity_type = 'vehicle' AND local_id = ?",
+      truck.id,
+    );
+    const remote = supabase.tables.vehicles.find((row) => row.id === mapping.remote_id);
+    assert.ok(remote);
+
+    // Both devices edit the same record from the same prior checkpoint.
+    const localTime = '2026-12-14T10:00:00.000Z';
+    const remoteTime = '2026-12-14T11:00:00.000Z';
+    await database.runAsync(
+      'UPDATE trucks SET nickname = ?, updated_at = ? WHERE id = ?',
+      'Local edit', localTime, truck.id,
+    );
+    remote.nickname = 'Cloud edit';
+    remote.updated_at = remoteTime;
+
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    const conflict = await database.getFirstAsync(
+      "SELECT workspace_id, entity_type, record_id, local_updated_at, remote_updated_at, local_payload_json, remote_payload_json, status FROM sync_conflicts WHERE workspace_id = 'workspace-1'",
+    );
+    assert.equal(conflict.entity_type, 'vehicle');
+    assert.equal(conflict.record_id, truck.id);
+    assert.equal(conflict.local_updated_at, localTime);
+    assert.equal(conflict.remote_updated_at, remoteTime);
+    assert.equal(JSON.parse(conflict.local_payload_json).nickname, 'Local edit');
+    assert.equal(JSON.parse(conflict.remote_payload_json).nickname, 'Cloud edit');
+    assert.equal(conflict.status, 'open');
+
+    // Re-running sync must not create duplicate conflict records.
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    const count = await database.getFirstAsync(
+      "SELECT COUNT(*) AS count FROM sync_conflicts WHERE workspace_id = 'workspace-1'",
+    );
+    assert.equal(count.count, 1);
+  } finally {
+    database.close();
+  }
+});
+
 test('automatic sync uploads a driver payment void using its mutable void timestamp', async () => {
   const database = new NodeSqliteAdapter();
   try {
