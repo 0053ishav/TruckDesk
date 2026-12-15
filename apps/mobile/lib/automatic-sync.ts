@@ -433,7 +433,19 @@ async function syncLocalRow(
   } else {
     const remoteUpdatedAt = String(remote.updated_at ?? remote.created_at ?? remote.assigned_from ?? '');
     if (mapping.last_remote_updated_at && remoteUpdatedAt !== mapping.last_remote_updated_at) {
-      return; // Cloud wins; the second pull applies the newer server version.
+      if (localUpdatedAt !== mapping.last_local_updated_at) {
+        // Preserve both sides before the subsequent pull applies the cloud version.
+        // The unique key makes repeated sync attempts idempotent.
+        await db.runAsync(
+          `INSERT OR IGNORE INTO sync_conflicts (
+             workspace_id, entity_type, record_id, local_updated_at, remote_updated_at,
+             local_payload_json, remote_payload_json, detected_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          workspaceId, entity, localId, localUpdatedAt, remoteUpdatedAt,
+          JSON.stringify(cloudPayload), JSON.stringify(remote), new Date().toISOString(),
+        );
+      }
+      return; // Cloud wins for the active row; both versions remain recoverable in sync_conflicts.
     }
     if (localUpdatedAt !== mapping.last_local_updated_at) {
       const updatePayload: Record<string, any> = { ...cloudPayload, updated_at: new Date().toISOString() };
