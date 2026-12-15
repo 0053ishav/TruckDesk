@@ -1088,7 +1088,7 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
 
     const unsupported = structuredClone(valid);
     unsupported.databaseSchemaVersion = 19;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 18/);
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17 or 18/);
 
     const legacy = structuredClone(valid);
     legacy.formatVersion = 1;
