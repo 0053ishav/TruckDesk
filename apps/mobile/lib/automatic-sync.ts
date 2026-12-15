@@ -595,6 +595,7 @@ export type AutomaticSyncResult = {
   downloaded: number;
   applied: number;
   syncedAt: string;
+  pendingUploads: number;
 };
 
 export async function runAutomaticWorkspaceSync(
@@ -663,5 +664,5 @@ export async function runAutomaticWorkspaceSync(
       syncedAt,
     );
   }
-  return { uploaded, downloaded: totalDownloaded, applied, syncedAt };
+  return { uploaded, downloaded: totalDownloaded, applied, syncedAt, pendingUploads: pendingOutbox?.count ?? 0 };
 }
