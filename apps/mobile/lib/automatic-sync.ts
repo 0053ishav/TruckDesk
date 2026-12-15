@@ -361,6 +361,7 @@ async function syncLocalRow(
   db: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
   entity: Entity, localId: string, localUpdatedAt: string, cloudPayload: Record<string, any>,
 ): Promise<void> {
+  try {
   const table = TABLE_FOR_ENTITY[entity];
   const client = supabase as unknown as SupabaseClient<any>;
   let mapping = await mappingForLocal(db, workspaceId, entity, localId);
@@ -437,6 +438,15 @@ async function syncLocalRow(
     'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
     new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
   );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Cloud upload failed.';
+    await db.runAsync(
+      'UPDATE sync_outbox SET attempts = attempts + 1, last_error = ? WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
+      message.slice(0, 1000), OUTBOX_ENTITY[entity], localId,
+    );
+    // Keep this row pending. Other independent rows can still upload, and the
+    // next automatic sync retries this record using its stable remote ID.
+  }
 }
 
 async function restorePendingDeletes(
