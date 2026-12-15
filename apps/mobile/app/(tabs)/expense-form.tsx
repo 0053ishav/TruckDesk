@@ -41,7 +41,7 @@ const CATEGORY_LABELS: Record<TripExpenseCategory, string> = {
   other: 'Other',
 };
 const CATEGORIES = Object.keys(CATEGORY_LABELS) as TripExpenseCategory[];
-const CATEGORY_ICONS: Record<TripExpenseCategory, { ios: string; android: string; web: string }> = {
+const CATEGORY_ICONS = {
   diesel: { ios: 'fuelpump.fill', android: 'local_gas_station', web: 'local_gas_station' },
   toll: { ios: 'road.lanes', android: 'toll', web: 'toll' },
   driver_allowance: { ios: 'person.fill', android: 'person', web: 'person' },
@@ -49,7 +49,7 @@ const CATEGORY_ICONS: Record<TripExpenseCategory, { ios: string; android: string
   loading_unloading: { ios: 'shippingbox.fill', android: 'inventory_2', web: 'inventory_2' },
   repair_maintenance: { ios: 'wrench.and.screwdriver.fill', android: 'build', web: 'build' },
   other: { ios: 'ellipsis.circle.fill', android: 'more_horiz', web: 'more_horiz' },
-};
+} as const satisfies Record<TripExpenseCategory, { ios: string; android: string; web: string }>;
 
 function localDateString(): string {
   const date = new Date();
