@@ -708,7 +708,7 @@ export default function TripsScreen() {
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <ScreenHeader eyebrow="OPERATIONS" title="Trips" subtitle="Your active journeys and completed trip history."
-          rightContent={<Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}><Text style={[styles.newTripButtonText, { color: theme.primaryText }]}>+ New trip</Text></Pressable>}
+          rightContent={<Pressable accessibilityRole="button" accessibilityLabel="Create a new trip" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}><Text numberOfLines={1} style={[styles.newTripButtonText, { color: theme.primaryText }]}>+ New trip</Text></Pressable>}
         />
 
         {loadError ? <Text style={[styles.errorText, themed.errorText]}>{loadError}</Text> : null}
@@ -800,8 +800,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   eyebrow: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: theme.heading, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   subtitle: { color: theme.muted, fontSize: 13, lineHeight: 20, marginBottom: 5 },
-  newTripButton: { minHeight: 48, justifyContent: 'center', borderRadius: 13, paddingVertical: 15, alignItems: 'center' },
-  newTripButtonText: { color: theme.primaryText, fontSize: 13, fontWeight: '900' },
+  newTripButton: { minHeight: 44, minWidth: 112, flexShrink: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', alignSelf: 'flex-start', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 0 },
+  newTripButtonText: { color: theme.primaryText, fontSize: 12, fontWeight: '900', includeFontPadding: false },
   formCard: { backgroundColor: theme.surface, borderRadius: 17, borderWidth: 1, borderColor: theme.line, padding: 15, gap: 13 },
   formTitle: { color: theme.text, fontSize: 16, fontWeight: '900' },
   field: { gap: 6 },
