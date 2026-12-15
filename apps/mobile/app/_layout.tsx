@@ -53,7 +53,9 @@ export default function RootLayout() {
       <SQLiteProvider databaseName="truck-desk.db" onInit={initializeDatabase}>
         <AuthProvider>
           <PreferencesProvider>
-            <RootLayoutNav />
+            <AppAlertProvider>
+              <RootLayoutNav />
+            </AppAlertProvider>
           </PreferencesProvider>
         </AuthProvider>
       </SQLiteProvider>
@@ -170,7 +172,6 @@ function RootLayoutNav() {
   return (
     <SafeAreaProvider>
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-        <AppAlertProvider>
         <View style={{ flex: 1 }}>
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           {workspaceNeedsAttention ? (
@@ -216,7 +217,6 @@ function RootLayoutNav() {
             </Stack.Protected>
           </Stack>
         </View>
-        </AppAlertProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );
