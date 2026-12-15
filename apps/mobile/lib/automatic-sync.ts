@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@truck-desk/domain';
-import { pullWorkspaceChangesToInbox, rebindLocalWorkspace, WorkspaceBindingConflictError } from './sync-inbox.ts';
+import { pullWorkspaceChangesToInbox, WorkspaceBindingConflictError } from './sync-inbox.ts';
 import { assertCloudBackupAllowed } from './cloud-backup-safety.ts';
 
 type Entity = 'vehicle' | 'driver' | 'assignment' | 'trip' | 'collection' | 'expense' | 'settlement' | 'payment';
@@ -592,7 +592,7 @@ export async function runAutomaticWorkspaceSync(
   supabase: SupabaseClient<Database>,
   userId: string,
   workspaceId: string,
-  options: { allowWorkspaceRebind?: boolean } = {},
+  
 ): Promise<AutomaticSyncResult> {
   if (!userId || !workspaceId) throw new Error('A signed-in workspace is required for sync.');
   await assertCloudBackupAllowed(database);
@@ -613,16 +613,7 @@ export async function runAutomaticWorkspaceSync(
     (state && (state.user_id !== userId || state.workspace_id !== workspaceId)) ||
     (runtime.sync_workspace_id && runtime.sync_workspace_id !== workspaceId)
   );
-  if (bindingChanged) {
-    if (!options.allowWorkspaceRebind) throw new WorkspaceBindingConflictError();
-    if (membership.role !== 'owner') {
-      throw new Error('Only the verified workspace owner can move this device’s local records to another workspace.');
-    }
-    const deviceId = await rebindLocalWorkspace(
-      database, userId, workspaceId, state?.device_id ?? `mobile-${uuid()}`,
-    );
-    state = { user_id: userId, workspace_id: workspaceId, device_id: deviceId };
-  }
+  if (bindingChanged) throw new WorkspaceBindingConflictError();
 
   if (!state) {
     const deviceId = `mobile-${uuid()}`;
