@@ -21,6 +21,7 @@ import { getCloudReconciliationStatus, getLocalRestoreTargetStatus, inspectLocal
 import {
   DATABASE_MIGRATIONS,
   listPendingSyncChanges,
+  listOpenSyncConflicts,
   markSyncChangesDelivered,
   recordSyncChangeFailure,
   setSyncOutboxSuppressed,
@@ -333,6 +334,9 @@ test('automatic sync preserves both versions when the same record changed locall
     assert.equal(JSON.parse(conflict.local_payload_json).nickname, 'Local edit');
     assert.equal(JSON.parse(conflict.remote_payload_json).nickname, 'Cloud edit');
     assert.equal(conflict.status, 'open');
+    const openConflicts = await listOpenSyncConflicts(database, 'workspace-1');
+    assert.equal(openConflicts.length, 1);
+    assert.equal(openConflicts[0].id, conflict.id);
 
     // Re-running sync must not create duplicate conflict records.
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
@@ -2937,7 +2941,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 17);
+    assert.equal(preview.databaseSchemaVersion, 18);
     assert.equal(preview.counts.trips, 1);
     assert.deepEqual(preview.totalsByCurrency, [{
       currencyCode: 'USD',
