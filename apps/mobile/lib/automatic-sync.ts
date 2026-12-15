@@ -592,7 +592,6 @@ export async function runAutomaticWorkspaceSync(
   supabase: SupabaseClient<Database>,
   userId: string,
   workspaceId: string,
-  
 ): Promise<AutomaticSyncResult> {
   if (!userId || !workspaceId) throw new Error('A signed-in workspace is required for sync.');
   await assertCloudBackupAllowed(database);
