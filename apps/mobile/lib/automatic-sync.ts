@@ -362,14 +362,32 @@ async function syncLocalRow(
   entity: Entity, localId: string, localUpdatedAt: string, cloudPayload: Record<string, any>,
 ): Promise<void> {
   const table = TABLE_FOR_ENTITY[entity];
+  const client = supabase as unknown as SupabaseClient<any>;
   let mapping = await mappingForLocal(db, workspaceId, entity, localId);
+  if (!mapping && entity !== 'assignment') {
+    // Recover a previous successful upload if its local mapping was lost.
+    // The device-scoped source key is stable across a workspace re-link.
+    const sourceRecordId = `${deviceId}:${entity}:${localId}`;
+    const { data: existing, error } = await client.from(table).select('id, updated_at, created_at')
+      .eq('workspace_id', workspaceId).eq('source_record_id', sourceRecordId).maybeSingle();
+    if (error) throw error;
+    if (existing) {
+      const remoteUpdatedAt = String(existing.updated_at ?? existing.created_at ?? localUpdatedAt);
+      await saveMapping(db, workspaceId, entity, localId, existing.id, localUpdatedAt, remoteUpdatedAt);
+      mapping = {
+        local_id: localId,
+        remote_id: existing.id,
+        last_local_updated_at: localUpdatedAt,
+        last_remote_updated_at: remoteUpdatedAt,
+      };
+    }
+  }
   if (!mapping) {
     const remoteId = uuid();
     mapping = { local_id: localId, remote_id: remoteId, last_local_updated_at: '', last_remote_updated_at: '' };
     await saveMapping(db, workspaceId, entity, localId, remoteId, '', '');
   }
 
-  const client = supabase as unknown as SupabaseClient<any>;
   const selectedColumns = 'id, updated_at, created_at';
   const { data: remote, error: readError } = await client.from(table).select('*')
     .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
