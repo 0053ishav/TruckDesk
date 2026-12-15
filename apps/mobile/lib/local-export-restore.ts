@@ -183,8 +183,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 17) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 17.' };
+  if (version?.user_version !== 18) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 18.' };
   }
 
   for (const { table } of TABLES) {
@@ -299,7 +299,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
 }
 
 /**
- * Restores a validated local export into an empty schema-v17 database.
+ * Restores a validated local export into an empty schema-v18 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
