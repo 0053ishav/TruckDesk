@@ -49,7 +49,7 @@ export type CloudPullInboxResult = {
 
 export class WorkspaceBindingConflictError extends Error {
   constructor() {
-    super('This device has local records linked to a different workspace or sign-in identity. Review the move before syncing.');
+    super('Local records are linked to a different workspace. Sync is paused and local records were left untouched.');
     this.name = 'WorkspaceBindingConflictError';
   }
 }
@@ -189,54 +189,6 @@ async function bindWorkspace(database: SQLiteDatabase, workspaceId: string): Pro
   const cursor = runtime.last_pull_cursor ?? '0';
   if (!isRevision(cursor)) throw new Error('The local sync cursor is invalid. No cloud changes were imported.');
   return cursor;
-}
-
-/**
- * Rebinds only the local sync metadata after an explicit owner confirmation.
- * Business rows, pending outbox events, inbox history, and old workspace
- * mappings are intentionally preserved. The new workspace starts at cursor 0.
- */
-export async function rebindLocalWorkspace(
-  database: SQLiteDatabase,
-  userId: string,
-  workspaceId: string,
-  fallbackDeviceId: string,
-): Promise<string> {
-  let deviceId = fallbackDeviceId;
-  await database.withExclusiveTransactionAsync(async (transaction) => {
-    const existing = await transaction.getFirstAsync<{ device_id: string }>(
-      'SELECT device_id FROM cloud_backup_state WHERE id = 1',
-    );
-    deviceId = existing?.device_id ?? fallbackDeviceId;
-
-    if (existing) {
-      await transaction.runAsync(
-        'UPDATE cloud_backup_state SET user_id = ?, workspace_id = ? WHERE id = 1',
-        userId,
-        workspaceId,
-      );
-    } else {
-      await transaction.runAsync(
-        'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
-        userId,
-        workspaceId,
-        deviceId,
-      );
-    }
-
-    const runtime = await transaction.getFirstAsync<{ id: number }>(
-      'SELECT id FROM sync_runtime_state WHERE id = 1',
-    );
-    if (!runtime) throw new Error('Local sync state is missing. Update Truck Desk before syncing.');
-
-    await transaction.runAsync(
-      `UPDATE sync_runtime_state
-       SET sync_workspace_id = ?, last_pull_cursor = '0', last_successful_sync_at = NULL
-       WHERE id = 1`,
-      workspaceId,
-    );
-  });
-  return deviceId;
 }
 
 /**
