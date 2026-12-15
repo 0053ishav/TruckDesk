@@ -52,7 +52,7 @@
     "config:preview": "node ./scripts/run-variant.mjs preview config",
     "config:production": "node ./scripts/run-variant.mjs production config",
     "lint": "eslint .",
-    "test:database": "node --test scripts/database.test.mjs"
+    "test:database": "node --test scripts/database.test.mjs scripts/account-database.test.mjs"
   },
   "private": true
 }
