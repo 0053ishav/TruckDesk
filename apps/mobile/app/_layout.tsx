@@ -11,12 +11,13 @@ import "react-native-reanimated";
 import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
 import { useColorScheme } from "@/components/useColorScheme";
-import { AppAlertProvider } from "@/components/alert-dialog/AppAlertProvider";
+import { AppAlertProvider, useAppAlert } from "@/components/alert-dialog/AppAlertProvider";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { PreferencesProvider } from "@/lib/preferences";
 import { getSupabaseClient } from "@/lib/supabase";
 import { runAutomaticWorkspaceSync } from "@/lib/automatic-sync";
+import { WorkspaceBindingConflictError } from "@/lib/sync-inbox";
 
 export { ErrorBoundary } from "expo-router";
 // The root index is always available and acts as the deep-link fallback while Clerk initializes.
@@ -74,12 +75,20 @@ function RootLayoutNav() {
     refreshWorkspace,
   } = useAuth();
   const database = useSQLiteContext();
+  const { showAlert } = useAppAlert();
   const syncRunning = useRef(false);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryAttempt = useRef(0);
   const retrySync = useRef<() => void>(() => {});
+  const bindingPromptShown = useRef(false);
+  const bindingPromptDismissed = useRef(false);
 
-  const runSync = useCallback(async () => {
+  useEffect(() => {
+    bindingPromptShown.current = false;
+    bindingPromptDismissed.current = false;
+  }, [session?.user.id, workspaceId]);
+
+  const runSync = useCallback(async (allowWorkspaceRebind = false) => {
     if (!session || !workspaceId || syncRunning.current) return;
     syncRunning.current = true;
     if (retryTimer.current) {
@@ -87,22 +96,54 @@ function RootLayoutNav() {
       retryTimer.current = null;
     }
     try {
-      await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
+      await runAutomaticWorkspaceSync(
+        database, getSupabaseClient(), session.user.id, workspaceId,
+        { allowWorkspaceRebind },
+      );
       retryAttempt.current = 0;
+      bindingPromptDismissed.current = false;
     } catch (error) {
-      console.warn("Truck Desk automatic sync will retry:", error);
-      if (AppState.currentState === "active") {
-        const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
-        retryAttempt.current += 1;
-        retryTimer.current = setTimeout(() => {
-          retryTimer.current = null;
-          if (AppState.currentState === "active") retrySync.current();
-        }, delay);
+      if (error instanceof WorkspaceBindingConflictError) {
+        if (!bindingPromptShown.current && !bindingPromptDismissed.current) {
+          bindingPromptShown.current = true;
+          showAlert({
+            title: "Move local records to this workspace?",
+            message: "This device has records linked to a different workspace or sign-in identity. If you continue, Truck Desk will keep the records on this device and upload them to your current workspace. It will preserve the old local sync mappings and will not delete records from the previous cloud workspace. Continue only if these records belong in the currently signed-in account.",
+            actions: [
+              {
+                label: "Not now",
+                style: "cancel",
+                onPress: () => {
+                  bindingPromptShown.current = false;
+                  bindingPromptDismissed.current = true;
+                },
+              },
+              {
+                label: "Move & sync",
+                style: "destructive",
+                onPress: () => {
+                  bindingPromptShown.current = false;
+                  void runSync(true);
+                },
+              },
+            ],
+          });
+        }
+      } else {
+        console.warn("Truck Desk automatic sync will retry:", error);
+        if (AppState.currentState === "active") {
+          const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
+          retryAttempt.current += 1;
+          retryTimer.current = setTimeout(() => {
+            retryTimer.current = null;
+            if (AppState.currentState === "active") retrySync.current();
+          }, delay);
+        }
       }
     } finally {
       syncRunning.current = false;
     }
-  }, [database, session, workspaceId]);
+  }, [database, session, workspaceId, showAlert]);
 
   useEffect(() => {
     retrySync.current = () => { void runSync(); };
