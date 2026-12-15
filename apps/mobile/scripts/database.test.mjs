@@ -298,6 +298,21 @@ test('automatic sync preserves both versions when the same record changed locall
   try {
     await initializeDatabase(database);
     await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-15',
+      agreedFreightPaise: 1000000,
+      notes: '',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000,
+      collectionType: 'advance',
+      collectionDate: '2026-12-15',
+      note: 'Original collection',
+    });
     const supabase = new FakeSupabase('owner-1', 'workspace-1');
 
     // First sync establishes the remote mapping and version checkpoint.
@@ -311,39 +326,59 @@ test('automatic sync preserves both versions when the same record changed locall
     );
     const remote = supabase.tables.vehicles.find((row) => row.id === mapping.remote_id);
     assert.ok(remote);
+    const collection = await database.getFirstAsync(
+      'SELECT id, updated_at FROM trip_collections WHERE id = ?', collectionId,
+    );
+    const collectionMapping = await database.getFirstAsync(
+      "SELECT remote_id FROM sync_record_mappings WHERE workspace_id = 'workspace-1' AND entity_type = 'collection' AND local_id = ?",
+      collectionId,
+    );
+    const remoteCollection = supabase.tables.trip_collections.find((row) => row.id === collectionMapping.remote_id);
+    assert.ok(remoteCollection);
 
-    // Both devices edit the same record from the same prior checkpoint.
-    const localTime = '2026-12-14T10:00:00.000Z';
-    const remoteTime = '2026-12-14T11:00:00.000Z';
+    // Both devices edit the same records from the same prior checkpoint.
+    const localTime = '2026-12-16T10:00:00.000Z';
+    const remoteTime = '2026-12-16T11:00:00.000Z';
     await database.runAsync(
       'UPDATE trucks SET nickname = ?, updated_at = ? WHERE id = ?',
       'Local edit', localTime, truck.id,
     );
     remote.nickname = 'Cloud edit';
     remote.updated_at = remoteTime;
+    await database.runAsync(
+      'UPDATE trip_collections SET note = ?, updated_at = ? WHERE id = ?',
+      'Local collection correction', localTime, collectionId,
+    );
+    remoteCollection.notes = 'Cloud collection correction';
+    remoteCollection.updated_at = remoteTime;
 
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
 
     const conflict = await database.getFirstAsync(
-      "SELECT workspace_id, entity_type, record_id, local_updated_at, remote_updated_at, local_payload_json, remote_payload_json, status FROM sync_conflicts WHERE workspace_id = 'workspace-1'",
+      "SELECT workspace_id, entity_type, record_id, local_updated_at, remote_updated_at, local_payload_json, remote_payload_json, status FROM sync_conflicts WHERE workspace_id = 'workspace-1' AND entity_type = 'vehicle'",
     );
-    assert.equal(conflict.entity_type, 'vehicle');
     assert.equal(conflict.record_id, truck.id);
     assert.equal(conflict.local_updated_at, localTime);
     assert.equal(conflict.remote_updated_at, remoteTime);
     assert.equal(JSON.parse(conflict.local_payload_json).nickname, 'Local edit');
     assert.equal(JSON.parse(conflict.remote_payload_json).nickname, 'Cloud edit');
     assert.equal(conflict.status, 'open');
+
+    const financialConflict = await database.getFirstAsync(
+      "SELECT record_id, local_payload_json, remote_payload_json FROM sync_conflicts WHERE workspace_id = 'workspace-1' AND entity_type = 'collection'",
+    );
+    assert.equal(financialConflict.record_id, collectionId);
+    assert.equal(JSON.parse(financialConflict.local_payload_json).notes, 'Local collection correction');
+    assert.equal(JSON.parse(financialConflict.remote_payload_json).notes, 'Cloud collection correction');
     const openConflicts = await listOpenSyncConflicts(database, 'workspace-1');
-    assert.equal(openConflicts.length, 1);
-    assert.equal(openConflicts[0].id, conflict.id);
+    assert.equal(openConflicts.length, 2);
 
     // Re-running sync must not create duplicate conflict records.
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
     const count = await database.getFirstAsync(
       "SELECT COUNT(*) AS count FROM sync_conflicts WHERE workspace_id = 'workspace-1'",
     );
-    assert.equal(count.count, 1);
+    assert.equal(count.count, 2);
   } finally {
     database.close();
   }
