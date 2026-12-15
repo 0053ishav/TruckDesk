@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
@@ -39,7 +39,7 @@ const CATEGORY_LABELS: Record<TripExpenseCategory, string> = {
   other: 'Other',
 };
 
-const CATEGORY_ICONS: Record<TripExpenseCategory, { ios: string; android: string; web: string }> = {
+const CATEGORY_ICONS = {
   diesel: { ios: 'fuelpump.fill', android: 'local_gas_station', web: 'local_gas_station' },
   toll: { ios: 'road.lanes', android: 'toll', web: 'toll' },
   driver_allowance: { ios: 'person.fill', android: 'person', web: 'person' },
@@ -47,7 +47,7 @@ const CATEGORY_ICONS: Record<TripExpenseCategory, { ios: string; android: string
   loading_unloading: { ios: 'shippingbox.fill', android: 'inventory_2', web: 'inventory_2' },
   repair_maintenance: { ios: 'wrench.and.screwdriver.fill', android: 'build', web: 'build' },
   other: { ios: 'ellipsis.circle.fill', android: 'more_horiz', web: 'more_horiz' },
-};
+} as const satisfies Record<TripExpenseCategory, { ios: string; android: string; web: string }>;
 
 function formatMoney(amount: number, currency: import('@truck-desk/domain').CurrencyCode): string {
   return formatCurrency(amount, currency);
@@ -122,20 +122,17 @@ export default function ExpensesScreen() {
   });
   const visibleExpenses = expenses.filter((expense) => expense.tripId === selectedTripId);
   const totalExpenses = visibleExpenses.reduce((total, expense) => total + expense.amountPaise, 0);
-  const filteredExpenses = useMemo(
-    () => selectedCategory === 'all' ? visibleExpenses : visibleExpenses.filter((expense) => expense.category === selectedCategory),
-    [visibleExpenses, selectedCategory],
-  );
-  const groupedExpenses = useMemo(() => {
-    const groups = new Map<string, TripExpenseRecord[]>();
-    filteredExpenses.forEach((expense) => {
-      const key = expense.expenseDate.slice(0, 10);
-      const existing = groups.get(key) ?? [];
-      existing.push(expense);
-      groups.set(key, existing);
-    });
-    return Array.from(groups.entries());
-  }, [filteredExpenses]);
+  const filteredExpenses = selectedCategory === 'all'
+    ? visibleExpenses
+    : visibleExpenses.filter((expense) => expense.category === selectedCategory);
+  const groups = new Map<string, TripExpenseRecord[]>();
+  filteredExpenses.forEach((expense) => {
+    const key = expense.expenseDate.slice(0, 10);
+    const existing = groups.get(key) ?? [];
+    existing.push(expense);
+    groups.set(key, existing);
+  });
+  const groupedExpenses = Array.from(groups.entries());
 
   function confirmDelete(expense: TripExpenseRecord) {
     showAlert({
