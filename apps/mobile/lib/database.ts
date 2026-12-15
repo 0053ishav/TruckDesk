@@ -585,6 +585,34 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
     `,
   },
+  {
+    version: 18,
+    name: 'preserve concurrent sync conflict snapshots',
+    sql: `
+      CREATE TABLE sync_conflicts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL CHECK (entity_type IN (
+          'vehicle', 'driver', 'assignment', 'trip', 'collection',
+          'expense', 'settlement', 'payment'
+        )),
+        record_id TEXT NOT NULL,
+        local_updated_at TEXT NOT NULL,
+        remote_updated_at TEXT NOT NULL,
+        local_payload_json TEXT NOT NULL CHECK (json_valid(local_payload_json)),
+        remote_payload_json TEXT NOT NULL CHECK (json_valid(remote_payload_json)),
+        detected_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+        resolution TEXT,
+        resolved_at TEXT,
+        UNIQUE (workspace_id, entity_type, record_id, local_updated_at, remote_updated_at)
+      );
+
+      CREATE INDEX idx_sync_conflicts_open
+        ON sync_conflicts(workspace_id, detected_at DESC)
+        WHERE status = 'open';
+    `,
+  },
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
