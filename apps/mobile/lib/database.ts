@@ -668,6 +668,43 @@ export interface PendingSyncChange {
   last_error: string | null;
 }
 
+export interface SyncConflictRecord {
+  id: number;
+  workspace_id: string;
+  entity_type: string;
+  record_id: string;
+  local_updated_at: string;
+  remote_updated_at: string;
+  local_payload_json: string;
+  remote_payload_json: string;
+  detected_at: string;
+  status: 'open' | 'resolved';
+  resolution: string | null;
+  resolved_at: string | null;
+}
+
+/** Returns recoverable concurrent-edit snapshots for an owner-reviewed resolution flow. */
+export async function listOpenSyncConflicts(
+  database: SQLiteDatabase,
+  workspaceId: string,
+  limit = 100,
+): Promise<SyncConflictRecord[]> {
+  if (!workspaceId.trim()) throw new Error('A workspace is required to inspect sync conflicts.');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new Error('Sync conflict page size must be between 1 and 500.');
+  }
+  return database.getAllAsync<SyncConflictRecord>(
+    `SELECT id, workspace_id, entity_type, record_id, local_updated_at, remote_updated_at,
+            local_payload_json, remote_payload_json, detected_at, status, resolution, resolved_at
+       FROM sync_conflicts
+      WHERE workspace_id = ? AND status = 'open'
+      ORDER BY detected_at DESC, id DESC
+      LIMIT ?`,
+    workspaceId,
+    limit,
+  );
+}
+
 export async function listPendingSyncChanges(
   database: SQLiteDatabase,
   limit = 100,
