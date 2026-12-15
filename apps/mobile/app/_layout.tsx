@@ -4,14 +4,16 @@ import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, router } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import * as SQLite from "expo-sqlite";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
-import { useCallback, useEffect, useRef } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
+import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
 import "react-native-reanimated";
 import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
+import { getAccountDatabaseName } from "@/lib/account-database";
 import { useColorScheme } from "@/components/useColorScheme";
-import { AppAlertProvider, useAppAlert } from "@/components/alert-dialog/AppAlertProvider";
+import { AppAlertProvider } from "@/components/alert-dialog/AppAlertProvider";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { PreferencesProvider } from "@/lib/preferences";
@@ -23,6 +25,63 @@ export { ErrorBoundary } from "expo-router";
 // The root index is always available and acts as the deep-link fallback while Clerk initializes.
 export const unstable_settings = { anchor: "index" };
 SplashScreen.preventAutoHideAsync();
+
+type DatabaseSelection = {
+  identity: string;
+  databaseName: string;
+  legacyDataNeedsRecovery: boolean;
+};
+
+/**
+ * The old app used one installation-wide database. Reuse it only when its
+ * recorded Clerk owner matches the current account. Otherwise leave it
+ * untouched as a quarantined legacy database and open a fresh account DB.
+ */
+async function selectAccountDatabase(userId: string | null, identity: string): Promise<DatabaseSelection> {
+  const scopedName = getAccountDatabaseName(
+    userId,
+    env.appVariant,
+    env.supabaseUrl,
+    env.clerkPublishableKey,
+  );
+  if (!userId) {
+    return { identity, databaseName: scopedName, legacyDataNeedsRecovery: false };
+  }
+
+  let legacy: SQLite.SQLiteDatabase | null = null;
+  try {
+    legacy = await SQLite.openDatabaseAsync("truck-desk.db");
+    const state = await legacy.getFirstAsync<{ user_id: string }>(
+      "SELECT user_id FROM cloud_backup_state WHERE id = 1",
+    ).catch(() => null);
+
+    if (state?.user_id === userId) {
+      return { identity, databaseName: "truck-desk.db", legacyDataNeedsRecovery: false };
+    }
+
+    const tables = await legacy.getAllAsync<{ name: string }>(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (" +
+      "'trucks','drivers','truck_driver_assignments','trips','trip_collections'," +
+      "'trip_expenses','driver_settlements','driver_settlement_payments')",
+    );
+    let legacyRows = 0;
+    for (const { name } of tables) {
+      const row = await legacy.getFirstAsync<{ count: number }>(`SELECT COUNT(*) AS count FROM ${name}`);
+      legacyRows += row?.count ?? 0;
+    }
+    return {
+      identity,
+      databaseName: scopedName,
+      legacyDataNeedsRecovery: legacyRows > 0,
+    };
+  } catch {
+    // If ownership cannot be proven, fail closed: never attach the legacy DB
+    // to a new account. Keep the old file intact for a later recovery flow.
+    return { identity, databaseName: scopedName, legacyDataNeedsRecovery: true };
+  } finally {
+    await legacy?.closeAsync().catch(() => {});
+  }
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -50,16 +109,71 @@ export default function RootLayout() {
 
   return (
     <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
-      <SQLiteProvider databaseName="truck-desk.db" onInit={initializeDatabase}>
-        <AuthProvider>
+      <AuthProvider>
+        <AccountDatabaseGate>
           <PreferencesProvider>
             <AppAlertProvider>
               <RootLayoutNav />
             </AppAlertProvider>
           </PreferencesProvider>
-        </AuthProvider>
-      </SQLiteProvider>
+        </AccountDatabaseGate>
+      </AuthProvider>
     </ClerkProvider>
+  );
+}
+
+function AccountDatabaseGate({ children }: PropsWithChildren) {
+  const { session, isLoading } = useAuth();
+  const identity = isLoading ? "auth-loading" : session?.user.id ?? "signed-out";
+  const [selection, setSelection] = useState<DatabaseSelection | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setSelection(null);
+    if (isLoading) return () => { active = false; };
+
+    void selectAccountDatabase(session?.user.id ?? null, identity).then((next) => {
+      if (active) setSelection(next);
+    });
+    return () => { active = false; };
+  }, [identity, isLoading, session?.user.id]);
+
+  // Do not render the previous account's screens/database during an account switch.
+  if (!selection || selection.identity !== identity) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F4F7FA" }}>
+        <ActivityIndicator color="#173B5E" />
+      </View>
+    );
+  }
+
+  return (
+    <SQLiteProvider
+      key={selection.databaseName}
+      databaseName={selection.databaseName}
+      onInit={initializeDatabase}
+    >
+      <DatabaseWarnings legacyDataNeedsRecovery={selection.legacyDataNeedsRecovery}>
+        {children}
+      </DatabaseWarnings>
+    </SQLiteProvider>
+  );
+}
+
+function DatabaseWarnings({ children, legacyDataNeedsRecovery }: PropsWithChildren<{ legacyDataNeedsRecovery: boolean }>) {
+  // The warning is passed through context-free composition by rendering it
+  // above navigation; account data remains isolated in its own SQLite file.
+  return (
+    <View style={{ flex: 1 }}>
+      {legacyDataNeedsRecovery ? (
+        <View style={{ paddingHorizontal: 14, paddingVertical: 9, backgroundColor: "#FFF4E5", borderBottomWidth: 1, borderBottomColor: "#F0D7B5" }}>
+          <Text style={{ color: "#754719", fontSize: 11, lineHeight: 16, fontWeight: "700" }}>
+            Older local records are safely isolated. Their account ownership must be verified before they can be restored or synced.
+          </Text>
+        </View>
+      ) : null}
+      {children}
+    </View>
   );
 }
 
@@ -77,20 +191,13 @@ function RootLayoutNav() {
     refreshWorkspace,
   } = useAuth();
   const database = useSQLiteContext();
-  const { showAlert } = useAppAlert();
   const syncRunning = useRef(false);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryAttempt = useRef(0);
   const retrySync = useRef<() => void>(() => {});
-  const bindingPromptShown = useRef(false);
-  const bindingPromptDismissed = useRef(false);
+  const [syncIssue, setSyncIssue] = useState<string | null>(null);
 
-  useEffect(() => {
-    bindingPromptShown.current = false;
-    bindingPromptDismissed.current = false;
-  }, [session?.user.id, workspaceId]);
-
-  const runSync = useCallback(async (allowWorkspaceRebind = false) => {
+  const runSync = useCallback(async () => {
     if (!session || !workspaceId || syncRunning.current) return;
     syncRunning.current = true;
     if (retryTimer.current) {
@@ -98,41 +205,17 @@ function RootLayoutNav() {
       retryTimer.current = null;
     }
     try {
-      await runAutomaticWorkspaceSync(
-        database, getSupabaseClient(), session.user.id, workspaceId,
-        { allowWorkspaceRebind },
-      );
+      await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
       retryAttempt.current = 0;
-      bindingPromptDismissed.current = false;
+      setSyncIssue(null);
     } catch (error) {
       if (error instanceof WorkspaceBindingConflictError) {
-        if (!bindingPromptShown.current && !bindingPromptDismissed.current) {
-          bindingPromptShown.current = true;
-          showAlert({
-            title: "Move local records to this workspace?",
-            message: "This device has records linked to a different workspace or sign-in identity. If you continue, Truck Desk will keep the records on this device and upload them to your current workspace. It will preserve the old local sync mappings and will not delete records from the previous cloud workspace. Continue only if these records belong in the currently signed-in account.",
-            actions: [
-              {
-                label: "Not now",
-                style: "cancel",
-                onPress: () => {
-                  bindingPromptShown.current = false;
-                  bindingPromptDismissed.current = true;
-                },
-              },
-              {
-                label: "Move & sync",
-                style: "destructive",
-                onPress: () => {
-                  bindingPromptShown.current = false;
-                  void runSync(true);
-                },
-              },
-            ],
-          });
-        }
+        // A workspace mismatch is an ownership boundary, not a prompt to move
+        // pending financial records. Leave local data untouched and pause sync.
+        setSyncIssue("Cloud sync is paused because this account's local records are linked to another workspace. No records were moved.");
       } else {
         console.warn("Truck Desk automatic sync will retry:", error);
+        setSyncIssue("Cloud sync is temporarily unavailable. Your local records remain available and sync will retry.");
         if (AppState.currentState === "active") {
           const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
           retryAttempt.current += 1;
@@ -145,7 +228,7 @@ function RootLayoutNav() {
     } finally {
       syncRunning.current = false;
     }
-  }, [database, session, workspaceId, showAlert]);
+  }, [database, session, workspaceId]);
 
   useEffect(() => {
     retrySync.current = () => { void runSync(); };
@@ -198,6 +281,11 @@ function RootLayoutNav() {
                   {hasWorkspace === false ? "Set up" : "Retry"}
                 </Text>
               </Pressable>
+            </View>
+          ) : null}
+          {syncIssue ? (
+            <View style={{ paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#FFF4E5", borderBottomWidth: 1, borderBottomColor: "#F0D7B5" }}>
+              <Text style={{ color: "#754719", fontSize: 10, lineHeight: 15 }}>{syncIssue}</Text>
             </View>
           ) : null}
           <Stack>
