@@ -1,5 +1,6 @@
 import { router, type Href } from 'expo-router';
-import { Pressable, StyleSheet, Text, View, type ReactNode } from 'react-native';
+import type { ReactNode } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useAppTheme } from '@/lib/theme';
 
