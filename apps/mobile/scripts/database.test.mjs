@@ -792,6 +792,56 @@ test('download recovery applies parents before children even when child revision
   }
 });
 
+test('download cursor does not advance when the local inbox transaction fails', async () => {
+  const database = new NodeSqliteAdapter();
+  const workspaceId = '11111111-1111-4111-8111-111111111111';
+  const vehicleId = '22222222-2222-4222-8222-222222222222';
+  const supabase = {
+    rpc: async () => ({
+      data: {
+        workspace_id: workspaceId,
+        next_cursor: '1',
+        changes: [{
+          revision: '1',
+          table_name: 'vehicles',
+          record_id: vehicleId,
+          operation: 'INSERT',
+          payload: {
+            id: vehicleId, workspace_id: workspaceId,
+            registration_number_display: 'HR00AB1234',
+            created_at: '2026-12-11T09:00:00.000Z',
+            updated_at: '2026-12-11T09:00:00.000Z',
+          },
+          created_at: '2026-12-11T09:00:00.000Z',
+        }],
+      },
+      error: null,
+    }),
+  };
+
+  try {
+    await initializeDatabase(database);
+    await database.execAsync(`
+      CREATE TRIGGER reject_inbox_write
+      BEFORE INSERT ON sync_inbox
+      BEGIN
+        SELECT RAISE(ABORT, 'simulated local storage failure');
+      END;
+    `);
+    await assert.rejects(
+      pullWorkspaceChangesToInbox(database, supabase, workspaceId),
+      /Cloud changes could not be downloaded/,
+    );
+    const runtime = await database.getFirstAsync(
+      'SELECT last_pull_cursor FROM sync_runtime_state WHERE id = 1',
+    );
+    assert.equal(runtime.last_pull_cursor, '0');
+    assert.equal((await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_inbox')).count, 0);
+  } finally {
+    database.close();
+  }
+});
+
 test('cloud pull rejects foreign-workspace payloads without advancing the cursor', async () => {
   const database = new NodeSqliteAdapter();
   const workspaceId = '11111111-1111-4111-8111-111111111111';
