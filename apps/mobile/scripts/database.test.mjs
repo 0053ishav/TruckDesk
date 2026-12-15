@@ -214,6 +214,43 @@ async function seedTruckAndDriver(database) {
 }
 
 
+test('automatic sync never rebinds another Clerk account local records', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    await database.runAsync(
+      'INSERT INTO cloud_backup_state (id, user_id, workspace_id, device_id) VALUES (1, ?, ?, ?)',
+      'owner-account-a', 'workspace-a', 'device-a',
+    );
+    await database.runAsync(
+      'UPDATE sync_runtime_state SET sync_workspace_id = ?, last_pull_cursor = ? WHERE id = 1',
+      'workspace-a', '42',
+    );
+
+    const supabase = new FakeSupabase('owner-account-b', 'workspace-b');
+    await assert.rejects(
+      runAutomaticWorkspaceSync(database, supabase, 'owner-account-b', 'workspace-b'),
+      /Local records are linked to a different workspace/,
+    );
+
+    const state = await database.getFirstAsync(
+      'SELECT user_id, workspace_id, device_id FROM cloud_backup_state WHERE id = 1',
+    );
+    assert.deepEqual(state, {
+      user_id: 'owner-account-a',
+      workspace_id: 'workspace-a',
+      device_id: 'device-a',
+    });
+    assert.equal((await database.getFirstAsync('SELECT COUNT(*) AS count FROM trucks')).count, 1);
+    assert.ok((await database.getFirstAsync(
+      'SELECT COUNT(*) AS count FROM sync_outbox WHERE delivered_at IS NULL',
+    )).count > 0);
+  } finally {
+    database.close();
+  }
+});
+
 test('automatic sync uploads a driver payment void using its mutable void timestamp', async () => {
   const database = new NodeSqliteAdapter();
   try {
