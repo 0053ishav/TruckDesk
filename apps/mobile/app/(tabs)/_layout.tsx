@@ -63,7 +63,7 @@ export default function TabLayout() {
       />
       <Tabs.Screen name="expense-form" options={{ href: null }} />
       <Tabs.Screen
-        name="truck"
+        name="settings"
         options={{
           title: 'Settings',
           tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} tintColor={color} size={21} />,

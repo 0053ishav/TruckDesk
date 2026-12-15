@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect, useLocalSearchParams, router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
-import { SymbolView } from 'expo-symbols';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAppTheme } from '@/lib/theme';
@@ -132,14 +133,9 @@ export default function TripDetailsScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.page }]}>
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={18} />
-          <Text style={styles.backText}>Back to trips</Text>
-        </Pressable>
-        <Text style={styles.eyebrow}>OPERATIONS</Text>
-        <Text style={[styles.title, { color: theme.heading }]}>Trip details</Text>
+        <ScreenHeader backHref="/(tabs)/trips" backLabel="Trips" eyebrow="OPERATIONS" title="Trip details" />
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator color={theme.primary} />
@@ -169,7 +165,7 @@ export default function TripDetailsScreen() {
           />
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 

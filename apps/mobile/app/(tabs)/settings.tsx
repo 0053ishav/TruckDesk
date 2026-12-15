@@ -2,6 +2,8 @@ import { useCallback, useState, type ComponentProps } from 'react';
 import { useFocusEffect, router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useSQLiteContext } from 'expo-sqlite';
 import { getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
@@ -111,10 +113,9 @@ export default function TruckScreen() {
   );
 
   return (
-    <ScrollView style={[styles.screen, { backgroundColor: theme.page }]} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-      <Text style={[styles.eyebrow, darkMode && styles.darkMuted]}>TRUCK DESK</Text>
-      <Text style={[styles.title, darkMode && styles.darkText]}>Settings</Text>
-      <Text style={[styles.subtitle, darkMode && styles.darkMuted]}>Manage your vehicle, driver and app information from one place.</Text>
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScreenHeader eyebrow="TRUCK DESK" title="Settings" subtitle="Manage your vehicle, driver and app information from one place." />
 
       {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
 
@@ -205,7 +206,8 @@ export default function TruckScreen() {
         <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" darkMode={darkMode} />
         <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Built for owner-operated transport businesses. Financial figures are based on information entered by the owner and are not audited accounts or official compliance status.</Text>
       </View>
-    </ScrollView>
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 

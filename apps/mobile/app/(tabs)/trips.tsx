@@ -11,6 +11,8 @@ import {
 } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 
 import { DateField } from '@/components/DateField';
@@ -18,6 +20,8 @@ import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAppTheme } from '@/lib/theme';
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
 import {
+  countCompletedTrips,
+  formatTripNumber,
   listDriverSettlements,
   listTripCollections,
   listTripExpenses,
@@ -29,6 +33,9 @@ import {
   type TripExpenseRecord,
   type TripRecord,
 } from '@/lib/database';
+
+const TRIP_HISTORY_PAGE_SIZE = 10;
+const ACTIVE_TRIP_PREVIEW_COUNT = 3;
 
 function localDateString(): string {
   const date = new Date();
@@ -609,20 +616,26 @@ export default function TripsScreen() {
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [completedTripCount, setCompletedTripCount] = useState(0);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [showAllActiveTrips, setShowAllActiveTrips] = useState(false);
+  const [showTripHistory, setShowTripHistory] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
       Promise.all([
-        listTrips(database),
+        listTrips(database, TRIP_HISTORY_PAGE_SIZE, 0),
+        countCompletedTrips(database),
         listTripCollections(database),
         listTripExpenses(database),
         listDriverSettlements(database),
       ])
-        .then(([tripRecords, collectionRecords, expenseRecords, settlementRecords]) => {
+        .then(([tripRecords, completedCount, collectionRecords, expenseRecords, settlementRecords]) => {
           if (!active) return;
           setTrips(tripRecords);
+          setCompletedTripCount(completedCount);
           setCollections(collectionRecords);
           setExpenses(expenseRecords);
           setSettlements(settlementRecords);
@@ -640,11 +653,35 @@ export default function TripsScreen() {
 
   const activeTrips = trips.filter((trip) => trip.status === 'in_progress');
   const completedTrips = trips.filter((trip) => trip.status === 'completed');
-  const tripNumberById = new Map(
-    [...trips]
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))
-      .map((trip, index): [string, string] => [trip.id, `#${String(index + 1).padStart(3, '0')}`]),
-  );
+  const visibleActiveTrips = showAllActiveTrips
+    ? activeTrips
+    : activeTrips.slice(0, ACTIVE_TRIP_PREVIEW_COUNT);
+
+  async function handleLoadMoreTrips() {
+    if (loadingMore || completedTrips.length >= completedTripCount) return;
+    setLoadingMore(true);
+    try {
+      const [nextTrips, nextCount] = await Promise.all([
+        listTrips(database, TRIP_HISTORY_PAGE_SIZE, completedTrips.length),
+        countCompletedTrips(database),
+      ]);
+      setTrips((currentTrips) => {
+        const active = currentTrips.filter((trip) => trip.status === 'in_progress');
+        const existingCompleted = currentTrips.filter((trip) => trip.status === 'completed');
+        const existingIds = new Set(existingCompleted.map((trip) => trip.id));
+        const additionalCompleted = nextTrips.filter(
+          (trip) => trip.status === 'completed' && !existingIds.has(trip.id),
+        );
+        return [...active, ...existingCompleted, ...additionalCompleted];
+      });
+      setCompletedTripCount(nextCount);
+      setLoadError('');
+    } catch {
+      setLoadError('Could not load more trip history. Please try again.');
+    } finally {
+      setLoadingMore(false);
+    }
+  }
 
   function renderTripCard(trip: TripRecord) {
     const settlement = settlements.find((item) => item.tripId === trip.id);
@@ -652,7 +689,7 @@ export default function TripsScreen() {
       <TripCard
         key={trip.id}
         trip={trip}
-        tripNumber={tripNumberById.get(trip.id) ?? '#---'}
+        tripNumber={formatTripNumber(trip.sequenceNumber)}
         expanded={false}
         onToggle={() => router.push({ pathname: '/trip-details', params: { tripId: trip.id } })}
         collections={collections.filter((item) => item.tripId === trip.id)}
@@ -668,14 +705,11 @@ export default function TripsScreen() {
   }
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.page }]}>
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <Text style={[styles.eyebrow, themed.eyebrow]}>OPERATIONS</Text>
-        <Text style={[styles.title, { color: theme.heading }]}>Trips</Text>
-        <Text style={[styles.subtitle, themed.subtitle]}>Your active journeys and completed trip history.</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}>
-          <Text style={[styles.newTripButtonText, { color: theme.primaryText }]}>+  New trip</Text>
-        </Pressable>
+        <ScreenHeader eyebrow="OPERATIONS" title="Trips" subtitle="Your active journeys and completed trip history."
+          rightContent={<Pressable accessibilityRole="button" accessibilityLabel="Create a new trip" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}><Text numberOfLines={1} style={[styles.newTripButtonText, { color: theme.primaryText }]}>+ New trip</Text></Pressable>}
+        />
 
         {loadError ? <Text style={[styles.errorText, themed.errorText]}>{loadError}</Text> : null}
         {loading ? (
@@ -689,25 +723,74 @@ export default function TripsScreen() {
               <Text style={[styles.sectionTitle, { color: theme.text }]}>In progress</Text>
               <Text style={[styles.sectionCount, themed.sectionCount]}>{activeTrips.length}</Text>
             </View>
-            {activeTrips.length ? activeTrips.map(renderTripCard) : (
+            {activeTrips.length ? visibleActiveTrips.map(renderTripCard) : (
               <View style={styles.emptyCard}>
                 <Text style={styles.emptyIcon}>🛣️</Text>
                 <Text style={[styles.emptyTitle, themed.emptyTitle]}>No active trips</Text>
                 <Text style={[styles.emptyDescription, themed.emptyDescription]}>Create a trip when the truck starts a new journey.</Text>
               </View>
             )}
+            {activeTrips.length > ACTIVE_TRIP_PREVIEW_COUNT ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showAllActiveTrips }}
+                onPress={() => setShowAllActiveTrips((visible) => !visible)}
+                style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+              >
+                <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>
+                  {showAllActiveTrips
+                    ? 'Show fewer active trips'
+                    : `View all active trips (${activeTrips.length})`}
+                </Text>
+              </Pressable>
+            ) : null}
 
             <View style={styles.sectionHeading}>
               <Text style={[styles.sectionTitle, themed.sectionTitle]}>Trip history</Text>
-              <Text style={[styles.sectionCount, themed.sectionCount]}>{completedTrips.length}</Text>
+              <Text style={[styles.sectionCount, themed.sectionCount]}>{completedTripCount}</Text>
             </View>
-            {completedTrips.length ? completedTrips.map(renderTripCard) : (
+            {completedTripCount > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: showTripHistory }}
+                onPress={() => setShowTripHistory((visible) => !visible)}
+                style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+              >
+                <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>
+                  {showTripHistory
+                    ? 'Hide trip history'
+                    : `View completed trips (${Math.min(completedTripCount, TRIP_HISTORY_PAGE_SIZE)} of ${completedTripCount})`}
+                </Text>
+              </Pressable>
+            ) : (
               <Text style={[styles.historyHint, themed.historyHint]}>Completed trips will stay here for future reference.</Text>
             )}
+            {showTripHistory ? (
+              <>
+                {completedTrips.map(renderTripCard)}
+                <Text style={[styles.historyHint, themed.historyHint]}>
+                  Showing {completedTrips.length} of {completedTripCount} completed trips
+                </Text>
+                {completedTrips.length < completedTripCount ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: loadingMore }}
+                    disabled={loadingMore}
+                    onPress={handleLoadMoreTrips}
+                    style={[styles.loadMoreButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+                  >
+                    {loadingMore ? <ActivityIndicator color={theme.primary} /> : null}
+                    <Text style={[styles.loadMoreButtonText, { color: theme.primary }]}>
+                      {loadingMore ? 'Loading trips…' : 'See more trips'}
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </>
+            ) : null}
           </>
         )}
       </ScrollView>
-    </View>
+    </SafeAreaView>
   );
 }
 
@@ -717,8 +800,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   eyebrow: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: theme.heading, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   subtitle: { color: theme.muted, fontSize: 13, lineHeight: 20, marginBottom: 5 },
-  newTripButton: { minHeight: 48, justifyContent: 'center', borderRadius: 13, paddingVertical: 15, alignItems: 'center' },
-  newTripButtonText: { color: theme.primaryText, fontSize: 13, fontWeight: '900' },
+  newTripButton: { minHeight: 44, minWidth: 112, flexShrink: 0, flexDirection: 'row', justifyContent: 'center', alignItems: 'center', alignSelf: 'flex-start', borderRadius: 12, paddingHorizontal: 14, paddingVertical: 0 },
+  newTripButtonText: { color: theme.primaryText, fontSize: 12, fontWeight: '900', includeFontPadding: false },
   formCard: { backgroundColor: theme.surface, borderRadius: 17, borderWidth: 1, borderColor: theme.line, padding: 15, gap: 13 },
   formTitle: { color: theme.text, fontSize: 16, fontWeight: '900' },
   field: { gap: 6 },
@@ -847,5 +930,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   emptyTitle: { fontSize: 14, fontWeight: '900' },
   emptyDescription: { fontSize: 11, lineHeight: 17, textAlign: 'center' },
   historyHint: { color: theme.faint, fontSize: 11, lineHeight: 17, paddingVertical: 6 },
+  loadMoreButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  loadMoreButtonText: { fontSize: 12, fontWeight: '900' },
 });
 }

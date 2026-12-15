@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect, router } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
   Alert,
@@ -13,6 +13,8 @@ import {
   View,
 } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useSQLiteContext } from 'expo-sqlite';
 import { useAppTheme } from '@/lib/theme';
 
@@ -257,21 +259,10 @@ export default function TruckProfileScreen() {
   }
 
   return (
-    <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={18} />
-          <Text style={styles.backText}>Settings</Text>
-        </Pressable>
-
-        <View style={styles.hero}>
-          <View style={styles.heroIcon}>
-            <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={27} />
-          </View>
-          <Text style={styles.eyebrow}>VEHICLE & DRIVER</Text>
-          <Text style={styles.title}>Truck profile</Text>
-          <Text style={styles.subtitle}>Save your truck details and keep every driver available for trip assignment.</Text>
-        </View>
+    <SafeAreaView edges={['top']} style={styles.screen}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="VEHICLE & DRIVER" title="Truck profile" subtitle="Save your truck details and keep every driver available for trip assignment." />
 
         {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
 
@@ -436,8 +427,9 @@ export default function TruckProfileScreen() {
             </View>
           </>
         )}
-      </ScrollView>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
