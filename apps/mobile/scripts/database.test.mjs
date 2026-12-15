@@ -156,6 +156,10 @@ class FakeSupabaseQuery {
   }
 
   then(resolve, reject) {
+    if (this.pendingInsert && this.client.failNextInsertFor.has(this.table)) {
+      this.client.failNextInsertFor.delete(this.table);
+      return Promise.resolve({ data: null, error: { message: 'Simulated temporary network failure' } }).then(resolve, reject);
+    }
     this.persistInsert();
     const rows = this.matchingRows();
     if (this.pendingUpdate) for (const row of rows) Object.assign(row, this.pendingUpdate);
@@ -179,6 +183,7 @@ class FakeSupabaseQuery {
 
 class FakeSupabase {
   constructor(userId, workspaceId) {
+    this.failNextInsertFor = new Set();
     this.tables = {
       workspace_members: [{ user_id: userId, workspace_id: workspaceId, role: 'owner' }],
       vehicles: [],
@@ -246,6 +251,42 @@ test('automatic sync never rebinds another Clerk account local records', async (
     assert.ok((await database.getFirstAsync(
       'SELECT COUNT(*) AS count FROM sync_outbox WHERE delivered_at IS NULL',
     )).count > 0);
+  } finally {
+    database.close();
+  }
+});
+
+test('automatic sync retains failed outbox rows and retries them without duplicates', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    supabase.failNextInsertFor.add('vehicles');
+
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    const failed = await database.getFirstAsync(
+      "SELECT attempts, last_error, delivered_at FROM sync_outbox WHERE entity_type = 'truck' AND delivered_at IS NULL ORDER BY sequence LIMIT 1",
+    );
+    assert.equal(failed.attempts, 1);
+    assert.match(failed.last_error, /Simulated temporary network failure/);
+    assert.equal(failed.delivered_at, null);
+    assert.equal(supabase.tables.vehicles.length, 0);
+
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    assert.equal(supabase.tables.vehicles.length, 1);
+    const remaining = await database.getFirstAsync(
+      "SELECT COUNT(*) AS count FROM sync_outbox WHERE entity_type = 'truck' AND delivered_at IS NULL",
+    );
+    assert.equal(remaining.count, 0);
+    const retried = await database.getFirstAsync(
+      "SELECT attempts, last_error, delivered_at FROM sync_outbox WHERE entity_type = 'truck' ORDER BY sequence LIMIT 1",
+    );
+    assert.equal(retried.attempts, 1);
+    assert.equal(retried.last_error, null);
+    assert.ok(retried.delivered_at);
   } finally {
     database.close();
   }
