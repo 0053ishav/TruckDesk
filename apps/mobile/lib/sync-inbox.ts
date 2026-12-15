@@ -265,7 +265,20 @@ export async function listPendingCloudChanges(
             payload_json, change_created_at, received_at, applied_at, last_error
        FROM sync_inbox
       WHERE workspace_id = ? AND applied_at IS NULL
-      ORDER BY CAST(revision AS INTEGER) ASC
+      ORDER BY
+        CASE table_name
+          WHEN 'vehicles' THEN 1
+          WHEN 'drivers' THEN 2
+          WHEN 'vehicle_driver_assignments' THEN 3
+          WHEN 'trips' THEN 4
+          WHEN 'trip_collections' THEN 5
+          WHEN 'expenses' THEN 6
+          WHEN 'driver_settlements' THEN 7
+          WHEN 'driver_settlement_payments' THEN 8
+          ELSE 99
+        END ASC,
+        length(revision) ASC,
+        revision COLLATE BINARY ASC
       LIMIT ?`,
     workspaceId,
     limit,
