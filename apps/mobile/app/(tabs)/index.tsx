@@ -184,7 +184,7 @@ export default function HomeScreen() {
             ? `Truck ${profile.registrationNumber} · Driver ${profile.driverName}`
             : "Add your truck and assigned driver's details to get your workspace ready."}
         </Text>
-        <Link href="/(tabs)/truck" style={styles.setupLink}>
+        <Link href="/truck-profile" style={styles.setupLink}>
           {profile ? 'Edit truck & driver' : 'Open truck profile'} <Text style={styles.linkArrow}>→</Text>
         </Link>
       </View>
@@ -301,25 +301,25 @@ export default function HomeScreen() {
 function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.page },
   scrollView: { flex: 1 },
-  content: { paddingHorizontal: 20, paddingTop: 18, paddingBottom: 32, gap: 18 },
+  content: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 28, gap: 13 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   brand: { color: theme.heading, fontSize: 16, fontWeight: '900', letterSpacing: 1.6 },
   headerSubtitle: { color: theme.muted, fontSize: 9, fontWeight: '800', letterSpacing: 1.5, marginTop: 3 },
-  welcome: { gap: 6, marginTop: 4 },
-  pageTitle: { color: theme.heading, fontSize: 25, lineHeight: 31, fontWeight: '800', letterSpacing: -0.7 },
-  pageSubtitle: { color: theme.muted, fontSize: 14, lineHeight: 21 },
-  setupCard: { backgroundColor: theme.heading, borderRadius: 20, padding: 19, gap: 10 },
+  welcome: { gap: 3, marginTop: 0 }, 
+  pageTitle: { color: theme.heading, fontSize: 19, lineHeight: 24, fontWeight: '800', letterSpacing: -0.4 },
+  pageSubtitle: { color: theme.muted, fontSize: 11, lineHeight: 16 },
+  setupCard: { backgroundColor: theme.heading, borderRadius: 16, padding: 14, gap: 7 }, 
   setupTopline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  setupIcon: { width: 42, height: 42, borderRadius: 13, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
-  setupEmoji: { fontSize: 21 },
-  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: theme.subtle, borderRadius: 20, paddingHorizontal: 10, paddingVertical: 7 },
+  setupIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
+  setupEmoji: { fontSize: 18 },
+  statusPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: theme.subtle, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 5 }, 
   statusPillComplete: { backgroundColor: theme.success },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.warning },
   statusDotComplete: { backgroundColor: theme.success },
-  statusText: { color: theme.line, fontSize: 9, fontWeight: '800', letterSpacing: 0.8 },
-  setupTitle: { color: theme.surface, fontSize: 19, fontWeight: '800', marginTop: 4 },
-  setupDescription: { color: theme.line, fontSize: 13, lineHeight: 20 },
-  setupLink: { color: theme.surface, fontSize: 13, fontWeight: '800', marginTop: 3 },
+  statusText: { color: theme.line, fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
+  setupTitle: { color: theme.surface, fontSize: 15, lineHeight: 20, fontWeight: '800', marginTop: 1 },
+  setupDescription: { color: theme.line, fontSize: 11, lineHeight: 16 },
+  setupLink: { color: theme.surface, fontSize: 11, fontWeight: '800', marginTop: 1 },
   linkArrow: { fontSize: 16 },
   sectionHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 },
   sectionTitle: { color: theme.heading, fontSize: 16, fontWeight: '800' },
