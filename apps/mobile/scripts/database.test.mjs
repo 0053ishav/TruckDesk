@@ -48,6 +48,7 @@ import {
   countCompletedTrips,
   listDrivers,
   saveTruckDriverProfile,
+  updateTrip,
 } from '../lib/database.ts';
 
 class NodeSqliteAdapter {
@@ -1287,7 +1288,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 18);
+    assert.equal(version.user_version, 19);
 
     await seedTruckAndDriver(database);
 
@@ -1401,7 +1402,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 18);
+    assert.equal(version.user_version, 19);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -1563,7 +1564,7 @@ test('driver creation requires a name and trip creation rejects unknown driver I
   }
 });
 
-test('trip dates determine scheduled and in-progress display status without completing past trips', async () => {
+test('trip status stays independent of date changes and completed trips can be reopened', async () => {
   const database = new NodeSqliteAdapter();
   try {
     await initializeDatabase(database);
@@ -1571,36 +1572,49 @@ test('trip dates determine scheduled and in-progress display status without comp
     const profile = await getTruckDriverProfile(database);
     assert.ok(profile);
 
-    const formatLocalDate = (date) => {
+    const offsetDate = (days) => {
+      const date = new Date();
+      date.setDate(date.getDate() + days);
       const year = date.getFullYear();
       const month = String(date.getMonth() + 1).padStart(2, '0');
       const day = String(date.getDate()).padStart(2, '0');
       return `${year}-${month}-${day}`;
     };
-    const offsetDate = (days) => {
-      const date = new Date();
-      date.setDate(date.getDate() + days);
-      return formatLocalDate(date);
-    };
-
-    const pastId = await createTrip(database, {
-      driverId: profile.driverId, origin: 'Panipat', destination: 'Delhi',
-      tripDate: offsetDate(-1), agreedFreightPaise: 100000, notes: '',
-    });
-    const todayId = await createTrip(database, {
-      driverId: profile.driverId, origin: 'Panipat', destination: 'Jaipur',
-      tripDate: offsetDate(0), agreedFreightPaise: 100000, notes: '',
-    });
-    const futureId = await createTrip(database, {
+    const tripId = await createTrip(database, {
       driverId: profile.driverId, origin: 'Panipat', destination: 'Mumbai',
       tripDate: offsetDate(1), agreedFreightPaise: 100000, notes: '',
     });
+    const original = await database.getFirstAsync('SELECT * FROM trips WHERE id = ?', tripId);
+    assert.equal((await listTrips(database)).find((trip) => trip.id === tripId)?.status, 'scheduled');
 
-    const trips = await listTrips(database);
-    assert.equal(trips.find((trip) => trip.id === pastId)?.status, 'in_progress');
-    assert.equal(trips.find((trip) => trip.id === todayId)?.status, 'in_progress');
-    assert.equal(trips.find((trip) => trip.id === futureId)?.status, 'scheduled');
-    assert.equal((await database.getFirstAsync('SELECT status FROM trips WHERE id = ?', futureId)).status, 'in_progress');
+    await updateTrip(database, tripId, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Mumbai',
+      tripDate: offsetDate(-1), agreedFreightPaise: 100000, notes: '', status: 'scheduled',
+    });
+    assert.equal((await listTrips(database)).find((trip) => trip.id === tripId)?.status, 'scheduled');
+
+    await updateTrip(database, tripId, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Mumbai',
+      tripDate: offsetDate(2), agreedFreightPaise: 100000, notes: '', status: 'in_progress',
+    });
+    assert.equal((await listTrips(database)).find((trip) => trip.id === tripId)?.status, 'in_progress');
+
+    await completeTrip(database, tripId);
+    const completed = await database.getFirstAsync('SELECT status, status_override, completed_at FROM trips WHERE id = ?', tripId);
+    assert.equal(completed.status, 'completed');
+    assert.equal(completed.status_override, 'completed');
+    assert.ok(completed.completed_at);
+
+    await updateTrip(database, tripId, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Mumbai',
+      tripDate: offsetDate(-2), agreedFreightPaise: 100000, notes: '', status: 'in_progress',
+    });
+    const reopened = await database.getFirstAsync('SELECT status, status_override, completed_at FROM trips WHERE id = ?', tripId);
+    assert.equal(reopened.status, 'in_progress');
+    assert.equal(reopened.status_override, 'in_progress');
+    assert.equal(reopened.completed_at, null);
+    assert.equal((await listTrips(database)).find((trip) => trip.id === tripId)?.status, 'in_progress');
+    assert.equal(original.status, 'in_progress');
   } finally {
     database.close();
   }
@@ -1687,7 +1701,7 @@ test('version 5 to 10 migrations add account-bound backup metadata without chang
     );
     const profileAfter = await getTruckDriverProfile(database);
 
-    assert.equal(version.user_version, 18);
+    assert.equal(version.user_version, 19);
     assert.equal(stateTable.name, 'cloud_backup_state');
     assert.equal(recordsTable.name, 'cloud_backup_records');
     assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
@@ -1735,7 +1749,7 @@ test('version 6 to 10 migrations add trip and collection backup checkpoints with
       'SELECT user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 18);
+    assert.equal(version.user_version, 19);
     assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
     assert.equal(trip.origin, 'Panipat');
     assert.equal(trip.destination, 'Delhi');
@@ -1796,7 +1810,7 @@ test('version 7 to 10 migration adds collection backup checkpoints without chang
       'SELECT last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 18);
+    assert.equal(version.user_version, 19);
     assert.equal(checkpointTable.name, 'cloud_trip_collection_backup_records');
     assert.equal(collection.trip_id, 'trip-collection-backup');
     assert.equal(collection.amount_paise, 25000);
@@ -2080,7 +2094,7 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
     );
 
-    assert.equal(version.user_version, 18);
+    assert.equal(version.user_version, 19);
     assert.equal(state.last_expense_backup_at, null);
     assert.equal(state.last_driver_settlement_backup_at, null);
     assert.equal(settlement.amount_due_paise, 800000);
@@ -2649,7 +2663,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 18);
+    assert.equal(version.user_version, 19);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -2878,7 +2892,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 18);
+    assert.equal(version.user_version, 19);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
