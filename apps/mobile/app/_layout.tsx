@@ -2,11 +2,11 @@ import { ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, router } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import * as SQLite, { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Text, View } from "react-native";
 import "react-native-reanimated";
 import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
@@ -152,8 +152,6 @@ function RootLayoutNav() {
     hasWorkspace,
     isConfigured,
     workspaceId,
-    workspaceError,
-    refreshWorkspace,
   } = useAuth();
   const database = useSQLiteContext();
   const syncRunning = useRef(false);
@@ -244,39 +242,12 @@ function RootLayoutNav() {
   // A signed-in user with a confirmed missing workspace can still open owner onboarding.
   const canAccessAuth = !authLoading && (!isSignedIn || (!!session && hasWorkspace === false));
   const canAccessApp = !authLoading && isSignedIn && !!session;
-  const workspaceNeedsAttention = canAccessApp && pathname !== "/onboarding" && (Boolean(workspaceError) || hasWorkspace === false);
 
   return (
     <SafeAreaProvider>
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
         <View style={{ flex: 1 }}>
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
-          {workspaceNeedsAttention ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#FFF4E5", borderBottomWidth: 1, borderBottomColor: "#F0D7B5" }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: "#754719", fontSize: 12, fontWeight: "800" }}>
-                  {hasWorkspace === false ? "Workspace setup required" : "Cloud connection unavailable"}
-                </Text>
-                <Text style={{ color: "#805A35", fontSize: 10, lineHeight: 15, marginTop: 2 }}>
-                  {hasWorkspace === false
-                    ? "You can use your device records now. Set up a workspace to enable cloud features."
-                    : "Your Truck Desk session is active. Device records remain available; cloud features will retry when the connection is restored."}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  if (hasWorkspace === false) router.push("/onboarding");
-                  else void refreshWorkspace();
-                }}
-                style={{ minHeight: 38, justifyContent: "center", paddingHorizontal: 10, borderRadius: 8, backgroundColor: "#754719" }}
-              >
-                <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>
-                  {hasWorkspace === false ? "Set up" : "Retry"}
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
           <Stack>
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Protected guard={authLoading}>
