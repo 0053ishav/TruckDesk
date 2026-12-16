@@ -336,6 +336,9 @@ export async function restoreLocalBusinessData(
       if (exportKey === 'trips' && payload.databaseSchemaVersion < 17) {
         restoreColumns = restoreColumns.filter((column) => column !== 'currency_code');
       }
+      if (exportKey === 'trips' && payload.databaseSchemaVersion < 19) {
+        restoreColumns = restoreColumns.filter((column) => column !== 'status_override');
+      }
       const placeholders = restoreColumns.map(() => '?').join(', ');
       const sql = `INSERT INTO ${table} (${restoreColumns.join(', ')}) VALUES (${placeholders})`;
       for (const row of rows) {

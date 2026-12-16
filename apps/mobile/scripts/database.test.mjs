@@ -3169,7 +3169,7 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
   legacy.databaseSchemaVersion = 11;
   legacy.moneyUnit = 'INR paise';
   delete legacy.sourceDeviceId;
-  for (const row of legacy.data.trips) delete row.currency_code;
+  for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; }
   for (const row of legacy.data.trucks) delete row.is_active;
   for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
     for (const row of legacy.data[key]) {
