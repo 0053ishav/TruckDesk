@@ -18,6 +18,7 @@ import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { formatMoney as formatCurrency } from '@truck-desk/domain';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAuth } from '@/lib/auth';
 import { useAppTheme } from '@/lib/theme';
 import {
   deleteTripExpense,
@@ -77,6 +78,7 @@ function formatGroupDate(value: string): string {
 export default function ExpensesScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
+  const { isWorkspaceOwner } = useAuth();
   const theme = useAppTheme();
   const styles = createStyles(theme);
   const [trips, setTrips] = useState<TripRecord[]>([]);
@@ -436,7 +438,7 @@ export default function ExpensesScreen() {
                               >
                                 <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor={theme.primary} size={14} />
                               </Pressable>
-                              <Pressable
+                              {isWorkspaceOwner ? <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={`Delete ${CATEGORY_LABELS[expense.category]} expense`}
                                 onPress={() => confirmDelete(expense)}
@@ -444,7 +446,7 @@ export default function ExpensesScreen() {
                                 hitSlop={6}
                               >
                                 <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor={theme.danger} size={14} />
-                              </Pressable>
+                              </Pressable> : null}
                             </View>
                           </View>
                         </View>
