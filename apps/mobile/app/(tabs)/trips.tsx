@@ -19,6 +19,7 @@ import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinor
 
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAuth } from '@/lib/auth';
 import { useAppTheme } from '@/lib/theme';
 import { calculateValidatedTripFinancials } from '@/lib/trip-finance';
 import {
@@ -141,6 +142,7 @@ export function TripCard({
   onDeleteSettlementPayment: (item: DriverSettlementPaymentRecord) => void;
 }) {
   const { showAlert } = useAppAlert();
+  const { isWorkspaceOwner } = useAuth();
   const theme = useAppTheme();
   const styles = createStyles(theme);
   const active = trip.status === 'in_progress';
@@ -339,11 +341,11 @@ export function TripCard({
               {active ? 'IN PROGRESS' : scheduled ? 'SCHEDULED' : 'COMPLETED'}
             </Text>
           </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Delete trip" hitSlop={8}
+          {isWorkspaceOwner ? <Pressable accessibilityRole="button" accessibilityLabel="Delete trip" hitSlop={8}
             onPress={(event) => { event.stopPropagation(); onDeleteTrip(trip); }}
             style={[styles.iconEditButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}>
             <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor={theme.danger} size={15} />
-          </Pressable>
+          </Pressable> : null}
           {active || scheduled || trip.status === 'completed' ? (
             <Pressable
               accessibilityRole="button"
@@ -435,11 +437,11 @@ export function TripCard({
               </View>
               <View style={styles.collectionRowActions}>
                 <Text style={[styles.collectionAmount, themed.collectionAmount]}>{formatMoney(item.amountPaise, trip.currencyCode)}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel="Delete collection" hitSlop={8}
+                {isWorkspaceOwner ? <Pressable accessibilityRole="button" accessibilityLabel="Delete collection" hitSlop={8}
                   onPress={() => onDeleteCollection(item)}
                   style={[styles.iconEditButton, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                   <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor={theme.danger} size={14} />
-                </Pressable>
+                </Pressable> : null}
                 <Pressable accessibilityRole="button" accessibilityLabel="Edit collection" hitSlop={8}
                   onPress={() => {
                     setEditingCollectionId(item.id);
@@ -575,7 +577,7 @@ export function TripCard({
               <Text style={[styles.settlementOutstanding, themed.settlementOutstanding]}>{settlement ? formatMoney(settlement.outstandingPaise, trip.currencyCode) : 'Not set'}</Text>
               {settlement ? <Text style={[styles.settlementSubTitle, themed.settlementSubTitle]}>Outstanding</Text> : null}
             </View>
-            {settlement ? <Pressable accessibilityRole="button" accessibilityLabel="Delete driver settlement" hitSlop={8}
+            {settlement && isWorkspaceOwner ? <Pressable accessibilityRole="button" accessibilityLabel="Delete driver settlement" hitSlop={8}
               onPress={() => onDeleteSettlement(settlement)}
               style={[styles.iconEditButton, { backgroundColor: theme.surface, borderColor: theme.line }]}>
               <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor={theme.danger} size={14} />
@@ -606,11 +608,11 @@ export function TripCard({
                 </View>
                 <View style={{ alignItems: 'flex-end', gap: 6 }}>
                   <Text style={[styles.paymentAmount, themed.paymentAmount]}>{formatMoney(payment.amountPaise, trip.currencyCode)}</Text>
-                  <Pressable accessibilityRole="button" accessibilityLabel="Delete driver payment" hitSlop={8}
+                  {isWorkspaceOwner ? <Pressable accessibilityRole="button" accessibilityLabel="Delete driver payment" hitSlop={8}
                     onPress={() => onDeleteSettlementPayment(payment)}
                     style={[styles.iconEditButton, { backgroundColor: theme.surface, borderColor: theme.line }]}>
                     <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor={theme.danger} size={13} />
-                  </Pressable>
+                  </Pressable> : null}
                 </View>
               </View>
             ))}
