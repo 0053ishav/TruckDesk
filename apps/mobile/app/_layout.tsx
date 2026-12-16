@@ -160,7 +160,6 @@ function RootLayoutNav() {
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryAttempt = useRef(0);
   const retrySync = useRef<() => void>(() => {});
-  const [syncIssue, setSyncIssue] = useState<string | null>(null);
 
   useEffect(() => {
     if (isLoading) return;
@@ -193,7 +192,6 @@ function RootLayoutNav() {
     try {
       const result = await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
       if (result.pendingUploads > 0) {
-        setSyncIssue(`${result.pendingUploads} local change(s) are waiting to sync. Truck Desk will retry automatically.`);
         if (AppState.currentState === "active") {
           const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
           retryAttempt.current += 1;
@@ -204,16 +202,14 @@ function RootLayoutNav() {
         }
       } else {
         retryAttempt.current = 0;
-        setSyncIssue(null);
       }
     } catch (error) {
       if (error instanceof WorkspaceBindingConflictError) {
         // A workspace mismatch is an ownership boundary, not a prompt to move
         // pending financial records. Leave local data untouched and pause sync.
-        setSyncIssue("Cloud sync is paused because this account's local records are linked to another workspace. No records were moved.");
+        console.warn("Truck Desk sync paused because the account is bound to another workspace.");
       } else {
         console.warn("Truck Desk automatic sync will retry:", error);
-        setSyncIssue("Cloud sync is temporarily unavailable. Your local records remain available and sync will retry.");
         if (AppState.currentState === "active") {
           const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
           retryAttempt.current += 1;
@@ -279,11 +275,6 @@ function RootLayoutNav() {
                   {hasWorkspace === false ? "Set up" : "Retry"}
                 </Text>
               </Pressable>
-            </View>
-          ) : null}
-          {syncIssue ? (
-            <View style={{ paddingHorizontal: 14, paddingVertical: 8, backgroundColor: "#FFF4E5", borderBottomWidth: 1, borderBottomColor: "#F0D7B5" }}>
-              <Text style={{ color: "#754719", fontSize: 10, lineHeight: 15 }}>{syncIssue}</Text>
             </View>
           ) : null}
           <Stack>
