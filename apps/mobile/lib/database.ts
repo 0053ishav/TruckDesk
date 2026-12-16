@@ -643,6 +643,10 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       CREATE INDEX idx_expenses_deleted_at ON trip_expenses(deleted_at);
       CREATE INDEX idx_settlements_deleted_at ON driver_settlements(deleted_at);
       CREATE INDEX idx_settlement_payments_deleted_at ON driver_settlement_payments(deleted_at);
+      DROP INDEX IF EXISTS idx_driver_settlements_one_active_per_trip;
+      CREATE UNIQUE INDEX idx_driver_settlements_one_active_per_trip
+        ON driver_settlements(trip_id)
+        WHERE voided_at IS NULL AND deleted_at IS NULL;
       DROP TRIGGER IF EXISTS trg_sync_outbox_trips_insert;
       DROP TRIGGER IF EXISTS trg_sync_outbox_trips_update;
       DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
