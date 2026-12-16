@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useFocusEffect } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
   Alert,
@@ -169,8 +169,9 @@ export default function TruckProfileScreen() {
       }
       setSaved(true);
       showAlert({
-        title: 'Profile saved',
-        message: 'Truck and driver details are saved on this device. You can now add other drivers below.',
+        title: 'All set!',
+        message: 'Your truck and driver details have been updated successfully.',
+        actions: [{ label: 'Okay', onPress: () => router.back() }],
       });
     } catch (error) {
       showAlert({
@@ -260,8 +261,8 @@ export default function TruckProfileScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
           <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="VEHICLE & DRIVER" title="Truck profile" subtitle="Save your truck details and keep every driver available for trip assignment." />
 
         {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
@@ -406,16 +407,16 @@ export default function TruckProfileScreen() {
             </View>
 
             <View style={styles.footer}>
-              <View style={styles.saveStatus}>
-                <SymbolView
-                  name={{ ios: saved ? 'checkmark.circle.fill' : 'pencil.circle.fill', android: saved ? 'check_circle' : 'edit', web: saved ? 'check_circle' : 'edit' }}
-                  tintColor={saved ? theme.success : theme.warning}
-                  size={17}
-                />
-                <Text style={saved ? styles.savedText : styles.unsavedText}>
-                  {saved ? 'Saved on this device' : 'Unsaved changes'}
-                </Text>
-              </View>
+              {!saved ? (
+                <View style={styles.saveStatus}>
+                  <SymbolView
+                    name={{ ios: 'pencil.circle.fill', android: 'edit', web: 'edit' }}
+                    tintColor={theme.warning}
+                    size={17}
+                  />
+                  <Text style={styles.unsavedText}>You have unsaved changes</Text>
+                </View>
+              ) : null}
               <Pressable
                 accessibilityRole="button"
                 disabled={saving}
@@ -475,7 +476,6 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
   addDriverHeading: { color: theme.text, fontSize: 13, fontWeight: '900' },
   footer: { gap: 12 },
   saveStatus: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  savedText: { color: theme.success, fontSize: 11, fontWeight: '700' },
   unsavedText: { color: theme.warning, fontSize: 11, fontWeight: '700' },
   saveButton: { backgroundColor: theme.primary, minHeight: 49, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, borderRadius: 12 },
   saveButtonText: { color: theme.primaryText, fontSize: 12, fontWeight: '900' },

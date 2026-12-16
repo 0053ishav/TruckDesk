@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
@@ -12,6 +12,7 @@ import {
   completeTrip,
   createDriverSettlementPayment,
   createTripCollection,
+  updateTripCollection,
   listDriverSettlementPayments,
   listDriverSettlements,
   listTripCollections,
@@ -98,6 +99,11 @@ export default function TripDetailsScreen() {
     await refreshTrip();
   }
 
+  async function handleUpdateCollection(collectionId: string, input: CreateTripCollectionInput) {
+    await updateTripCollection(database, collectionId, input);
+    await refreshTrip();
+  }
+
   async function handleSaveSettlement(selectedTripId: string, amountDuePaise: number, note: string) {
     await saveDriverSettlement(database, selectedTripId, { amountDuePaise, note });
     await refreshTrip();
@@ -134,7 +140,8 @@ export default function TripDetailsScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
         <ScreenHeader backHref="/(tabs)/trips" backLabel="Trips" eyebrow="OPERATIONS" title="Trip details" />
         {loading ? (
           <View style={styles.loading}>
@@ -149,6 +156,7 @@ export default function TripDetailsScreen() {
             <Text style={styles.loadingText}>This trip may have been removed or is no longer available.</Text>
           </View>
         ) : (
+          <>
           <TripCard
             trip={trip}
             tripNumber={tripNumber}
@@ -160,11 +168,14 @@ export default function TripDetailsScreen() {
             settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
             onComplete={confirmComplete}
             onAddCollection={handleAddCollection}
+            onUpdateCollection={handleUpdateCollection}
             onSaveSettlement={handleSaveSettlement}
             onAddSettlementPayment={handleAddSettlementPayment}
           />
+          </>
         )}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

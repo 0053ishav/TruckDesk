@@ -2,14 +2,16 @@ import { ClerkProvider } from "@clerk/expo";
 import { tokenCache } from "@clerk/expo/token-cache";
 import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, router } from "expo-router";
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
+import * as SQLite from "expo-sqlite";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
-import { useCallback, useEffect, useRef } from "react";
-import { AppState, Pressable, Text, View } from "react-native";
+import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
+import { ActivityIndicator, AppState, Text, View } from "react-native";
 import "react-native-reanimated";
 import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
+import { getAccountDatabaseName } from "@/lib/account-database";
 import { useColorScheme } from "@/components/useColorScheme";
 import { AppAlertProvider } from "@/components/alert-dialog/AppAlertProvider";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -17,11 +19,55 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { PreferencesProvider } from "@/lib/preferences";
 import { getSupabaseClient } from "@/lib/supabase";
 import { runAutomaticWorkspaceSync } from "@/lib/automatic-sync";
+import { configureBackgroundSync, clearBackgroundSync } from "@/lib/background-sync";
+import { WorkspaceBindingConflictError } from "@/lib/sync-inbox";
 
 export { ErrorBoundary } from "expo-router";
 // The root index is always available and acts as the deep-link fallback while Clerk initializes.
 export const unstable_settings = { anchor: "index" };
 SplashScreen.preventAutoHideAsync();
+
+type DatabaseSelection = {
+  identity: string;
+  databaseName: string;
+};
+
+/**
+ * The old app used one installation-wide database. Reuse it only when its
+ * recorded Clerk owner matches the current account. Otherwise leave it
+ * untouched as a quarantined legacy database and open a fresh account DB.
+ */
+async function selectAccountDatabase(userId: string | null, identity: string): Promise<DatabaseSelection> {
+  const scopedName = getAccountDatabaseName(
+    userId,
+    env.appVariant,
+    env.supabaseUrl,
+    env.clerkPublishableKey,
+  );
+  if (!userId) {
+    return { identity, databaseName: scopedName };
+  }
+
+  let legacy: SQLite.SQLiteDatabase | null = null;
+  try {
+    legacy = await SQLite.openDatabaseAsync("truck-desk.db");
+    const state = await legacy.getFirstAsync<{ user_id: string }>(
+      "SELECT user_id FROM cloud_backup_state WHERE id = 1",
+    ).catch(() => null);
+
+    if (state?.user_id === userId) {
+      return { identity, databaseName: "truck-desk.db" };
+    }
+
+    return { identity, databaseName: scopedName };
+  } catch {
+    // If ownership cannot be proven, fail closed: never attach the legacy DB
+    // to a new account. Keep the old file intact for a later recovery flow.
+    return { identity, databaseName: scopedName };
+  } finally {
+    await legacy?.closeAsync().catch(() => {});
+  }
+}
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -49,14 +95,51 @@ export default function RootLayout() {
 
   return (
     <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
-      <SQLiteProvider databaseName="truck-desk.db" onInit={initializeDatabase}>
-        <AuthProvider>
+      <AuthProvider>
+        <AccountDatabaseGate>
           <PreferencesProvider>
-            <RootLayoutNav />
+            <AppAlertProvider>
+              <RootLayoutNav />
+            </AppAlertProvider>
           </PreferencesProvider>
-        </AuthProvider>
-      </SQLiteProvider>
+        </AccountDatabaseGate>
+      </AuthProvider>
     </ClerkProvider>
+  );
+}
+
+function AccountDatabaseGate({ children }: PropsWithChildren) {
+  const { session, isLoading } = useAuth();
+  const identity = isLoading ? "auth-loading" : session?.user.id ?? "signed-out";
+  const [selection, setSelection] = useState<DatabaseSelection | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (isLoading) return () => { active = false; };
+
+    void selectAccountDatabase(session?.user.id ?? null, identity).then((next) => {
+      if (active) setSelection(next);
+    });
+    return () => { active = false; };
+  }, [identity, isLoading, session?.user.id]);
+
+  // Do not render the previous account's screens/database during an account switch.
+  if (!selection || selection.identity !== identity) {
+    return (
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: "#F4F7FA" }}>
+        <ActivityIndicator color="#173B5E" />
+      </View>
+    );
+  }
+
+  return (
+    <SQLiteProvider
+      key={selection.databaseName}
+      databaseName={selection.databaseName}
+      onInit={initializeDatabase}
+    >
+      {children}
+    </SQLiteProvider>
   );
 }
 
@@ -70,14 +153,33 @@ function RootLayoutNav() {
     hasWorkspace,
     isConfigured,
     workspaceId,
-    workspaceError,
-    refreshWorkspace,
   } = useAuth();
   const database = useSQLiteContext();
   const syncRunning = useRef(false);
   const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const retryAttempt = useRef(0);
   const retrySync = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    if (!session || hasWorkspace === false) {
+      void clearBackgroundSync().catch((error) => {
+        console.warn("Could not clear Truck Desk background sync registration:", error);
+      });
+      return;
+    }
+
+    if (session && hasWorkspace === true && workspaceId) {
+      void configureBackgroundSync({
+        userId: session.user.id,
+        workspaceId,
+      }).catch((error) => {
+        // Foreground sync remains available if the OS restricts background work.
+        console.warn("Could not register Truck Desk background sync:", error);
+      });
+    }
+  }, [hasWorkspace, isLoading, session, workspaceId]);
 
   const runSync = useCallback(async () => {
     if (!session || !workspaceId || syncRunning.current) return;
@@ -87,17 +189,34 @@ function RootLayoutNav() {
       retryTimer.current = null;
     }
     try {
-      await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
-      retryAttempt.current = 0;
+      const result = await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
+      if (result.pendingUploads > 0) {
+        if (AppState.currentState === "active") {
+          const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
+          retryAttempt.current += 1;
+          retryTimer.current = setTimeout(() => {
+            retryTimer.current = null;
+            if (AppState.currentState === "active") retrySync.current();
+          }, delay);
+        }
+      } else {
+        retryAttempt.current = 0;
+      }
     } catch (error) {
-      console.warn("Truck Desk automatic sync will retry:", error);
-      if (AppState.currentState === "active") {
-        const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
-        retryAttempt.current += 1;
-        retryTimer.current = setTimeout(() => {
-          retryTimer.current = null;
-          if (AppState.currentState === "active") retrySync.current();
-        }, delay);
+      if (error instanceof WorkspaceBindingConflictError) {
+        // A workspace mismatch is an ownership boundary, not a prompt to move
+        // pending financial records. Leave local data untouched and pause sync.
+        console.warn("Truck Desk sync paused because the account is bound to another workspace.");
+      } else {
+        console.warn("Truck Desk automatic sync will retry:", error);
+        if (AppState.currentState === "active") {
+          const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
+          retryAttempt.current += 1;
+          retryTimer.current = setTimeout(() => {
+            retryTimer.current = null;
+            if (AppState.currentState === "active") retrySync.current();
+          }, delay);
+        }
       }
     } finally {
       syncRunning.current = false;
@@ -124,40 +243,12 @@ function RootLayoutNav() {
   // A signed-in user with a confirmed missing workspace can still open owner onboarding.
   const canAccessAuth = !authLoading && (!isSignedIn || (!!session && hasWorkspace === false));
   const canAccessApp = !authLoading && isSignedIn && !!session;
-  const workspaceNeedsAttention = canAccessApp && pathname !== "/onboarding" && (Boolean(workspaceError) || hasWorkspace === false);
 
   return (
     <SafeAreaProvider>
       <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
-        <AppAlertProvider>
         <View style={{ flex: 1 }}>
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
-          {workspaceNeedsAttention ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#FFF4E5", borderBottomWidth: 1, borderBottomColor: "#F0D7B5" }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: "#754719", fontSize: 12, fontWeight: "800" }}>
-                  {hasWorkspace === false ? "Workspace setup required" : "Cloud connection unavailable"}
-                </Text>
-                <Text style={{ color: "#805A35", fontSize: 10, lineHeight: 15, marginTop: 2 }}>
-                  {hasWorkspace === false
-                    ? "You can use your device records now. Set up a workspace to enable cloud features."
-                    : "Your Truck Desk session is active. Device records remain available; cloud features will retry when the connection is restored."}
-                </Text>
-              </View>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  if (hasWorkspace === false) router.push("/onboarding");
-                  else void refreshWorkspace();
-                }}
-                style={{ minHeight: 38, justifyContent: "center", paddingHorizontal: 10, borderRadius: 8, backgroundColor: "#754719" }}
-              >
-                <Text style={{ color: "#FFFFFF", fontSize: 10, fontWeight: "800" }}>
-                  {hasWorkspace === false ? "Set up" : "Retry"}
-                </Text>
-              </Pressable>
-            </View>
-          ) : null}
           <Stack>
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Protected guard={authLoading}>
@@ -175,7 +266,6 @@ function RootLayoutNav() {
             </Stack.Protected>
           </Stack>
         </View>
-        </AppAlertProvider>
       </ThemeProvider>
     </SafeAreaProvider>
   );

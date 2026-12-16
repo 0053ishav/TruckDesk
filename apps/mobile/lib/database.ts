@@ -585,13 +585,57 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
     `,
   },
+  {
+    version: 18,
+    name: 'preserve concurrent sync conflict snapshots',
+    sql: `
+      CREATE TABLE sync_conflicts (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        workspace_id TEXT NOT NULL,
+        entity_type TEXT NOT NULL CHECK (entity_type IN (
+          'vehicle', 'driver', 'assignment', 'trip', 'collection',
+          'expense', 'settlement', 'payment'
+        )),
+        record_id TEXT NOT NULL,
+        local_updated_at TEXT NOT NULL,
+        remote_updated_at TEXT NOT NULL,
+        local_payload_json TEXT NOT NULL CHECK (json_valid(local_payload_json)),
+        remote_payload_json TEXT NOT NULL CHECK (json_valid(remote_payload_json)),
+        detected_at TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved')),
+        resolution TEXT,
+        resolved_at TEXT,
+        UNIQUE (workspace_id, entity_type, record_id, local_updated_at, remote_updated_at)
+      );
+
+      CREATE INDEX idx_sync_conflicts_open
+        ON sync_conflicts(workspace_id, detected_at DESC)
+        WHERE status = 'open';
+    `,
+  },
+  {
+    version: 19,
+    name: 'persist trip status independently from trip date',
+    sql: `
+      ALTER TABLE trips ADD COLUMN status_override TEXT NOT NULL DEFAULT 'in_progress'
+        CHECK (status_override IN ('scheduled', 'in_progress', 'completed', 'cancelled'));
+      UPDATE trips SET status_override = CASE
+        WHEN status = 'completed' THEN 'completed'
+        WHEN status = 'cancelled' THEN 'cancelled'
+        WHEN trip_date > date('now', 'localtime') THEN 'scheduled'
+        ELSE 'in_progress' END;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
+    `,
+  },
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
   { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
-  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
+  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'status_override', 'notes', 'completed_at', 'created_at', 'updated_at'] },
   { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
   { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
   { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
@@ -638,6 +682,43 @@ export interface PendingSyncChange {
   created_at: string;
   attempts: number;
   last_error: string | null;
+}
+
+export interface SyncConflictRecord {
+  id: number;
+  workspace_id: string;
+  entity_type: string;
+  record_id: string;
+  local_updated_at: string;
+  remote_updated_at: string;
+  local_payload_json: string;
+  remote_payload_json: string;
+  detected_at: string;
+  status: 'open' | 'resolved';
+  resolution: string | null;
+  resolved_at: string | null;
+}
+
+/** Returns unresolved conflict snapshots for internal diagnostics; reconciliation is automatic and never owner-managed. */
+export async function listOpenSyncConflicts(
+  database: SQLiteDatabase,
+  workspaceId: string,
+  limit = 100,
+): Promise<SyncConflictRecord[]> {
+  if (!workspaceId.trim()) throw new Error('A workspace is required to inspect sync conflicts.');
+  if (!Number.isInteger(limit) || limit < 1 || limit > 500) {
+    throw new Error('Sync conflict page size must be between 1 and 500.');
+  }
+  return database.getAllAsync<SyncConflictRecord>(
+    `SELECT id, workspace_id, entity_type, record_id, local_updated_at, remote_updated_at,
+            local_payload_json, remote_payload_json, detected_at, status, resolution, resolved_at
+       FROM sync_conflicts
+      WHERE workspace_id = ? AND status = 'open'
+      ORDER BY detected_at DESC, id DESC
+      LIMIT ?`,
+    workspaceId,
+    limit,
+  );
 }
 
 export async function listPendingSyncChanges(
@@ -911,7 +992,7 @@ export async function saveTruckDriverProfile(
 }
 
 
-export type TripStatus = 'in_progress' | 'completed';
+export type TripStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
 
 export interface TripRecord {
   id: string;
@@ -942,6 +1023,7 @@ export interface CreateTripInput {
   agreedFreightPaise: number;
   currencyCode?: CurrencyCode;
   notes: string;
+  status?: TripStatus;
 }
 
 function createRecordId(prefix: string): string {
@@ -977,7 +1059,7 @@ export async function listTrips(
       t.trip_date AS tripDate,
       t.agreed_freight_paise AS agreedFreightPaise,
       t.currency_code AS currencyCode,
-      t.status,
+      t.status_override AS status,
       t.notes,
       t.completed_at AS completedAt,
       t.created_at AS createdAt,
@@ -985,15 +1067,19 @@ export async function listTrips(
       t.sequenceNumber
     FROM ranked_trips t
     JOIN drivers d ON d.id = t.driver_id
-    ${paginated ? `WHERE t.status = 'in_progress' OR t.id IN (
+    ${paginated ? `WHERE t.status_override IN ('in_progress', 'scheduled') OR t.id IN (
       SELECT id
       FROM trips
-      WHERE status = 'completed'
+      WHERE status_override = 'completed'
       ORDER BY trip_date DESC, created_at DESC, id DESC
       LIMIT ? OFFSET ?
     )` : ''}
     ORDER BY
-      CASE t.status WHEN 'in_progress' THEN 0 ELSE 1 END,
+      CASE
+        WHEN t.status_override = 'in_progress' THEN 0
+        WHEN t.status_override = 'scheduled' THEN 1
+        ELSE 2
+      END,
       t.trip_date DESC,
       t.created_at DESC,
       t.id DESC
@@ -1002,7 +1088,7 @@ export async function listTrips(
 
 export async function countCompletedTrips(database: SQLiteDatabase): Promise<number> {
   const result = await database.getFirstAsync<{ total: number }>(
-    "SELECT COUNT(*) AS total FROM trips WHERE status = 'completed'",
+    "SELECT COUNT(*) AS total FROM trips WHERE status_override = 'completed'",
   );
   return result?.total ?? 0;
 }
@@ -1051,24 +1137,86 @@ export async function createTrip(
     await database.runAsync(
       `INSERT INTO trips (
         id, truck_id, driver_id, origin, destination, trip_date,
-        agreed_freight_paise, currency_code, status, notes, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+        agreed_freight_paise, currency_code, status, status_override, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress',
+        CASE WHEN ? > date('now', 'localtime') THEN 'scheduled' ELSE 'in_progress' END, ?, ?, ?)`,
       id, profile.truckId, driverId, origin, destination, tripDate,
-      input.agreedFreightPaise, currencyCode, input.notes.trim() || null, now, now,
+      input.agreedFreightPaise, currencyCode, tripDate, input.notes.trim() || null, now, now,
     );
   } else {
     if (currencyCode !== 'INR') throw new Error('Update Truck Desk before creating a non-INR trip.');
     await database.runAsync(
       `INSERT INTO trips (
         id, truck_id, driver_id, origin, destination, trip_date,
-        agreed_freight_paise, status, notes, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+        agreed_freight_paise, status, status_override, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress',
+        CASE WHEN ? > date('now', 'localtime') THEN 'scheduled' ELSE 'in_progress' END, ?, ?, ?)`,
       id, profile.truckId, driverId, origin, destination, tripDate,
-      input.agreedFreightPaise, input.notes.trim() || null, now, now,
+      input.agreedFreightPaise, tripDate, input.notes.trim() || null, now, now,
     );
   }
 
   return id;
+}
+
+export async function updateTrip(
+  database: SQLiteDatabase,
+  tripId: string,
+  input: CreateTripInput,
+): Promise<void> {
+  const origin = input.origin.trim();
+  const destination = input.destination.trim();
+  const tripDate = input.tripDate.trim();
+
+  if (!origin) throw new Error('Enter the trip origin.');
+  if (!destination) throw new Error('Enter the trip destination.');
+  const parsedTripDate = new Date(`${tripDate}T00:00:00.000Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(tripDate) ||
+    Number.isNaN(parsedTripDate.getTime()) ||
+    parsedTripDate.toISOString().slice(0, 10) !== tripDate
+  ) {
+    throw new Error('Enter a valid trip date.');
+  }
+  if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
+    throw new Error('Enter a valid freight amount.');
+  }
+
+  const existingTrip = await database.getFirstAsync<{ id: string; status_override: TripStatus; completed_at: string | null }>(
+    'SELECT id, status_override, completed_at FROM trips WHERE id = ?',
+    tripId,
+  );
+  if (!existingTrip) throw new Error('Trip not found. Refresh the trip list and try again.');
+
+  const driverId = input.driverId?.trim();
+  if (!driverId) throw new Error('Choose a driver saved in the truck profile.');
+  const selectedDriver = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM drivers WHERE id = ?',
+    driverId,
+  );
+  if (!selectedDriver) throw new Error('Choose a driver saved in the truck profile.');
+
+  const nextStatus = input.status ?? existingTrip.status_override;
+  if (!['scheduled', 'in_progress', 'completed'].includes(nextStatus)) {
+    throw new Error('Choose a valid trip status.');
+  }
+  const now = new Date().toISOString();
+  const result = await database.runAsync(
+    `UPDATE trips
+     SET driver_id = ?, origin = ?, destination = ?, trip_date = ?,
+         agreed_freight_paise = ?, notes = ?, status = ?, status_override = ?,
+         completed_at = ?, updated_at = ?
+     WHERE id = ?`,
+    driverId, origin, destination, tripDate, input.agreedFreightPaise,
+    input.notes.trim() || null,
+    nextStatus === 'completed' ? 'completed' : 'in_progress',
+    nextStatus,
+    nextStatus === 'completed' ? (existingTrip.completed_at ?? now) : null,
+    now, tripId,
+  );
+  if (result.changes === 0) {
+    throw new Error('Trip was not updated. Refresh the trip list and try again.');
+  }
 }
 
 export async function completeTrip(
@@ -1078,7 +1226,7 @@ export async function completeTrip(
   const now = new Date().toISOString();
   const result = await database.runAsync(
     `UPDATE trips
-     SET status = 'completed', completed_at = ?, updated_at = ?
+     SET status = 'completed', status_override = 'completed', completed_at = ?, updated_at = ?
      WHERE id = ? AND status = 'in_progress'`,
     now,
     now,
@@ -1180,6 +1328,38 @@ export async function createTripCollection(
     now,
   );
   return id;
+}
+
+export async function updateTripCollection(
+  database: SQLiteDatabase,
+  collectionId: string,
+  input: CreateTripCollectionInput,
+): Promise<void> {
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Enter a collection amount greater than zero.');
+  }
+  if (input.collectionType !== 'advance' && input.collectionType !== 'subsequent') {
+    throw new Error('Choose advance or subsequent collection.');
+  }
+  const collectionDate = input.collectionDate.trim();
+  if (!isValidCalendarDate(collectionDate)) {
+    throw new Error('Enter a valid collection date.');
+  }
+  const hasVoids = await supportsFinancialVoidFields(database);
+  const result = await database.runAsync(
+    `UPDATE trip_collections
+     SET amount_paise = ?, collection_type = ?, collected_at = ?, note = ?, updated_at = ?
+     WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+    input.amountPaise,
+    input.collectionType,
+    collectionDate,
+    input.note.trim() || null,
+    new Date().toISOString(),
+    collectionId,
+  );
+  if (result.changes === 0) {
+    throw new Error('Collection not found. Refresh the trip and try again.');
+  }
 }
 
 
@@ -1599,7 +1779,7 @@ export async function getDashboardSummary(
         WHERE voided_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
-      WHERE t.status = 'in_progress'
+      WHERE t.status = 'in_progress' AND t.trip_date <= date('now', 'localtime')
       ORDER BY t.trip_date DESC, t.created_at DESC
       LIMIT 1
     `),

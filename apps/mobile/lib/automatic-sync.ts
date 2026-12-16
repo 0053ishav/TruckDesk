@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '@truck-desk/domain';
-import { pullWorkspaceChangesToInbox } from './sync-inbox.ts';
+import { pullWorkspaceChangesToInbox, WorkspaceBindingConflictError } from './sync-inbox.ts';
 import { assertCloudBackupAllowed } from './cloud-backup-safety.ts';
 
 type Entity = 'vehicle' | 'driver' | 'assignment' | 'trip' | 'collection' | 'expense' | 'settlement' | 'payment';
@@ -78,6 +78,75 @@ async function localIdForRemote(db: any, workspaceId: string, entity: Entity, re
 async function localIdForParent(db: any, workspaceId: string, entity: Entity, remoteId: string | null): Promise<string | null> {
   if (!remoteId) return null;
   return localIdForRemote(db, workspaceId, entity, remoteId);
+}
+
+const FINANCIAL_ENTITIES = new Set<Entity>(['collection', 'expense', 'settlement', 'payment']);
+
+/**
+ * A cloud version becomes canonical only after it has been applied locally.
+ * Keep both payload snapshots as an internal audit record, then close the
+ * conflict automatically. Financial rows retain their stable transaction ID;
+ * a concurrent edit must never be replayed as a second payment/expense.
+ */
+async function resolveAppliedConflict(
+  db: any, workspaceId: string, entity: Entity, localId: string,
+): Promise<void> {
+  const resolution = FINANCIAL_ENTITIES.has(entity)
+    ? 'remote_version_applied_local_snapshot_retained_financial_record_identity_preserved'
+    : 'remote_version_applied_local_snapshot_retained';
+  await db.runAsync(
+    `UPDATE sync_conflicts
+        SET status = 'resolved', resolution = ?, resolved_at = ?
+      WHERE workspace_id = ? AND entity_type = ? AND record_id = ? AND status = 'open'`,
+    resolution, new Date().toISOString(), workspaceId, entity, localId,
+  );
+}
+
+const LOCAL_TABLE_FOR_ENTITY: Record<Entity, string> = {
+  vehicle: 'trucks', driver: 'drivers', assignment: 'truck_driver_assignments',
+  trip: 'trips', collection: 'trip_collections', expense: 'trip_expenses',
+  settlement: 'driver_settlements', payment: 'driver_settlement_payments',
+};
+
+/**
+ * Detect a two-device edit before an incoming cloud row overwrites the local
+ * copy. The change-feed pull runs before uploads, so upload-only detection is
+ * too late for the normal online path.
+ */
+async function preserveIncomingConcurrentEdit(
+  db: any,
+  workspaceId: string,
+  entity: Entity,
+  localId: string,
+  mapping: Mapping | null,
+  remoteUpdatedAt: string,
+  remotePayload: Record<string, any>,
+  isDelete: boolean,
+): Promise<void> {
+  if (!mapping) return;
+  const local = await db.getFirstAsync(
+    `SELECT * FROM ${LOCAL_TABLE_FOR_ENTITY[entity]} WHERE id = ?`,
+    localId,
+  );
+  if (!local) return;
+
+  const localUpdatedAt = entity === 'assignment'
+    ? (dateOnly(local.ended_at ?? local.assigned_at) ?? local.assigned_at)
+    : entity === 'payment'
+      ? String(local.voided_at ?? local.created_at)
+      : String(local.updated_at ?? local.created_at);
+  const localChanged = localUpdatedAt !== mapping.last_local_updated_at;
+  const remoteChanged = isDelete || remoteUpdatedAt !== mapping.last_remote_updated_at;
+  if (!localChanged || !remoteChanged) return;
+
+  await db.runAsync(
+    `INSERT OR IGNORE INTO sync_conflicts (
+       workspace_id, entity_type, record_id, local_updated_at, remote_updated_at,
+       local_payload_json, remote_payload_json, detected_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    workspaceId, entity, localId, localUpdatedAt, remoteUpdatedAt,
+    JSON.stringify(local), JSON.stringify(remotePayload), new Date().toISOString(),
+  );
 }
 
 async function legacyLocalIdForRemote(db: any, entity: Entity, remoteId: string): Promise<string | null> {
@@ -196,6 +265,10 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
   const remoteUpdatedAt = String(p.updated_at ?? p.created_at ?? p.assigned_from ?? change.revision);
   let localUpdatedAt = remoteUpdatedAt;
 
+  await preserveIncomingConcurrentEdit(
+    db, workspaceId, entity, localId, existingMapping, remoteUpdatedAt, p, change.operation === 'DELETE',
+  );
+
   if (change.operation === 'DELETE') {
     if (entity === 'collection' || entity === 'expense' || entity === 'settlement' || entity === 'payment') {
       const table = entity === 'collection' ? 'trip_collections' : entity === 'expense' ? 'trip_expenses' : entity === 'settlement' ? 'driver_settlements' : 'driver_settlement_payments';
@@ -208,9 +281,10 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     } else if (entity === 'assignment') {
       await db.runAsync('UPDATE truck_driver_assignments SET ended_at = COALESCE(ended_at, ?) WHERE id = ?', p.assigned_to ?? p.assigned_from, localId);
     } else if (entity === 'trip') {
-      await db.runAsync("UPDATE trips SET status = 'cancelled', updated_at = ? WHERE id = ?", remoteUpdatedAt, localId);
+      await db.runAsync("UPDATE trips SET status = 'cancelled', status_override = 'cancelled', updated_at = ? WHERE id = ?", remoteUpdatedAt, localId);
     }
     await saveMapping(db, workspaceId, entity, localId, p.id, remoteUpdatedAt, remoteUpdatedAt);
+    await resolveAppliedConflict(db, workspaceId, entity, localId);
     await db.runAsync('UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
       new Date().toISOString(), OUTBOX_ENTITY[entity], localId);
     return;
@@ -250,13 +324,15 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     if (!truckId || !driverId) throw new Error('A cloud trip arrived before its truck or driver. It will retry automatically.');
     await db.runAsync(
       `INSERT INTO trips (id, truck_id, driver_id, origin, destination, trip_date, agreed_freight_paise, currency_code,
-        status, notes, completed_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        status, status_override, notes, completed_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET truck_id=excluded.truck_id, driver_id=excluded.driver_id,
          origin=excluded.origin, destination=excluded.destination, trip_date=excluded.trip_date,
-         agreed_freight_paise=excluded.agreed_freight_paise, currency_code=excluded.currency_code, status=excluded.status, notes=excluded.notes,
+         agreed_freight_paise=excluded.agreed_freight_paise, currency_code=excluded.currency_code,
+         status=excluded.status, status_override=excluded.status_override, notes=excluded.notes,
          completed_at=excluded.completed_at, updated_at=excluded.updated_at`,
       localId, truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise, p.currency_code ?? 'INR',
+      p.status === 'completed' ? 'completed' : p.status === 'cancelled' ? 'cancelled' : 'in_progress',
       p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at,
     );
   } else if (entity === 'collection') {
@@ -312,6 +388,7 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
 
   localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.voided_at ?? p.created_at) : String(p.updated_at ?? p.created_at);
   await saveMapping(db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt);
+  await resolveAppliedConflict(db, workspaceId, entity, localId);
   await db.runAsync(
     'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
     new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
@@ -322,7 +399,21 @@ async function applyPendingChanges(database: Db, workspaceId: string): Promise<n
   const pending = await database.getAllAsync<Change>(
     `SELECT workspace_id, revision, table_name, record_id, operation, payload_json
        FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL
-      ORDER BY CAST(revision AS INTEGER) ASC LIMIT 500`,
+      ORDER BY
+        CASE table_name
+          WHEN 'vehicles' THEN 1
+          WHEN 'drivers' THEN 2
+          WHEN 'vehicle_driver_assignments' THEN 3
+          WHEN 'trips' THEN 4
+          WHEN 'trip_collections' THEN 5
+          WHEN 'expenses' THEN 6
+          WHEN 'driver_settlements' THEN 7
+          WHEN 'driver_settlement_payments' THEN 8
+          ELSE 99
+        END ASC,
+        length(revision) ASC,
+        revision COLLATE BINARY ASC
+      LIMIT 500`,
     workspaceId,
   );
   let applied = 0;
@@ -361,15 +452,34 @@ async function syncLocalRow(
   db: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
   entity: Entity, localId: string, localUpdatedAt: string, cloudPayload: Record<string, any>,
 ): Promise<void> {
+  try {
   const table = TABLE_FOR_ENTITY[entity];
+  const client = supabase as unknown as SupabaseClient<any>;
   let mapping = await mappingForLocal(db, workspaceId, entity, localId);
+  if (!mapping && entity !== 'assignment') {
+    // Recover a previous successful upload if its local mapping was lost.
+    // The device-scoped source key is stable across a workspace re-link.
+    const sourceRecordId = `${deviceId}:${entity}:${localId}`;
+    const { data: existing, error } = await client.from(table).select('id, updated_at, created_at')
+      .eq('workspace_id', workspaceId).eq('source_record_id', sourceRecordId).maybeSingle();
+    if (error) throw error;
+    if (existing) {
+      const remoteUpdatedAt = String(existing.updated_at ?? existing.created_at ?? localUpdatedAt);
+      await saveMapping(db, workspaceId, entity, localId, existing.id, localUpdatedAt, remoteUpdatedAt);
+      mapping = {
+        local_id: localId,
+        remote_id: existing.id,
+        last_local_updated_at: localUpdatedAt,
+        last_remote_updated_at: remoteUpdatedAt,
+      };
+    }
+  }
   if (!mapping) {
     const remoteId = uuid();
     mapping = { local_id: localId, remote_id: remoteId, last_local_updated_at: '', last_remote_updated_at: '' };
     await saveMapping(db, workspaceId, entity, localId, remoteId, '', '');
   }
 
-  const client = supabase as unknown as SupabaseClient<any>;
   const selectedColumns = 'id, updated_at, created_at';
   const { data: remote, error: readError } = await client.from(table).select('*')
     .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
@@ -400,7 +510,19 @@ async function syncLocalRow(
   } else {
     const remoteUpdatedAt = String(remote.updated_at ?? remote.created_at ?? remote.assigned_from ?? '');
     if (mapping.last_remote_updated_at && remoteUpdatedAt !== mapping.last_remote_updated_at) {
-      return; // Cloud wins; the second pull applies the newer server version.
+      if (localUpdatedAt !== mapping.last_local_updated_at) {
+        // Preserve both sides before the subsequent pull applies the cloud version.
+        // The unique key makes repeated sync attempts idempotent.
+        await db.runAsync(
+          `INSERT OR IGNORE INTO sync_conflicts (
+             workspace_id, entity_type, record_id, local_updated_at, remote_updated_at,
+             local_payload_json, remote_payload_json, detected_at
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          workspaceId, entity, localId, localUpdatedAt, remoteUpdatedAt,
+          JSON.stringify(cloudPayload), JSON.stringify(remote), new Date().toISOString(),
+        );
+      }
+      return; // Cloud wins for the active row; both versions remain recoverable in sync_conflicts.
     }
     if (localUpdatedAt !== mapping.last_local_updated_at) {
       const updatePayload: Record<string, any> = { ...cloudPayload, updated_at: new Date().toISOString() };
@@ -419,6 +541,19 @@ async function syncLocalRow(
     'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
     new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
   );
+  } catch (error) {
+    const message = error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
+        ? error.message
+        : 'Cloud upload failed.';
+    await db.runAsync(
+      'UPDATE sync_outbox SET attempts = attempts + 1, last_error = ? WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
+      message.slice(0, 1000), OUTBOX_ENTITY[entity], localId,
+    );
+    // Keep this row pending. Other independent rows can still upload, and the
+    // next automatic sync retries this record using its stable remote ID.
+  }
 }
 
 async function restorePendingDeletes(
@@ -500,7 +635,7 @@ async function uploadLocalRecords(
     if (!vehicle || !driver) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'trip', r.id, r.updated_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id, origin: r.origin, destination: r.destination,
-      start_date: r.trip_date, status: r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
+      start_date: r.trip_date, status: r.status_override ?? r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
       notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at,
     });
   }
@@ -567,6 +702,7 @@ export type AutomaticSyncResult = {
   downloaded: number;
   applied: number;
   syncedAt: string;
+  pendingUploads: number;
 };
 
 export async function runAutomaticWorkspaceSync(
@@ -585,9 +721,17 @@ export async function runAutomaticWorkspaceSync(
   let state = await database.getFirstAsync<any>(
     'SELECT user_id, workspace_id, device_id FROM cloud_backup_state WHERE id = 1',
   );
-  if (state && (state.user_id !== userId || state.workspace_id !== workspaceId)) {
-    throw new Error('This device is linked to a different Truck Desk workspace. Local records were left untouched.');
-  }
+  const runtime = await database.getFirstAsync<{ sync_workspace_id: string | null }>(
+    'SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1',
+  );
+  if (!runtime) throw new Error('Local sync state is missing. Update Truck Desk before syncing.');
+
+  const bindingChanged = Boolean(
+    (state && (state.user_id !== userId || state.workspace_id !== workspaceId)) ||
+    (runtime.sync_workspace_id && runtime.sync_workspace_id !== workspaceId)
+  );
+  if (bindingChanged) throw new WorkspaceBindingConflictError();
+
   if (!state) {
     const deviceId = `mobile-${uuid()}`;
     await database.runAsync(
@@ -627,5 +771,5 @@ export async function runAutomaticWorkspaceSync(
       syncedAt,
     );
   }
-  return { uploaded, downloaded: totalDownloaded, applied, syncedAt };
+  return { uploaded, downloaded: totalDownloaded, applied, syncedAt, pendingUploads: pendingOutbox?.count ?? 0 };
 }

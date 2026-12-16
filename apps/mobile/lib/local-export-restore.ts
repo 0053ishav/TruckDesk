@@ -183,8 +183,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 17) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 17.' };
+  if (version?.user_version !== 19) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 19.' };
   }
 
   for (const { table } of TABLES) {
@@ -299,7 +299,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
 }
 
 /**
- * Restores a validated local export into an empty schema-v17 database.
+ * Restores a validated local export into an empty schema-v19 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
@@ -316,8 +316,8 @@ export async function restoreLocalBusinessData(
     const version = await transaction.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version',
     );
-    if (version?.user_version !== 17) {
-      throw new Error('Restore requires the current database schema version 17.');
+    if (version?.user_version !== 19) {
+      throw new Error('Restore requires the current database schema version 19.');
     }
 
     await assertEmptyTarget(transaction);
@@ -327,11 +327,17 @@ export async function restoreLocalBusinessData(
       const rows = payload.data[exportKey] as unknown as ExportRow[];
       if (rows.length === 0) continue;
       let restoreColumns = [...columns];
+      if (exportKey === 'trips' && payload.databaseSchemaVersion >= 19) {
+        restoreColumns = [...restoreColumns, 'status_override'];
+      }
       if (exportKey === 'trucks' && payload.databaseSchemaVersion >= 16) {
         restoreColumns = [...restoreColumns, 'is_active'];
       }
       if (exportKey === 'trips' && payload.databaseSchemaVersion < 17) {
         restoreColumns = restoreColumns.filter((column) => column !== 'currency_code');
+      }
+      if (exportKey === 'trips' && payload.databaseSchemaVersion < 19) {
+        restoreColumns = restoreColumns.filter((column) => column !== 'status_override');
       }
       const placeholders = restoreColumns.map(() => '?').join(', ');
       const sql = `INSERT INTO ${table} (${restoreColumns.join(', ')}) VALUES (${placeholders})`;
