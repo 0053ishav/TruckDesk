@@ -124,12 +124,13 @@ function buildCurrencyTotals(data: {
     return item;
   };
   for (const trip of data.trips) {
+    if (trip.deleted_at) continue;
     const currency = (trip.currency_code ?? 'INR') as CurrencyCode;
     tripCurrencies.set(trip.id as string, currency);
     ensure(currency).agreedFreightMinorUnits += trip.agreed_freight_paise as number;
   }
   for (const item of data.tripCollections) {
-    if (item.voided_at) continue;
+    if (item.voided_at || item.deleted_at) continue;
     const currency = tripCurrencies.get(item.trip_id as string);
     if (currency) ensure(currency).collectionsMinorUnits += item.amount_paise as number;
   }
@@ -356,11 +357,11 @@ export async function restoreLocalBusinessData(
     }
 
     const [trips, collections, expenses, settlements, payments] = await Promise.all([
-      transaction.getAllAsync<ExportRow>('SELECT id, currency_code, agreed_freight_paise FROM trips'),
-      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at FROM trip_collections'),
-      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at FROM trip_expenses'),
-      transaction.getAllAsync<ExportRow>('SELECT id, trip_id, amount_due_paise, voided_at FROM driver_settlements'),
-      transaction.getAllAsync<ExportRow>('SELECT p.settlement_id, p.amount_paise, p.voided_at FROM driver_settlement_payments p JOIN driver_settlements s ON s.id = p.settlement_id WHERE s.voided_at IS NULL'),
+      transaction.getAllAsync<ExportRow>('SELECT id, currency_code, agreed_freight_paise, deleted_at FROM trips'),
+      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at, deleted_at FROM trip_collections'),
+      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at, deleted_at FROM trip_expenses'),
+      transaction.getAllAsync<ExportRow>('SELECT id, trip_id, amount_due_paise, voided_at, deleted_at FROM driver_settlements'),
+      transaction.getAllAsync<ExportRow>('SELECT p.settlement_id, p.amount_paise, p.voided_at, p.deleted_at FROM driver_settlement_payments p JOIN driver_settlements s ON s.id = p.settlement_id WHERE s.voided_at IS NULL'),
     ]);
     verifiedTotalsByCurrency = buildCurrencyTotals({
       trips,
