@@ -80,6 +80,28 @@ async function localIdForParent(db: any, workspaceId: string, entity: Entity, re
   return localIdForRemote(db, workspaceId, entity, remoteId);
 }
 
+const FINANCIAL_ENTITIES = new Set<Entity>(['collection', 'expense', 'settlement', 'payment']);
+
+/**
+ * A cloud version becomes canonical only after it has been applied locally.
+ * Keep both payload snapshots as an internal audit record, then close the
+ * conflict automatically. Financial rows retain their stable transaction ID;
+ * a concurrent edit must never be replayed as a second payment/expense.
+ */
+async function resolveAppliedConflict(
+  db: any, workspaceId: string, entity: Entity, localId: string,
+): Promise<void> {
+  const resolution = FINANCIAL_ENTITIES.has(entity)
+    ? 'remote_version_applied_local_snapshot_retained_financial_record_identity_preserved'
+    : 'remote_version_applied_local_snapshot_retained';
+  await db.runAsync(
+    `UPDATE sync_conflicts
+        SET status = 'resolved', resolution = ?, resolved_at = ?
+      WHERE workspace_id = ? AND entity_type = ? AND record_id = ? AND status = 'open'`,
+    resolution, new Date().toISOString(), workspaceId, entity, localId,
+  );
+}
+
 async function legacyLocalIdForRemote(db: any, entity: Entity, remoteId: string): Promise<string | null> {
   const lookup: Partial<Record<Entity, { table: string; localColumn: string }>> = {
     vehicle: { table: 'cloud_backup_records', localColumn: 'local_id' },
@@ -211,6 +233,7 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
       await db.runAsync("UPDATE trips SET status = 'cancelled', updated_at = ? WHERE id = ?", remoteUpdatedAt, localId);
     }
     await saveMapping(db, workspaceId, entity, localId, p.id, remoteUpdatedAt, remoteUpdatedAt);
+    await resolveAppliedConflict(db, workspaceId, entity, localId);
     await db.runAsync('UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
       new Date().toISOString(), OUTBOX_ENTITY[entity], localId);
     return;
@@ -312,6 +335,7 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
 
   localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.voided_at ?? p.created_at) : String(p.updated_at ?? p.created_at);
   await saveMapping(db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt);
+  await resolveAppliedConflict(db, workspaceId, entity, localId);
   await db.runAsync(
     'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
     new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
