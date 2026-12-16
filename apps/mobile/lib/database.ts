@@ -1848,7 +1848,7 @@ export async function getDashboardSummary(
           FROM trip_expenses e
           JOIN trips expense_trip ON expense_trip.id = e.trip_id
           WHERE expense_trip.currency_code = t.currency_code
-            AND e.voided_at IS NULL AND e.deleted_at IS NULL
+            AND e.voided_at IS NULL AND e.deleted_at IS NULL AND expense_trip.deleted_at IS NULL
         ), 0) AS expensesRecordedMinorUnits
       FROM trips t
       LEFT JOIN (
