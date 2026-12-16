@@ -135,18 +135,18 @@ function buildCurrencyTotals(data: {
     if (currency) ensure(currency).collectionsMinorUnits += item.amount_paise as number;
   }
   for (const item of data.tripExpenses) {
-    if (item.voided_at) continue;
+    if (item.voided_at || item.deleted_at) continue;
     const currency = tripCurrencies.get(item.trip_id as string);
     if (currency) ensure(currency).expensesMinorUnits += item.amount_paise as number;
   }
   for (const item of data.driverSettlements) {
-    if (item.voided_at) continue;
+    if (item.voided_at || item.deleted_at) continue;
     settlementTrips.set(item.id as string, item.trip_id as string);
     const currency = tripCurrencies.get(item.trip_id as string);
     if (currency) ensure(currency).driverDueMinorUnits += item.amount_due_paise as number;
   }
   for (const item of data.driverSettlementPayments) {
-    if (item.voided_at) continue;
+    if (item.voided_at || item.deleted_at) continue;
     const tripId = settlementTrips.get(item.settlement_id as string);
     const currency = tripId ? tripCurrencies.get(tripId) : undefined;
     if (currency) ensure(currency).driverPaymentsMinorUnits += item.amount_paise as number;
