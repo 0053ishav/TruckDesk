@@ -10,6 +10,10 @@ import { useAppTheme } from '@/lib/theme';
 import { TripCard } from './(tabs)/trips';
 import {
   completeTrip,
+  softDeleteTrip,
+  softDeleteTripCollection,
+  softDeleteDriverSettlement,
+  softDeleteDriverSettlementPayment,
   createDriverSettlementPayment,
   createTripCollection,
   updateTripCollection,
@@ -114,6 +118,35 @@ export default function TripDetailsScreen() {
     await refreshTrip();
   }
 
+  function confirmDeleteTrip(item: TripRecord) {
+    showAlert({ title: 'Delete this trip?', message: 'The trip and its linked financial records will move to Deleted Items together.',
+      actions: [{ label: 'Cancel', style: 'cancel' }, { label: 'Move to Deleted Items', style: 'destructive', onPress: () => {
+        void softDeleteTrip(database, item.id).then(() => router.replace('/(tabs)/trips'))
+          .catch((error: unknown) => showAlert({ title: 'Could not delete trip', message: error instanceof Error ? error.message : 'Please try again.' }));
+      }}] });
+  }
+  function confirmDeleteCollection(item: TripCollectionRecord) {
+    showAlert({ title: 'Delete collection?', message: 'This entry will be removed from active totals and moved to Deleted Items.',
+      actions: [{ label: 'Cancel', style: 'cancel' }, { label: 'Delete', style: 'destructive', onPress: () => {
+        void softDeleteTripCollection(database, item.id).then(refreshTrip)
+          .catch((error: unknown) => showAlert({ title: 'Could not delete collection', message: error instanceof Error ? error.message : 'Please try again.' }));
+      }}] });
+  }
+  function confirmDeleteSettlement(item: DriverSettlementRecord) {
+    showAlert({ title: 'Delete driver settlement?', message: 'The agreement and its actual payment history will move to Deleted Items together.',
+      actions: [{ label: 'Cancel', style: 'cancel' }, { label: 'Delete settlement', style: 'destructive', onPress: () => {
+        void softDeleteDriverSettlement(database, item.id).then(refreshTrip)
+          .catch((error: unknown) => showAlert({ title: 'Could not delete settlement', message: error instanceof Error ? error.message : 'Please try again.' }));
+      }}] });
+  }
+  function confirmDeletePayment(item: DriverSettlementPaymentRecord) {
+    showAlert({ title: 'Delete driver payment?', message: 'This payment will be removed from active totals and can be restored from Deleted Items.',
+      actions: [{ label: 'Cancel', style: 'cancel' }, { label: 'Delete payment', style: 'destructive', onPress: () => {
+        void softDeleteDriverSettlementPayment(database, item.id).then(refreshTrip)
+          .catch((error: unknown) => showAlert({ title: 'Could not delete payment', message: error instanceof Error ? error.message : 'Please try again.' }));
+      }}] });
+  }
+
   function confirmComplete(selectedTrip: TripRecord) {
     showAlert({
       title: 'Complete this trip?',
@@ -171,6 +204,10 @@ export default function TripDetailsScreen() {
             onUpdateCollection={handleUpdateCollection}
             onSaveSettlement={handleSaveSettlement}
             onAddSettlementPayment={handleAddSettlementPayment}
+            onDeleteTrip={confirmDeleteTrip}
+            onDeleteCollection={confirmDeleteCollection}
+            onDeleteSettlement={confirmDeleteSettlement}
+            onDeleteSettlementPayment={confirmDeletePayment}
           />
           </>
         )}
