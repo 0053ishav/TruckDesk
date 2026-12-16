@@ -683,7 +683,7 @@ export interface SyncConflictRecord {
   resolved_at: string | null;
 }
 
-/** Returns recoverable concurrent-edit snapshots for an owner-reviewed resolution flow. */
+/** Returns unresolved conflict snapshots for internal diagnostics; reconciliation is automatic and never owner-managed. */
 export async function listOpenSyncConflicts(
   database: SQLiteDatabase,
   workspaceId: string,
