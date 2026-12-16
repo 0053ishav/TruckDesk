@@ -160,8 +160,8 @@ export default function TripCreateScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
           <ScreenHeader backHref="/(tabs)/trips" backLabel="Trips" eyebrow="OPERATIONS" title="New trip" subtitle="Enter the journey, agreed freight and the driver assigned to this trip." />
 
         <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>

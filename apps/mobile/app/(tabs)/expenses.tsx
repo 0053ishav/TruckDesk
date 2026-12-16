@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -158,7 +160,8 @@ export default function ExpensesScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
         <ScreenHeader eyebrow="TRIP COSTS" title="Expenses" subtitle="Every rupee recorded. Every trip accounted for."
           rightContent={<View style={[styles.headerIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} /></View>}
         />
@@ -454,7 +457,8 @@ export default function ExpensesScreen() {
           ) : null}
         </>
       )}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -720,7 +722,8 @@ export default function TripsScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
         <ScreenHeader eyebrow="OPERATIONS" title="Trips" subtitle="Your active journeys and completed trip history."
           rightContent={<Pressable accessibilityRole="button" accessibilityLabel="Create a new trip" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}><Text numberOfLines={1} style={[styles.newTripButtonText, { color: theme.primaryText }]}>+ New trip</Text></Pressable>}
         />
@@ -813,7 +816,8 @@ export default function TripsScreen() {
             ) : null}
           </>
         )}
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

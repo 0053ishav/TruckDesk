@@ -261,8 +261,8 @@ export default function TruckProfileScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={styles.screen}>
-      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
           <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="VEHICLE & DRIVER" title="Truck profile" subtitle="Save your truck details and keep every driver available for trip assignment." />
 
         {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}

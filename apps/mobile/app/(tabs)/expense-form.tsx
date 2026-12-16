@@ -155,8 +155,8 @@ export default function ExpenseFormScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.page }]}>
-      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
           <ScreenHeader backHref="/(tabs)/expenses" backLabel="Expenses" eyebrow={params.expenseId ? 'UPDATE RECORD' : 'TRIP OPERATIONS'} title={params.expenseId ? 'Edit expense' : 'Add trip expense'} />
 
           <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
