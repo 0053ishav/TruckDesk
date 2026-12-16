@@ -355,23 +355,35 @@ test('automatic sync preserves both versions when the same record changed locall
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
 
     const conflict = await database.getFirstAsync(
-      "SELECT workspace_id, entity_type, record_id, local_updated_at, remote_updated_at, local_payload_json, remote_payload_json, status FROM sync_conflicts WHERE workspace_id = 'workspace-1' AND entity_type = 'vehicle'",
+      "SELECT workspace_id, entity_type, record_id, local_updated_at, remote_updated_at, local_payload_json, remote_payload_json, status, resolution, resolved_at FROM sync_conflicts WHERE workspace_id = 'workspace-1' AND entity_type = 'vehicle'",
     );
     assert.equal(conflict.record_id, truck.id);
     assert.equal(conflict.local_updated_at, localTime);
     assert.equal(conflict.remote_updated_at, remoteTime);
     assert.equal(JSON.parse(conflict.local_payload_json).nickname, 'Local edit');
     assert.equal(JSON.parse(conflict.remote_payload_json).nickname, 'Cloud edit');
-    assert.equal(conflict.status, 'open');
+    assert.equal(conflict.status, 'resolved');
+    assert.equal(conflict.resolution, 'remote_version_applied_local_snapshot_retained');
+    assert.ok(conflict.resolved_at);
+
+    const activeTruck = await database.getFirstAsync('SELECT nickname FROM trucks WHERE id = ?', truck.id);
+    assert.equal(activeTruck.nickname, 'Cloud edit');
 
     const financialConflict = await database.getFirstAsync(
-      "SELECT record_id, local_payload_json, remote_payload_json FROM sync_conflicts WHERE workspace_id = 'workspace-1' AND entity_type = 'collection'",
+      "SELECT record_id, local_payload_json, remote_payload_json, status, resolution, resolved_at FROM sync_conflicts WHERE workspace_id = 'workspace-1' AND entity_type = 'collection'",
     );
     assert.equal(financialConflict.record_id, collectionId);
     assert.equal(JSON.parse(financialConflict.local_payload_json).notes, 'Local collection correction');
     assert.equal(JSON.parse(financialConflict.remote_payload_json).notes, 'Cloud collection correction');
+    assert.equal(financialConflict.status, 'resolved');
+    assert.equal(financialConflict.resolution, 'remote_version_applied_local_snapshot_retained_financial_record_identity_preserved');
+    assert.ok(financialConflict.resolved_at);
+
+    const activeCollection = await database.getFirstAsync('SELECT note FROM trip_collections WHERE id = ?', collectionId);
+    assert.equal(activeCollection.note, 'Cloud collection correction');
+
     const openConflicts = await listOpenSyncConflicts(database, 'workspace-1');
-    assert.equal(openConflicts.length, 2);
+    assert.equal(openConflicts.length, 0);
 
     // Re-running sync must not create duplicate conflict records.
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
