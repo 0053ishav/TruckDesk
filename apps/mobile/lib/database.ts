@@ -1989,7 +1989,10 @@ export async function restoreDeletedItem(
       if (!payment) throw new Error('Deleted driver payment not found.');
 
       const settlement = await transaction.getFirstAsync<{ amount_due_paise: number }>(
-        'SELECT amount_due_paise FROM driver_settlements WHERE id = ? AND deleted_at IS NULL AND voided_at IS NULL',
+        `SELECT s.amount_due_paise
+         FROM driver_settlements s
+         JOIN trips t ON t.id = s.trip_id
+         WHERE s.id = ? AND s.deleted_at IS NULL AND s.voided_at IS NULL AND t.deleted_at IS NULL`,
         payment.settlement_id,
       );
       if (!settlement) throw new Error('Restore the trip and driver settlement before restoring this payment.');
