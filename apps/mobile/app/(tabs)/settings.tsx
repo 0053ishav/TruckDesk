@@ -85,7 +85,6 @@ export default function TruckScreen() {
   const [signOutError, setSignOutError] = useState('');
   const [profile, setProfile] = useState<ProfileSummary | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
 
   useFocusEffect(
     useCallback(() => {
@@ -100,10 +99,9 @@ export default function TruckScreen() {
             driverName: record.driverName,
             driverPhone: record.driverPhone,
           } : null);
-          setLoadError('');
         })
         .catch((error: unknown) => {
-          if (active) setLoadError(error instanceof Error ? error.message : 'Could not load the saved profile.');
+          if (active) console.warn('Could not load the saved truck profile:', error);
         })
         .finally(() => {
           if (active) setLoading(false);
@@ -117,7 +115,6 @@ export default function TruckScreen() {
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <ScreenHeader eyebrow="TRUCK DESK" title="Settings" subtitle="Manage your vehicle, driver and app information from one place." />
 
-      {loadError ? <Text style={styles.errorText}>{loadError}</Text> : null}
 
       <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <View style={styles.sectionHeading}>
@@ -170,10 +167,10 @@ export default function TruckScreen() {
         <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>PREFERENCES</Text>
         <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme} darkMode={darkMode}
           options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
-          onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save appearance.')); }} />
+          onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => console.warn('Could not save appearance preference:', error)); }} />
         <PreferenceChoices title="Default currency for new trips" description={isWorkspaceOwner ? "New trips start with this currency. You can choose another currency on each trip." : "Only the workspace owner can change this default."} selected={preferences.businessCurrency} darkMode={darkMode}
           options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
-          onSelect={(value) => { if (isWorkspaceOwner) void preferences.setBusinessCurrency(value as CurrencyCode).catch((error: unknown) => setLoadError(error instanceof Error ? error.message : 'Could not save business currency.')); }} />
+          onSelect={(value) => { if (isWorkspaceOwner) void preferences.setBusinessCurrency(value as CurrencyCode).catch((error: unknown) => console.warn('Could not save business currency:', error)); }} />
         <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Each trip keeps its own currency. Freight, collections, expenses and driver settlement entries use that trip currency. Truck Desk does not convert or combine different currencies.</Text>
       </View>
 
