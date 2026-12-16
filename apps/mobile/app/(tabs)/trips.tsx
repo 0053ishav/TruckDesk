@@ -131,6 +131,7 @@ export function TripCard({
   const theme = useAppTheme();
   const styles = createStyles(theme);
   const active = trip.status === 'in_progress';
+  const scheduled = trip.status === 'scheduled';
   const themed = {
     tripNumberWrap: { backgroundColor: theme.subtle },
     activePill: { backgroundColor: theme.subtle },
@@ -314,12 +315,12 @@ export function TripCard({
           </View>
           <View style={[styles.statusPill, active ? styles.activePill : styles.completedPill, active ? themed.activePill : themed.completedPill]}>
             <SymbolView
-              name={{ ios: active ? 'arrow.trianglehead.2.clockwise.rotate.90' : 'checkmark.circle.fill', android: active ? 'local_shipping' : 'check_circle', web: active ? 'local_shipping' : 'check_circle' }}
-              tintColor={active ? theme.success : theme.muted}
+              name={{ ios: active ? 'arrow.trianglehead.2.clockwise.rotate.90' : scheduled ? 'calendar' : 'checkmark.circle.fill', android: active ? 'local_shipping' : scheduled ? 'event' : 'check_circle', web: active ? 'local_shipping' : scheduled ? 'event' : 'check_circle' }}
+              tintColor={active ? theme.success : scheduled ? theme.primary : theme.muted}
               size={12}
             />
             <Text style={[styles.statusText, active ? styles.activeText : styles.completedText, active ? themed.activeText : themed.completedText]}>
-              {active ? 'IN PROGRESS' : 'COMPLETED'}
+              {active ? 'IN PROGRESS' : scheduled ? 'SCHEDULED' : 'COMPLETED'}
             </Text>
           </View>
         </View>
@@ -593,6 +594,8 @@ export function TripCard({
           >
             <Text style={[styles.completeButtonText, themed.completeButtonText]}>Complete trip</Text>
           </Pressable>
+        ) : scheduled ? (
+          <Text style={[styles.completedNote, themed.completedNote]}>Starts {formatTripDate(trip.tripDate)}</Text>
         ) : (
           <Text style={[styles.completedNote, themed.completedNote]}>History saved</Text>
         )}
@@ -662,6 +665,7 @@ export default function TripsScreen() {
   );
 
   const activeTrips = trips.filter((trip) => trip.status === 'in_progress');
+  const scheduledTrips = trips.filter((trip) => trip.status === 'scheduled');
   const completedTrips = trips.filter((trip) => trip.status === 'completed');
   const visibleActiveTrips = showAllActiveTrips
     ? activeTrips
@@ -676,7 +680,7 @@ export default function TripsScreen() {
         countCompletedTrips(database),
       ]);
       setTrips((currentTrips) => {
-        const active = currentTrips.filter((trip) => trip.status === 'in_progress');
+        const active = currentTrips.filter((trip) => trip.status === 'in_progress' || trip.status === 'scheduled');
         const existingCompleted = currentTrips.filter((trip) => trip.status === 'completed');
         const existingIds = new Set(existingCompleted.map((trip) => trip.id));
         const additionalCompleted = nextTrips.filter(
@@ -753,6 +757,16 @@ export default function TripsScreen() {
                     : `View all active trips (${activeTrips.length})`}
                 </Text>
               </Pressable>
+            ) : null}
+
+            {scheduledTrips.length ? (
+              <>
+                <View style={styles.sectionHeading}>
+                  <Text style={[styles.sectionTitle, themed.sectionTitle]}>Scheduled</Text>
+                  <Text style={[styles.sectionCount, themed.sectionCount]}>{scheduledTrips.length}</Text>
+                </View>
+                {scheduledTrips.map(renderTripCard)}
+              </>
             ) : null}
 
             <View style={styles.sectionHeading}>

@@ -1563,6 +1563,49 @@ test('driver creation requires a name and trip creation rejects unknown driver I
   }
 });
 
+test('trip dates determine scheduled and in-progress display status without completing past trips', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+
+    const formatLocalDate = (date) => {
+      const year = date.getFullYear();
+      const month = String(date.getMonth() + 1).padStart(2, '0');
+      const day = String(date.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    const offsetDate = (days) => {
+      const date = new Date();
+      date.setDate(date.getDate() + days);
+      return formatLocalDate(date);
+    };
+
+    const pastId = await createTrip(database, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Delhi',
+      tripDate: offsetDate(-1), agreedFreightPaise: 100000, notes: '',
+    });
+    const todayId = await createTrip(database, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Jaipur',
+      tripDate: offsetDate(0), agreedFreightPaise: 100000, notes: '',
+    });
+    const futureId = await createTrip(database, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Mumbai',
+      tripDate: offsetDate(1), agreedFreightPaise: 100000, notes: '',
+    });
+
+    const trips = await listTrips(database);
+    assert.equal(trips.find((trip) => trip.id === pastId)?.status, 'in_progress');
+    assert.equal(trips.find((trip) => trip.id === todayId)?.status, 'in_progress');
+    assert.equal(trips.find((trip) => trip.id === futureId)?.status, 'scheduled');
+    assert.equal((await database.getFirstAsync('SELECT status FROM trips WHERE id = ?', futureId)).status, 'in_progress');
+  } finally {
+    database.close();
+  }
+});
+
 test('trip history pagination keeps all active trips visible and pages completed trips without renumbering', async () => {
   const database = new NodeSqliteAdapter();
   try {

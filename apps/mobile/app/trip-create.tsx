@@ -143,7 +143,9 @@ export default function TripCreateScreen() {
       await createTrip(database, { ...form, currencyCode: selectedCurrency, agreedFreightPaise: amount });
       showAlert({
         title: 'Trip created',
-        message: 'The trip is now saved as in progress.',
+        message: form.tripDate > localDateString()
+          ? 'Your trip has been scheduled.'
+          : 'Your trip is now in progress.',
         actions: [{ label: 'Done', onPress: () => router.back() }],
       });
     } catch (error) {

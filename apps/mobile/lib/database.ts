@@ -976,7 +976,7 @@ export async function saveTruckDriverProfile(
 }
 
 
-export type TripStatus = 'in_progress' | 'completed';
+export type TripStatus = 'scheduled' | 'in_progress' | 'completed';
 
 export interface TripRecord {
   id: string;
@@ -1042,7 +1042,10 @@ export async function listTrips(
       t.trip_date AS tripDate,
       t.agreed_freight_paise AS agreedFreightPaise,
       t.currency_code AS currencyCode,
-      t.status,
+      CASE
+        WHEN t.status = 'in_progress' AND t.trip_date > date('now', 'localtime') THEN 'scheduled'
+        ELSE t.status
+      END AS status,
       t.notes,
       t.completed_at AS completedAt,
       t.created_at AS createdAt,
@@ -1058,7 +1061,11 @@ export async function listTrips(
       LIMIT ? OFFSET ?
     )` : ''}
     ORDER BY
-      CASE t.status WHEN 'in_progress' THEN 0 ELSE 1 END,
+      CASE
+        WHEN t.status = 'in_progress' AND t.trip_date <= date('now', 'localtime') THEN 0
+        WHEN t.status = 'in_progress' THEN 1
+        ELSE 2
+      END,
       t.trip_date DESC,
       t.created_at DESC,
       t.id DESC
@@ -1664,7 +1671,7 @@ export async function getDashboardSummary(
         WHERE voided_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
-      WHERE t.status = 'in_progress'
+      WHERE t.status = 'in_progress' AND t.trip_date <= date('now', 'localtime')
       ORDER BY t.trip_date DESC, t.created_at DESC
       LIMIT 1
     `),
