@@ -1177,10 +1177,10 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     legacy.databaseSchemaVersion = 11;
     legacy.moneyUnit = 'INR paise';
     delete legacy.sourceDeviceId;
-    for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; }
+    for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; delete row.deleted_at; }
     for (const row of legacy.data.trucks) delete row.is_active;
     for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
-      for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; }
+      for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; delete row.deleted_at; }
     }
     assert.doesNotThrow(() => validateTruckDeskLocalExport(legacy));
 
