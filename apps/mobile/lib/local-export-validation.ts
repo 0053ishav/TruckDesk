@@ -103,7 +103,7 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     }
   } else if (value.formatVersion === 3) {
     exactKeys(value, ['format', 'formatVersion', 'sourceDeviceId', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
-    if (![17, 18].includes(value.databaseSchemaVersion as number)) fail('format version 3 requires database schema version 17 or 18.');
+    if (![17, 18, 19].includes(value.databaseSchemaVersion as number)) fail('format version 3 requires database schema version 17 through 19.');
     if (value.sourceDeviceId !== null &&
         (typeof value.sourceDeviceId !== 'string' ||
          !/^[A-Za-z0-9._:-]{1,180}$/.test(value.sourceDeviceId))) {
@@ -121,12 +121,18 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
   const hasFinancialVoids = Number(value.databaseSchemaVersion) >= 15;
   const hasVehicleArchiveState = Number(value.databaseSchemaVersion) >= 16;
   const hasTripCurrency = Number(value.databaseSchemaVersion) >= 17;
+  const hasTripStatusOverride = Number(value.databaseSchemaVersion) >= 19;
   const trucks = rows(value.data, 'trucks', hasVehicleArchiveState
     ? ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active']
     : ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at']);
   const drivers = rows(value.data, 'drivers', ['id', 'name', 'phone', 'notes', 'is_active', 'created_at', 'updated_at']);
   const assignments = rows(value.data, 'truckDriverAssignments', ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at']);
-  const trips = rows(value.data, 'trips', hasTripCurrency ? ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] : ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'status', 'notes', 'completed_at', 'created_at', 'updated_at']);
+  const tripFields = ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise'];
+  if (hasTripCurrency) tripFields.push('currency_code');
+  tripFields.push('status');
+  if (hasTripStatusOverride) tripFields.push('status_override');
+  tripFields.push('notes', 'completed_at', 'created_at', 'updated_at');
+  const trips = rows(value.data, 'trips', tripFields);
   const collections = rows(value.data, 'tripCollections', hasFinancialVoids ? ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at']);
   const expenses = rows(value.data, 'tripExpenses', hasFinancialVoids ? ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at']);
   const settlements = rows(value.data, 'driverSettlements', hasFinancialVoids ? ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] : ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at']);

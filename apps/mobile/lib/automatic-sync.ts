@@ -542,7 +542,11 @@ async function syncLocalRow(
     new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
   );
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Cloud upload failed.';
+    const message = error instanceof Error
+      ? error.message
+      : typeof error === 'object' && error !== null && 'message' in error && typeof error.message === 'string'
+        ? error.message
+        : 'Cloud upload failed.';
     await db.runAsync(
       'UPDATE sync_outbox SET attempts = attempts + 1, last_error = ? WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
       message.slice(0, 1000), OUTBOX_ENTITY[entity], localId,

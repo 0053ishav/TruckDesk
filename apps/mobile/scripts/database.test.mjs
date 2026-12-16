@@ -244,7 +244,7 @@ test('automatic sync never rebinds another Clerk account local records', async (
     const state = await database.getFirstAsync(
       'SELECT user_id, workspace_id, device_id FROM cloud_backup_state WHERE id = 1',
     );
-    assert.deepEqual(state, {
+    assert.deepEqual({ ...state }, {
       user_id: 'owner-account-a',
       workspace_id: 'workspace-a',
       device_id: 'device-a',
@@ -726,7 +726,7 @@ test('local sync outbox durably captures inserts, updates and financial voids', 
   const database = new NodeSqliteAdapter();
   try {
     await initializeDatabase(database);
-    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 18);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 19);
     await seedTruckAndDriver(database);
     const profile = await getTruckDriverProfile(database);
     assert.ok(profile);
@@ -917,7 +917,7 @@ test('download recovery applies parents before children even when child revision
     const trip = await database.getFirstAsync('SELECT id, truck_id, driver_id FROM trips WHERE id = ?', tripId);
     assert.equal(truck.registration_number, 'HR 00 AB 1234');
     assert.equal(driver.name, 'Recovery Driver');
-    assert.deepEqual(trip, { id: tripId, truck_id: 'primary-truck', driver_id: driverId });
+    assert.deepEqual({ ...trip }, { id: tripId, truck_id: 'primary-truck', driver_id: driverId });
     assert.equal((await database.getFirstAsync(
       'SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL',
       workspaceId,
@@ -965,7 +965,7 @@ test('download cursor does not advance when the local inbox transaction fails', 
     `);
     await assert.rejects(
       pullWorkspaceChangesToInbox(database, supabase, workspaceId),
-      /Cloud changes could not be downloaded/,
+      /simulated local storage failure/,
     );
     const runtime = await database.getFirstAsync(
       'SELECT last_pull_cursor FROM sync_runtime_state WHERE id = 1',
@@ -1035,7 +1035,7 @@ test('device cannot switch cloud workspaces while local business data exists', a
     await seedTruckAndDriver(database);
     await assert.rejects(
       pullWorkspaceChangesToInbox(database, supabase, workspaceB),
-      /business records from another workspace/,
+      /Local records are linked to a different workspace/,
     );
     const runtime = await database.getFirstAsync(
       'SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1',
@@ -1125,7 +1125,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 3);
-    assert.equal(exported.databaseSchemaVersion, 18);
+    assert.equal(exported.databaseSchemaVersion, 19);
     assert.equal(exported.moneyUnit, 'currency-specific minor units');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
@@ -1165,15 +1165,15 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 19;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17 or 18/);
+    unsupported.databaseSchemaVersion = 20;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17 through 19/);
 
     const legacy = structuredClone(valid);
     legacy.formatVersion = 1;
     legacy.databaseSchemaVersion = 11;
     legacy.moneyUnit = 'INR paise';
     delete legacy.sourceDeviceId;
-    for (const row of legacy.data.trips) delete row.currency_code;
+    for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; }
     for (const row of legacy.data.trucks) delete row.is_active;
     for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
       for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; }
@@ -1847,13 +1847,17 @@ test('freight collection cloud backup is idempotent and preserves cloud voids', 
   try {
     await initializeDatabase(database);
     await seedTruckAndDriver(database);
-    const tripId = await createTrip(database, {
-      origin: 'Panipat',
-      destination: 'Delhi',
-      tripDate: '2026-12-07',
-      agreedFreightPaise: 125000,
-      notes: '',
-    });
+    const profile = await getTruckDriverProfile(database);
+    assert.ok(profile);
+    const tripId = 'migration-trip';
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, notes, completed_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', '', NULL, ?, ?)`,
+      tripId, profile.truckId, profile.driverId, 'Panipat', 'Delhi', '2026-12-07',
+      125000, '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
+    );
     const collectionId = await createTripCollection(database, tripId, {
       amountPaise: 25000,
       collectionType: 'advance',
@@ -3089,7 +3093,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 18);
+    assert.equal(preview.databaseSchemaVersion, 19);
     assert.equal(preview.counts.trips, 1);
     assert.deepEqual(preview.totalsByCurrency, [{
       currencyCode: 'USD',

@@ -60,7 +60,7 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
     });
     if (!clerk.loaded) await clerk.load();
     const session = clerk.session;
-    if (!session || session.userId !== identity.userId) {
+    if (!session || session.user.id !== identity.userId) {
       return BackgroundTask.BackgroundTaskResult.Failed;
     }
 
@@ -71,7 +71,7 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
         publishableKey: env.clerkPublishableKey,
         tokenCache,
       }).session;
-      if (!activeSession || activeSession.userId !== identity.userId) return null;
+      if (!activeSession || activeSession.user.id !== identity.userId) return null;
       return activeSession.getToken();
     });
 
