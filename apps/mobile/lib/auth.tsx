@@ -5,6 +5,7 @@ import {
 import { useAuth as useClerkAuth, useUser } from "@clerk/expo";
 import { env } from "@/config/env";
 import { getSupabaseClient, setSupabaseAccessTokenProvider } from "@/lib/supabase";
+import { clearBackgroundSync } from "@/lib/background-sync";
 import { getSupabaseFunctionErrorMessage } from "@/lib/supabase-function-error";
 
 type AppSession = { user: { id: string; email?: string } };
@@ -114,6 +115,12 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [isLoaded, clerkIsSignedIn, userId, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
+    // Remove the persisted worker identity before ending the Clerk session.
+    // Even if Android wakes the worker immediately afterwards, it has no
+    // account/workspace context to sync.
+    await clearBackgroundSync().catch((error) => {
+      console.warn("Could not unregister background sync during sign-out:", error);
+    });
     await clerkSignOut();
   }, [clerkSignOut]);
 
