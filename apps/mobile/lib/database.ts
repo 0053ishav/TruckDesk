@@ -1753,6 +1753,13 @@ export async function restoreDeletedItem(database:SQLiteDatabase,type:DeletedIte
  const now=new Date().toISOString();await database.withExclusiveTransactionAsync(async tx=>{
   if(type==='trip'){
    const row=await tx.getFirstAsync<{deleted_at:string}>('SELECT deleted_at FROM trips WHERE id=? AND deleted_at IS NOT NULL',id);if(!row)throw new Error('Deleted trip not found.');
+   const activeSettlement = await tx.getFirstAsync<{id:string}>(
+    'SELECT id FROM driver_settlements WHERE trip_id=? AND deleted_at IS NULL AND voided_at IS NULL LIMIT 1', id,
+   );
+   const restoringSettlement = await tx.getFirstAsync<{id:string}>(
+    'SELECT id FROM driver_settlements WHERE trip_id=? AND deleted_at=? AND voided_at IS NULL LIMIT 1', id, row.deleted_at,
+   );
+   if(activeSettlement && restoringSettlement) throw new Error('A different active driver settlement exists for this trip. Delete it before restoring the trip.');
    await tx.runAsync('UPDATE trips SET deleted_at=NULL,updated_at=? WHERE id=?',now,id);
    await tx.runAsync('UPDATE trip_collections SET deleted_at=NULL,updated_at=? WHERE trip_id=? AND deleted_at=?',now,id,row.deleted_at);
    await tx.runAsync('UPDATE trip_expenses SET deleted_at=NULL,updated_at=? WHERE trip_id=? AND deleted_at=?',now,id,row.deleted_at);
@@ -1761,6 +1768,10 @@ export async function restoreDeletedItem(database:SQLiteDatabase,type:DeletedIte
   }
   if(type==='settlement'){
    const row=await tx.getFirstAsync<{deleted_at:string}>('SELECT deleted_at FROM driver_settlements WHERE id=? AND deleted_at IS NOT NULL',id);if(!row)throw new Error('Deleted settlement not found.');
+   const conflict = await tx.getFirstAsync<{id:string}>(
+    'SELECT id FROM driver_settlements WHERE trip_id=(SELECT trip_id FROM driver_settlements WHERE id=?) AND id<>? AND deleted_at IS NULL AND voided_at IS NULL LIMIT 1', id, id,
+   );
+   if(conflict) throw new Error('Another active driver settlement exists for this trip. Delete it before restoring this one.');
    await tx.runAsync('UPDATE driver_settlements SET deleted_at=NULL,updated_at=? WHERE id=?',now,id);
    await tx.runAsync('UPDATE driver_settlement_payments SET deleted_at=NULL WHERE settlement_id=? AND deleted_at=?',id,row.deleted_at);return;
   }
