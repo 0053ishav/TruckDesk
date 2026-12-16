@@ -1585,6 +1585,16 @@ test('trip status stays independent of date changes and completed trips can be r
       tripDate: offsetDate(1), agreedFreightPaise: 100000, notes: '',
     });
     const original = await database.getFirstAsync('SELECT * FROM trips WHERE id = ?', tripId);
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 25000, collectionType: 'advance', collectionDate: offsetDate(1), note: 'Advance',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 5000, category: 'diesel', expenseDate: offsetDate(1), note: 'Diesel',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 20000, note: 'Driver due' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 10000, paidDate: offsetDate(1), note: 'Part payment',
+    });
     assert.equal((await listTrips(database)).find((trip) => trip.id === tripId)?.status, 'scheduled');
 
     await updateTrip(database, tripId, {
@@ -1614,6 +1624,10 @@ test('trip status stays independent of date changes and completed trips can be r
     assert.equal(reopened.status_override, 'in_progress');
     assert.equal(reopened.completed_at, null);
     assert.equal((await listTrips(database)).find((trip) => trip.id === tripId)?.status, 'in_progress');
+    assert.equal((await listTripCollections(database)).filter((item) => item.tripId === tripId && item.id === collectionId).length, 1);
+    assert.equal((await listTripExpenses(database, tripId)).find((item) => item.id === expenseId)?.amountPaise, 5000);
+    assert.equal((await listDriverSettlements(database)).find((item) => item.id === settlementId)?.totalPaidPaise, 10000);
+    assert.equal((await listDriverSettlementPayments(database)).find((item) => item.id === paymentId)?.amountPaise, 10000);
     assert.equal(original.status, 'in_progress');
   } finally {
     database.close();
