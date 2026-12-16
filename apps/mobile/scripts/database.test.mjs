@@ -352,6 +352,36 @@ test('automatic sync preserves both versions when the same record changed locall
     remoteCollection.notes = 'Cloud collection correction';
     remoteCollection.updated_at = remoteTime;
 
+    // The real sync order downloads before uploading. Feed those cloud edits
+    // first so the test proves local changes are snapshotted before overwrite.
+    let changeFeedPending = true;
+    supabase.rpc = async (_name, args) => {
+      if (changeFeedPending && args.p_after_revision === '0') {
+        changeFeedPending = false;
+        return {
+          data: {
+            workspace_id: 'workspace-1',
+            next_cursor: '2',
+            changes: [
+              {
+                revision: '1', table_name: 'vehicles', record_id: remote.id,
+                operation: 'UPDATE', payload: { ...remote }, created_at: remoteTime,
+              },
+              {
+                revision: '2', table_name: 'trip_collections', record_id: remoteCollection.id,
+                operation: 'UPDATE', payload: { ...remoteCollection }, created_at: remoteTime,
+              },
+            ],
+          },
+          error: null,
+        };
+      }
+      return {
+        data: { workspace_id: 'workspace-1', next_cursor: args.p_after_revision, changes: [] },
+        error: null,
+      };
+    };
+
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
 
     const conflict = await database.getFirstAsync(
@@ -373,7 +403,7 @@ test('automatic sync preserves both versions when the same record changed locall
       "SELECT record_id, local_payload_json, remote_payload_json, status, resolution, resolved_at FROM sync_conflicts WHERE workspace_id = 'workspace-1' AND entity_type = 'collection'",
     );
     assert.equal(financialConflict.record_id, collectionId);
-    assert.equal(JSON.parse(financialConflict.local_payload_json).notes, 'Local collection correction');
+    assert.equal(JSON.parse(financialConflict.local_payload_json).note, 'Local collection correction');
     assert.equal(JSON.parse(financialConflict.remote_payload_json).notes, 'Cloud collection correction');
     assert.equal(financialConflict.status, 'resolved');
     assert.equal(financialConflict.resolution, 'remote_version_applied_local_snapshot_retained_financial_record_identity_preserved');
