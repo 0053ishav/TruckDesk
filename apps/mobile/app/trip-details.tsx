@@ -12,6 +12,7 @@ import {
   completeTrip,
   createDriverSettlementPayment,
   createTripCollection,
+  updateTripCollection,
   listDriverSettlementPayments,
   listDriverSettlements,
   listTripCollections,
@@ -98,6 +99,11 @@ export default function TripDetailsScreen() {
     await refreshTrip();
   }
 
+  async function handleUpdateCollection(collectionId: string, input: CreateTripCollectionInput) {
+    await updateTripCollection(database, collectionId, input);
+    await refreshTrip();
+  }
+
   async function handleSaveSettlement(selectedTripId: string, amountDuePaise: number, note: string) {
     await saveDriverSettlement(database, selectedTripId, { amountDuePaise, note });
     await refreshTrip();
@@ -165,6 +171,7 @@ export default function TripDetailsScreen() {
             settlementPayments={settlementPayments.filter((item) => item.settlementId === settlements.find((item) => item.tripId === trip.id)?.id)}
             onComplete={confirmComplete}
             onAddCollection={handleAddCollection}
+            onUpdateCollection={handleUpdateCollection}
             onSaveSettlement={handleSaveSettlement}
             onAddSettlementPayment={handleAddSettlementPayment}
           />

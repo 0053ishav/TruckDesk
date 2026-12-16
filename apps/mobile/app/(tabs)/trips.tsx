@@ -113,6 +113,7 @@ export function TripCard({
   settlementPayments,
   onComplete,
   onAddCollection,
+  onUpdateCollection,
   onSaveSettlement,
   onAddSettlementPayment,
 }: {
@@ -126,6 +127,7 @@ export function TripCard({
   settlementPayments: DriverSettlementPaymentRecord[];
   onComplete: (trip: TripRecord) => void;
   onAddCollection: (tripId: string, input: CreateTripCollectionInput) => Promise<void>;
+  onUpdateCollection: (collectionId: string, input: CreateTripCollectionInput) => Promise<void>;
   onSaveSettlement: (tripId: string, amountDuePaise: number, note: string) => Promise<void>;
   onAddSettlementPayment: (settlementId: string, amountPaise: number, paidDate: string, note: string) => Promise<void>;
 }) {
@@ -199,6 +201,7 @@ export function TripCard({
   };
   const [showCollectionForm, setShowCollectionForm] = useState(false);
   const [collectionAmount, setCollectionAmount] = useState('');
+  const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null);
   const [collectionDate, setCollectionDate] = useState(localDateString());
   const [collectionType, setCollectionType] = useState<'advance' | 'subsequent'>('advance');
   const [collectionNote, setCollectionNote] = useState('');
@@ -242,18 +245,19 @@ export function TripCard({
     }
     setSavingCollection(true);
     try {
-      await onAddCollection(trip.id, {
-        amountPaise,
-        collectionType,
-        collectionDate,
-        note: collectionNote,
-      });
+      const input = { amountPaise, collectionType, collectionDate, note: collectionNote };
+      if (editingCollectionId) {
+        await onUpdateCollection(editingCollectionId, input);
+      } else {
+        await onAddCollection(trip.id, input);
+      }
+      setEditingCollectionId(null);
       setCollectionAmount('');
       setCollectionNote('');
       setCollectionDate(localDateString());
       setCollectionType('advance');
       setShowCollectionForm(false);
-      showAlert({ title: 'Collection saved', message: 'The freight collection has been recorded.' });
+      showAlert({ title: editingCollectionId ? 'Collection updated' : 'Collection saved', message: editingCollectionId ? 'The freight collection has been updated.' : 'The freight collection has been recorded.' });
     } catch (error) {
       showAlert({ title: 'Could not save collection', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
@@ -315,6 +319,7 @@ export function TripCard({
             <SymbolView name={{ ios: 'number', android: 'tag', web: 'tag' }} tintColor={theme.primary} size={13} />
             <Text style={[styles.tripNumber, themed.tripNumber]}>TRIP {tripNumber}</Text>
           </View>
+          <View style={styles.tripStatusActions}>
           <View style={[styles.statusPill, active ? styles.activePill : styles.completedPill, active ? themed.activePill : themed.completedPill]}>
             <SymbolView
               name={{ ios: active ? 'arrow.trianglehead.2.clockwise.rotate.90' : scheduled ? 'calendar' : 'checkmark.circle.fill', android: active ? 'local_shipping' : scheduled ? 'event' : 'check_circle', web: active ? 'local_shipping' : scheduled ? 'event' : 'check_circle' }}
@@ -324,6 +329,21 @@ export function TripCard({
             <Text style={[styles.statusText, active ? styles.activeText : styles.completedText, active ? themed.activeText : themed.completedText]}>
               {active ? 'IN PROGRESS' : scheduled ? 'SCHEDULED' : 'COMPLETED'}
             </Text>
+          </View>
+          {active || trip.status === 'completed' ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Edit trip"
+              hitSlop={8}
+              onPress={(event) => {
+                event.stopPropagation();
+                router.push({ pathname: '/trip-create', params: { tripId: trip.id } });
+              }}
+              style={[styles.iconEditButton, { backgroundColor: theme.subtle, borderColor: theme.line }]}
+            >
+              <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor={theme.primary} size={15} />
+            </Pressable>
+          ) : null}
           </View>
         </View>
         <View style={[styles.routePanel, themed.routePanel]}>
@@ -399,7 +419,22 @@ export function TripCard({
                 <Text style={[styles.collectionDate, themed.collectionDate]}>{formatTripDate(item.collectionDate)}</Text>
                 {item.note ? <Text style={[styles.collectionNote, themed.collectionNote]}>{item.note}</Text> : null}
               </View>
-              <Text style={[styles.collectionAmount, themed.collectionAmount]}>{formatMoney(item.amountPaise, trip.currencyCode)}</Text>
+              <View style={styles.collectionRowActions}>
+                <Text style={[styles.collectionAmount, themed.collectionAmount]}>{formatMoney(item.amountPaise, trip.currencyCode)}</Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Edit collection" hitSlop={8}
+                  onPress={() => {
+                    setEditingCollectionId(item.id);
+                    setCollectionAmount((item.amountPaise / (10 ** getCurrencyMinorUnitDigits(trip.currencyCode))).toFixed(getCurrencyMinorUnitDigits(trip.currencyCode)));
+                    setCollectionDate(item.collectionDate);
+                    setCollectionType(item.collectionType);
+                    setCollectionNote(item.note ?? '');
+                    setShowCollectionForm(true);
+                  }}
+                  style={[styles.iconEditButton, { backgroundColor: theme.surface, borderColor: theme.line }]}
+                >
+                  <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor={theme.primary} size={14} />
+                </Pressable>
+              </View>
             </View>
           ))}
         </View>
@@ -425,7 +460,7 @@ export function TripCard({
       </View>
       {showCollectionForm ? (
         <View style={[styles.collectionForm, themed.collectionForm]}>
-          <Text style={[styles.formTitle, themed.formTitle]}>New freight collection</Text>
+          <Text style={[styles.formTitle, themed.formTitle]}>{editingCollectionId ? 'Edit freight collection' : 'New freight collection'}</Text>
           <View style={styles.collectionTypeChoices}>
             <Pressable
               accessibilityRole="button"
@@ -453,7 +488,7 @@ export function TripCard({
             onPress={() => void handleSaveCollection()}
             style={[styles.saveButton, { backgroundColor: theme.success }, savingCollection && styles.disabledButton]}
           >
-            <Text style={styles.saveButtonText}>{savingCollection ? 'Saving collection…' : 'Save collection'}</Text>
+            <Text style={styles.saveButtonText}>{savingCollection ? 'Saving collection…' : editingCollectionId ? 'Update collection' : 'Save collection'}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -516,9 +551,21 @@ export function TripCard({
             </View>
             <Text style={[styles.settlementSubTitle, themed.settlementSubTitle]}>Separate from driver allowance and trip expenses</Text>
           </View>
-          <View style={styles.settlementAmounts}>
-            <Text style={[styles.settlementOutstanding, themed.settlementOutstanding]}>{settlement ? formatMoney(settlement.outstandingPaise, trip.currencyCode) : 'Not set'}</Text>
-            {settlement ? <Text style={[styles.settlementSubTitle, themed.settlementSubTitle]}>Outstanding</Text> : null}
+          <View style={styles.settlementHeaderActions}>
+            <View style={styles.settlementAmounts}>
+              <Text style={[styles.settlementOutstanding, themed.settlementOutstanding]}>{settlement ? formatMoney(settlement.outstandingPaise, trip.currencyCode) : 'Not set'}</Text>
+              {settlement ? <Text style={[styles.settlementSubTitle, themed.settlementSubTitle]}>Outstanding</Text> : null}
+            </View>
+            <Pressable accessibilityRole="button" accessibilityLabel="Edit driver settlement" hitSlop={8}
+              onPress={() => {
+                setDueAmount(settlement ? (settlement.amountDuePaise / (10 ** getCurrencyMinorUnitDigits(trip.currencyCode))).toFixed(getCurrencyMinorUnitDigits(trip.currencyCode)) : '');
+                setSettlementNote(settlement?.note ?? '');
+                setShowSettlementForm(true);
+              }}
+              style={[styles.iconEditButton, { backgroundColor: theme.surface, borderColor: theme.line }]}
+            >
+              <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor={theme.primary} size={15} />
+            </Pressable>
           </View>
         </View>
         {settlement ? (
@@ -561,17 +608,15 @@ export function TripCard({
             ) : <Text style={[styles.settledNote, themed.settledNote]}>Driver payment fully settled.</Text>}
           </>
         ) : <Text style={[styles.noCollections, themed.noCollections]}>No driver trip payment due recorded yet.</Text>}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
-            setDueAmount(settlement ? (settlement.amountDuePaise / (10 ** getCurrencyMinorUnitDigits(trip.currencyCode))).toFixed(getCurrencyMinorUnitDigits(trip.currencyCode)) : '');
-            setSettlementNote(settlement?.note ?? '');
+        {!settlement ? (
+          <Pressable accessibilityRole="button" onPress={() => {
+            setDueAmount('');
+            setSettlementNote('');
             setShowSettlementForm((visible) => !visible);
-          }}
-          style={[styles.collectionToggle, themed.collectionToggle]}
-        >
-          <Text style={[styles.collectionToggleText, themed.collectionToggleText]}>{showSettlementForm ? 'Close settlement form' : settlement ? 'Edit agreed driver payment' : '+ Set driver payment due'}</Text>
-        </Pressable>
+          }} style={[styles.collectionToggle, themed.collectionToggle]}>
+            <Text style={[styles.collectionToggleText, themed.collectionToggleText]}>{showSettlementForm ? 'Close settlement form' : '+ Set driver payment due'}</Text>
+          </Pressable>
+        ) : null}
         {showSettlementForm ? (
           <View style={[styles.paymentForm, themed.paymentForm]}>
             <Text style={[styles.formTitle, themed.formTitle]}>{settlement ? 'Update agreed payment' : 'Agreed driver trip payment'}</Text>
@@ -714,6 +759,7 @@ export default function TripsScreen() {
         settlementPayments={[]}
         onComplete={() => undefined}
         onAddCollection={async () => undefined}
+        onUpdateCollection={async () => undefined}
         onSaveSettlement={async () => undefined}
         onAddSettlementPayment={async () => undefined}
       />
@@ -861,6 +907,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   completedTripCard: { borderLeftColor: theme.faint, backgroundColor: theme.surface },
   tripSummary: { gap: 11 },
   tripSummaryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  tripStatusActions: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  iconEditButton: { width: 32, height: 32, borderRadius: 9, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   tripNumberWrap: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
   tripNumber: { color: theme.primary, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
   tripSummaryRoute: { flex: 1, justifyContent: 'space-between', gap: 10 },
@@ -902,6 +950,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   routeText: { color: theme.text, fontSize: 15, fontWeight: '800' },
   settlementCard: { backgroundColor: theme.subtle, borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 10 },
   settlementHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  settlementHeaderActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   settlementHeaderText: { flex: 1, gap: 3 },
   settlementTitle: { color: theme.text, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
   settlementSubTitle: { color: theme.muted, fontSize: 9 },
@@ -932,6 +981,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   remainingValue: { color: theme.primary, fontSize: 16, fontWeight: '900', marginTop: 3 },
   collectionList: { borderTopWidth: 1, borderTopColor: theme.line, paddingTop: 8, gap: 9 },
   collectionRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
+  collectionRowActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   collectionDetails: { flex: 1, gap: 2 },
   collectionType: { color: theme.text, fontSize: 11, fontWeight: '800' },
   collectionDate: { color: theme.muted, fontSize: 10 },

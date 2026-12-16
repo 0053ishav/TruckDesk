@@ -1310,6 +1310,38 @@ export async function createTripCollection(
   return id;
 }
 
+export async function updateTripCollection(
+  database: SQLiteDatabase,
+  collectionId: string,
+  input: CreateTripCollectionInput,
+): Promise<void> {
+  if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0) {
+    throw new Error('Enter a collection amount greater than zero.');
+  }
+  if (input.collectionType !== 'advance' && input.collectionType !== 'subsequent') {
+    throw new Error('Choose advance or subsequent collection.');
+  }
+  const collectionDate = input.collectionDate.trim();
+  if (!isValidCalendarDate(collectionDate)) {
+    throw new Error('Enter a valid collection date.');
+  }
+  const hasVoids = await supportsFinancialVoidFields(database);
+  const result = await database.runAsync(
+    `UPDATE trip_collections
+     SET amount_paise = ?, collection_type = ?, collected_at = ?, note = ?, updated_at = ?
+     WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+    input.amountPaise,
+    input.collectionType,
+    collectionDate,
+    input.note.trim() || null,
+    new Date().toISOString(),
+    collectionId,
+  );
+  if (result.changes === 0) {
+    throw new Error('Collection not found. Refresh the trip and try again.');
+  }
+}
+
 
 export type TripExpenseCategory =
   | 'diesel'
