@@ -37,7 +37,6 @@ import {
   softDeleteDriverSettlement,
   restoreDeletedItem,
   listDeletedItems,
-  createTripCollection,
   listTripExpenses,
   completeTrip,
   createDriver,
