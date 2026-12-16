@@ -40,7 +40,7 @@ const TABLES: readonly {
     table: 'trips',
     columns: [
       'id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date',
-      'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at',
+      'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at', 'deleted_at',
     ],
   },
   {
@@ -48,7 +48,7 @@ const TABLES: readonly {
     table: 'trip_collections',
     columns: [
       'id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note',
-      'created_at', 'updated_at', 'voided_at', 'void_reason',
+      'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at',
     ],
   },
   {
@@ -56,18 +56,18 @@ const TABLES: readonly {
     table: 'trip_expenses',
     columns: [
       'id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note',
-      'created_at', 'updated_at', 'voided_at', 'void_reason',
+      'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at',
     ],
   },
   {
     exportKey: 'driverSettlements',
     table: 'driver_settlements',
-    columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'],
+    columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at'],
   },
   {
     exportKey: 'driverSettlementPayments',
     table: 'driver_settlement_payments',
-    columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'],
+    columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason', 'deleted_at'],
   },
 ] as const;
 
@@ -183,8 +183,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 19) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 19.' };
+  if (version?.user_version !== 20) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 20.' };
   }
 
   for (const { table } of TABLES) {
@@ -299,7 +299,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
 }
 
 /**
- * Restores a validated local export into an empty schema-v19 database.
+ * Restores a validated local export into an empty schema-v20 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
@@ -316,8 +316,8 @@ export async function restoreLocalBusinessData(
     const version = await transaction.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version',
     );
-    if (version?.user_version !== 19) {
-      throw new Error('Restore requires the current database schema version 19.');
+    if (version?.user_version !== 20) {
+      throw new Error('Restore requires the current database schema version 20.');
     }
 
     await assertEmptyTarget(transaction);
