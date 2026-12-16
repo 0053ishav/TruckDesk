@@ -330,7 +330,7 @@ export function TripCard({
               {active ? 'IN PROGRESS' : scheduled ? 'SCHEDULED' : 'COMPLETED'}
             </Text>
           </View>
-          {active || trip.status === 'completed' ? (
+          {active || scheduled || trip.status === 'completed' ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Edit trip"

@@ -613,13 +613,29 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
         WHERE status = 'open';
     `,
   },
+  {
+    version: 19,
+    name: 'persist trip status independently from trip date',
+    sql: `
+      ALTER TABLE trips ADD COLUMN status_override TEXT NOT NULL DEFAULT 'in_progress'
+        CHECK (status_override IN ('scheduled', 'in_progress', 'completed', 'cancelled'));
+      UPDATE trips SET status_override = CASE
+        WHEN status = 'completed' THEN 'completed'
+        WHEN status = 'cancelled' THEN 'cancelled'
+        WHEN trip_date > date('now', 'localtime') THEN 'scheduled'
+        ELSE 'in_progress' END;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
+    `,
+  },
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
   { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
-  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at'] },
+  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'status_override', 'notes', 'completed_at', 'created_at', 'updated_at'] },
   { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
   { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
   { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
@@ -976,7 +992,7 @@ export async function saveTruckDriverProfile(
 }
 
 
-export type TripStatus = 'scheduled' | 'in_progress' | 'completed';
+export type TripStatus = 'scheduled' | 'in_progress' | 'completed' | 'cancelled';
 
 export interface TripRecord {
   id: string;
@@ -1007,6 +1023,7 @@ export interface CreateTripInput {
   agreedFreightPaise: number;
   currencyCode?: CurrencyCode;
   notes: string;
+  status?: TripStatus;
 }
 
 function createRecordId(prefix: string): string {
@@ -1042,10 +1059,7 @@ export async function listTrips(
       t.trip_date AS tripDate,
       t.agreed_freight_paise AS agreedFreightPaise,
       t.currency_code AS currencyCode,
-      CASE
-        WHEN t.status = 'in_progress' AND t.trip_date > date('now', 'localtime') THEN 'scheduled'
-        ELSE t.status
-      END AS status,
+      t.status_override AS status,
       t.notes,
       t.completed_at AS completedAt,
       t.created_at AS createdAt,
@@ -1053,17 +1067,17 @@ export async function listTrips(
       t.sequenceNumber
     FROM ranked_trips t
     JOIN drivers d ON d.id = t.driver_id
-    ${paginated ? `WHERE t.status = 'in_progress' OR t.id IN (
+    ${paginated ? `WHERE t.status_override IN ('in_progress', 'scheduled') OR t.id IN (
       SELECT id
       FROM trips
-      WHERE status = 'completed'
+      WHERE status_override = 'completed'
       ORDER BY trip_date DESC, created_at DESC, id DESC
       LIMIT ? OFFSET ?
     )` : ''}
     ORDER BY
       CASE
-        WHEN t.status = 'in_progress' AND t.trip_date <= date('now', 'localtime') THEN 0
-        WHEN t.status = 'in_progress' THEN 1
+        WHEN t.status_override = 'in_progress' THEN 0
+        WHEN t.status_override = 'scheduled' THEN 1
         ELSE 2
       END,
       t.trip_date DESC,
@@ -1074,7 +1088,7 @@ export async function listTrips(
 
 export async function countCompletedTrips(database: SQLiteDatabase): Promise<number> {
   const result = await database.getFirstAsync<{ total: number }>(
-    "SELECT COUNT(*) AS total FROM trips WHERE status = 'completed'",
+    "SELECT COUNT(*) AS total FROM trips WHERE status_override = 'completed'",
   );
   return result?.total ?? 0;
 }
@@ -1123,20 +1137,22 @@ export async function createTrip(
     await database.runAsync(
       `INSERT INTO trips (
         id, truck_id, driver_id, origin, destination, trip_date,
-        agreed_freight_paise, currency_code, status, notes, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+        agreed_freight_paise, currency_code, status, status_override, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'in_progress',
+        CASE WHEN ? > date('now', 'localtime') THEN 'scheduled' ELSE 'in_progress' END, ?, ?, ?)`,
       id, profile.truckId, driverId, origin, destination, tripDate,
-      input.agreedFreightPaise, currencyCode, input.notes.trim() || null, now, now,
+      input.agreedFreightPaise, currencyCode, tripDate, input.notes.trim() || null, now, now,
     );
   } else {
     if (currencyCode !== 'INR') throw new Error('Update Truck Desk before creating a non-INR trip.');
     await database.runAsync(
       `INSERT INTO trips (
         id, truck_id, driver_id, origin, destination, trip_date,
-        agreed_freight_paise, status, notes, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', ?, ?, ?)`,
+        agreed_freight_paise, status, status_override, notes, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress',
+        CASE WHEN ? > date('now', 'localtime') THEN 'scheduled' ELSE 'in_progress' END, ?, ?, ?)`,
       id, profile.truckId, driverId, origin, destination, tripDate,
-      input.agreedFreightPaise, input.notes.trim() || null, now, now,
+      input.agreedFreightPaise, tripDate, input.notes.trim() || null, now, now,
     );
   }
 
@@ -1166,8 +1182,8 @@ export async function updateTrip(
     throw new Error('Enter a valid freight amount.');
   }
 
-  const existingTrip = await database.getFirstAsync<{ id: string }>(
-    'SELECT id FROM trips WHERE id = ?',
+  const existingTrip = await database.getFirstAsync<{ id: string; status_override: TripStatus; completed_at: string | null }>(
+    'SELECT id, status_override, completed_at FROM trips WHERE id = ?',
     tripId,
   );
   if (!existingTrip) throw new Error('Trip not found. Refresh the trip list and try again.');
@@ -1180,19 +1196,23 @@ export async function updateTrip(
   );
   if (!selectedDriver) throw new Error('Choose a driver saved in the truck profile.');
 
+  const nextStatus = input.status ?? existingTrip.status_override;
+  if (!['scheduled', 'in_progress', 'completed'].includes(nextStatus)) {
+    throw new Error('Choose a valid trip status.');
+  }
+  const now = new Date().toISOString();
   const result = await database.runAsync(
     `UPDATE trips
      SET driver_id = ?, origin = ?, destination = ?, trip_date = ?,
-         agreed_freight_paise = ?, notes = ?, updated_at = ?
+         agreed_freight_paise = ?, notes = ?, status = ?, status_override = ?,
+         completed_at = ?, updated_at = ?
      WHERE id = ?`,
-    driverId,
-    origin,
-    destination,
-    tripDate,
-    input.agreedFreightPaise,
+    driverId, origin, destination, tripDate, input.agreedFreightPaise,
     input.notes.trim() || null,
-    new Date().toISOString(),
-    tripId,
+    nextStatus === 'completed' ? 'completed' : 'in_progress',
+    nextStatus,
+    nextStatus === 'completed' ? (existingTrip.completed_at ?? now) : null,
+    now, tripId,
   );
   if (result.changes === 0) {
     throw new Error('Trip was not updated. Refresh the trip list and try again.');
@@ -1206,7 +1226,7 @@ export async function completeTrip(
   const now = new Date().toISOString();
   const result = await database.runAsync(
     `UPDATE trips
-     SET status = 'completed', completed_at = ?, updated_at = ?
+     SET status = 'completed', status_override = 'completed', completed_at = ?, updated_at = ?
      WHERE id = ? AND status = 'in_progress'`,
     now,
     now,

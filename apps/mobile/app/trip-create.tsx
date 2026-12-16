@@ -18,7 +18,7 @@ import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 
 import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
-import { createTrip, listDrivers, listTrips, updateTrip, type CreateTripInput, type DriverRecord } from '@/lib/database';
+import { createTrip, listDrivers, listTrips, updateTrip, type CreateTripInput, type DriverRecord, type TripStatus } from '@/lib/database';
 import { CURRENCY_LABELS, SUPPORTED_CURRENCIES, parseMoneyToMinorUnits, type CurrencyCode } from '@truck-desk/domain';
 import { usePreferences } from '@/lib/preferences';
 import { useAppTheme } from '@/lib/theme';
@@ -96,6 +96,8 @@ export default function TripCreateScreen() {
   const styles = createStyles(theme);
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
   const [form, setForm] = useState<CreateTripInput>(() => ({ ...emptyForm(), currencyCode: businessCurrency }));
+  const [tripStatus, setTripStatus] = useState<TripStatus>('in_progress');
+  const [originalTripStatus, setOriginalTripStatus] = useState<TripStatus>('in_progress');
   const [freightText, setFreightText] = useState('');
   const [currencyOptionsVisible, setCurrencyOptionsVisible] = useState(false);
   const [currencyTouched, setCurrencyTouched] = useState(false);
@@ -120,6 +122,8 @@ export default function TripCreateScreen() {
               return;
             }
             const currency = existingTrip.currencyCode ?? 'INR';
+            setTripStatus(existingTrip.status);
+            setOriginalTripStatus(existingTrip.status);
             setForm({
               driverId: existingTrip.driverId,
               origin: existingTrip.origin,
@@ -155,6 +159,26 @@ export default function TripCreateScreen() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  async function persistTrip(amount: number) {
+    setSaving(true);
+    try {
+      if (isEditing && tripId) {
+        await updateTrip(database, tripId, { ...form, status: tripStatus, currencyCode: selectedCurrency, agreedFreightPaise: amount });
+      } else {
+        await createTrip(database, { ...form, currencyCode: selectedCurrency, agreedFreightPaise: amount });
+      }
+      showAlert({
+        title: isEditing ? 'Trip updated' : 'Trip created',
+        message: isEditing ? 'Your trip details have been updated.' : form.tripDate > localDateString() ? 'Your trip has been scheduled.' : 'Your trip is now in progress.',
+        actions: [{ label: 'Done', onPress: () => router.back() }],
+      });
+    } catch (error) {
+      showAlert({ title: isEditing ? 'Could not update trip' : 'Could not create trip', message: error instanceof Error ? error.message : 'Please try again.' });
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleSaveTrip() {
     const amount = parseMoneyToMinorUnits(freightText, selectedCurrency);
     if (amount === null) {
@@ -166,30 +190,18 @@ export default function TripCreateScreen() {
       return;
     }
 
-    setSaving(true);
-    try {
-      if (isEditing && tripId) {
-        await updateTrip(database, tripId, { ...form, currencyCode: selectedCurrency, agreedFreightPaise: amount });
-      } else {
-        await createTrip(database, { ...form, currencyCode: selectedCurrency, agreedFreightPaise: amount });
-      }
+    if (isEditing && originalTripStatus === 'completed' && tripStatus !== 'completed') {
       showAlert({
-        title: isEditing ? 'Trip updated' : 'Trip created',
-        message: isEditing
-          ? 'Your trip details have been updated.'
-          : form.tripDate > localDateString()
-            ? 'Your trip has been scheduled.'
-            : 'Your trip is now in progress.',
-        actions: [{ label: 'Done', onPress: () => router.back() }],
+        title: 'Reopen this trip?',
+        message: 'This completed trip will return to your active trips. Its collections, expenses and driver payments will remain unchanged.',
+        actions: [
+          { label: 'Keep completed', style: 'cancel' },
+          { label: 'Reopen trip', onPress: () => { void persistTrip(amount); } },
+        ],
       });
-    } catch (error) {
-      showAlert({
-        title: isEditing ? 'Could not update trip' : 'Could not create trip',
-        message: error instanceof Error ? error.message : 'Please try again.',
-      });
-    } finally {
-      setSaving(false);
+      return;
     }
+    await persistTrip(amount);
   }
 
   return (
@@ -203,6 +215,28 @@ export default function TripCreateScreen() {
           <FormField label="FROM" value={form.origin} onChangeText={(value) => updateForm('origin', value)} placeholder="e.g. Panipat" theme={theme} />
           <FormField label="TO" value={form.destination} onChangeText={(value) => updateForm('destination', value)} placeholder="e.g. Mumbai" theme={theme} />
           <DateField label="TRIP DATE" value={form.tripDate} onChange={(value) => updateForm('tripDate', value)} />
+          {isEditing ? (
+            <View style={styles.field}>
+              <Text style={[styles.fieldLabel, { color: theme.muted }]}>TRIP STATUS</Text>
+              <View style={styles.statusOptions}>
+                {([
+                  { value: 'scheduled', label: 'Scheduled' },
+                  { value: 'in_progress', label: 'In progress' },
+                  { value: 'completed', label: 'Completed' },
+                ] as const).map((option) => {
+                  const selected = tripStatus === option.value;
+                  return (
+                    <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected }}
+                      onPress={() => setTripStatus(option.value)}
+                      style={[styles.statusOption, { backgroundColor: selected ? theme.subtle : theme.input, borderColor: selected ? theme.primary : theme.line }]}>
+                      <Text style={[styles.statusOptionText, { color: selected ? theme.primary : theme.text }]}>{option.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={[styles.formHint, { color: theme.faint }]}>Changing the trip date will not change its status.</Text>
+            </View>
+          ) : null}
           <View style={styles.field}>
             <Text style={[styles.fieldLabel, { color: theme.muted }]}>TRIP CURRENCY</Text>
             {isEditing ? (
@@ -292,6 +326,9 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   formCard: { backgroundColor: theme.surface, borderRadius: 17, borderWidth: 1, borderColor: theme.line, padding: 15, gap: 13 },
   formTitle: { color: theme.text, fontSize: 16, fontWeight: '900' },
   field: { gap: 6 },
+  statusOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  statusOption: { minHeight: 42, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderRadius: 10, paddingHorizontal: 11, flexGrow: 1 },
+  statusOptionText: { fontSize: 11, fontWeight: '800' },
   fieldLabel: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 0.5 },
   input: { minHeight: 48, borderWidth: 1, borderColor: theme.line, borderRadius: 11, paddingHorizontal: 12, color: theme.text, backgroundColor: theme.input, fontSize: 13 },
   multiline: { minHeight: 76, paddingTop: 12 },

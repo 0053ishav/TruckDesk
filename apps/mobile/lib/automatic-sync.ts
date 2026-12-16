@@ -281,7 +281,7 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     } else if (entity === 'assignment') {
       await db.runAsync('UPDATE truck_driver_assignments SET ended_at = COALESCE(ended_at, ?) WHERE id = ?', p.assigned_to ?? p.assigned_from, localId);
     } else if (entity === 'trip') {
-      await db.runAsync("UPDATE trips SET status = 'cancelled', updated_at = ? WHERE id = ?", remoteUpdatedAt, localId);
+      await db.runAsync("UPDATE trips SET status = 'cancelled', status_override = 'cancelled', updated_at = ? WHERE id = ?", remoteUpdatedAt, localId);
     }
     await saveMapping(db, workspaceId, entity, localId, p.id, remoteUpdatedAt, remoteUpdatedAt);
     await resolveAppliedConflict(db, workspaceId, entity, localId);
@@ -324,13 +324,15 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     if (!truckId || !driverId) throw new Error('A cloud trip arrived before its truck or driver. It will retry automatically.');
     await db.runAsync(
       `INSERT INTO trips (id, truck_id, driver_id, origin, destination, trip_date, agreed_freight_paise, currency_code,
-        status, notes, completed_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        status, status_override, notes, completed_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET truck_id=excluded.truck_id, driver_id=excluded.driver_id,
          origin=excluded.origin, destination=excluded.destination, trip_date=excluded.trip_date,
-         agreed_freight_paise=excluded.agreed_freight_paise, currency_code=excluded.currency_code, status=excluded.status, notes=excluded.notes,
+         agreed_freight_paise=excluded.agreed_freight_paise, currency_code=excluded.currency_code,
+         status=excluded.status, status_override=excluded.status_override, notes=excluded.notes,
          completed_at=excluded.completed_at, updated_at=excluded.updated_at`,
       localId, truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise, p.currency_code ?? 'INR',
+      p.status === 'completed' ? 'completed' : p.status === 'cancelled' ? 'cancelled' : 'in_progress',
       p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at,
     );
   } else if (entity === 'collection') {
@@ -629,7 +631,7 @@ async function uploadLocalRecords(
     if (!vehicle || !driver) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'trip', r.id, r.updated_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id, origin: r.origin, destination: r.destination,
-      start_date: r.trip_date, status: r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
+      start_date: r.trip_date, status: r.status_override ?? r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
       notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at,
     });
   }
