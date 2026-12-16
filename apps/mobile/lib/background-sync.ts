@@ -90,8 +90,12 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
       identity.userId,
       identity.workspaceId,
     );
+    const pendingInbox = await database.getFirstAsync<{ count: number }>(
+      'SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL',
+      identity.workspaceId,
+    );
 
-    return result.pendingUploads === 0
+    return result.pendingUploads === 0 && (pendingInbox?.count ?? 0) === 0
       ? BackgroundTask.BackgroundTaskResult.Success
       : BackgroundTask.BackgroundTaskResult.Failed;
   } catch (error) {
