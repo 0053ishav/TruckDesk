@@ -1950,6 +1950,12 @@ export async function restoreDeletedItem(
       );
       if (!settlement) throw new Error('Deleted settlement not found.');
 
+      const parentTrip = await transaction.getFirstAsync<{ id: string }>(
+        'SELECT id FROM trips WHERE id = (SELECT trip_id FROM driver_settlements WHERE id = ?) AND deleted_at IS NULL',
+        id,
+      );
+      if (!parentTrip) throw new Error('Restore the trip before restoring this driver settlement.');
+
       const conflict = await transaction.getFirstAsync<{ id: string }>(
         `SELECT id FROM driver_settlements
          WHERE trip_id = (SELECT trip_id FROM driver_settlements WHERE id = ?)
@@ -1973,6 +1979,36 @@ export async function restoreDeletedItem(
         settlement.deleted_at,
       );
       return;
+    }
+
+    if (type === 'payment') {
+      const payment = await transaction.getFirstAsync<{ settlement_id: string; amount_paise: number }>(
+        'SELECT settlement_id, amount_paise FROM driver_settlement_payments WHERE id = ? AND deleted_at IS NOT NULL',
+        id,
+      );
+      if (!payment) throw new Error('Deleted driver payment not found.');
+
+      const settlement = await transaction.getFirstAsync<{ amount_due_paise: number }>(
+        'SELECT amount_due_paise FROM driver_settlements WHERE id = ? AND deleted_at IS NULL AND voided_at IS NULL',
+        payment.settlement_id,
+      );
+      if (!settlement) throw new Error('Restore the trip and driver settlement before restoring this payment.');
+
+      const paid = await transaction.getFirstAsync<{ total: number }>(
+        'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? AND deleted_at IS NULL AND voided_at IS NULL',
+        payment.settlement_id,
+      );
+      if ((paid?.total ?? 0) + payment.amount_paise > settlement.amount_due_paise) {
+        throw new Error('This payment is greater than the current settlement due. Increase the due amount before restoring it.');
+      }
+    } else {
+      const parentTrip = await transaction.getFirstAsync<{ id: string }>(
+        `SELECT id FROM trips WHERE id = (
+          SELECT trip_id FROM ${type === 'collection' ? 'trip_collections' : 'trip_expenses'} WHERE id = ?
+        ) AND deleted_at IS NULL`,
+        id,
+      );
+      if (!parentTrip) throw new Error('Restore the trip before restoring this financial record.');
     }
 
     const table = type === 'collection'
