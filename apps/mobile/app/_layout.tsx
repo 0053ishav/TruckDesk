@@ -19,6 +19,8 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { PreferencesProvider } from "@/lib/preferences";
 import { getSupabaseClient } from "@/lib/supabase";
 import { runAutomaticWorkspaceSync } from "@/lib/automatic-sync";
+import { configureBackgroundSync, clearBackgroundSync } from "@/lib/background-sync";
+import "@/lib/background-sync";
 import { WorkspaceBindingConflictError } from "@/lib/sync-inbox";
 
 export { ErrorBoundary } from "expo-router";
@@ -196,6 +198,27 @@ function RootLayoutNav() {
   const retryAttempt = useRef(0);
   const retrySync = useRef<() => void>(() => {});
   const [syncIssue, setSyncIssue] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isLoading) return;
+
+    if (!session || hasWorkspace === false) {
+      void clearBackgroundSync().catch((error) => {
+        console.warn("Could not clear Truck Desk background sync registration:", error);
+      });
+      return;
+    }
+
+    if (session && hasWorkspace === true && workspaceId) {
+      void configureBackgroundSync({
+        userId: session.user.id,
+        workspaceId,
+      }).catch((error) => {
+        // Foreground sync remains available if the OS restricts background work.
+        console.warn("Could not register Truck Desk background sync:", error);
+      });
+    }
+  }, [hasWorkspace, isLoading, session?.user.id, workspaceId]);
 
   const runSync = useCallback(async () => {
     if (!session || !workspaceId || syncRunning.current) return;
