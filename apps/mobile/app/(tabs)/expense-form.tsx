@@ -75,10 +75,8 @@ export default function ExpenseFormScreen() {
   const [loadError, setLoadError] = useState('');
 
   const refresh = useCallback(async () => {
-    const [tripRecords, expenseRecords] = await Promise.all([
-      listTrips(database),
-      listTripExpenses(database),
-    ]);
+    const tripRecords = await listTrips(database);
+    const expenseRecords = params.expenseId ? await listTripExpenses(database) : [];
     setTrips(tripRecords);
     setTripId((current) => current && tripRecords.some((trip) => trip.id === current)
       ? current
@@ -101,15 +99,25 @@ export default function ExpenseFormScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    if (!params.expenseId) {
+      setTripId(params.tripId ?? '');
+      setTripSearch('');
+      setTripStatusFilter('all');
+      setAmount('');
+      setCategory('diesel');
+      setExpenseDate(localDateString());
+      setNote('');
+    }
+    setLoadError('');
     setLoading(true);
     refresh()
       .then(() => { if (active) setLoadError(''); })
-      .catch((error: unknown) => {
-        if (active) setLoadError(error instanceof Error ? error.message : 'Could not load expense details.');
+      .catch(() => {
+        if (active) setLoadError('We couldn’t load the expense details. Please try again.');
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [refresh]));
+  }, [refresh, params.expenseId, params.tripId]));
 
   const selectedTrip = trips.find((trip) => trip.id === tripId) ?? null;
   const filteredTrips = trips.filter((trip) => {
@@ -138,8 +146,8 @@ export default function ExpenseFormScreen() {
         message: 'The trip expense has been recorded.',
         actions: [{ label: 'Okay', onPress: () => router.back() }],
       });
-    } catch (error) {
-      showAlert({ title: 'Could not save expense', message: error instanceof Error ? error.message : 'Please try again.' });
+    } catch {
+      showAlert({ title: 'Could not save expense', message: 'We couldn’t save this expense. Please try again.' });
     } finally {
       setSaving(false);
     }
