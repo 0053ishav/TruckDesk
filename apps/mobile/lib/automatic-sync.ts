@@ -102,6 +102,53 @@ async function resolveAppliedConflict(
   );
 }
 
+const LOCAL_TABLE_FOR_ENTITY: Record<Entity, string> = {
+  vehicle: 'trucks', driver: 'drivers', assignment: 'truck_driver_assignments',
+  trip: 'trips', collection: 'trip_collections', expense: 'trip_expenses',
+  settlement: 'driver_settlements', payment: 'driver_settlement_payments',
+};
+
+/**
+ * Detect a two-device edit before an incoming cloud row overwrites the local
+ * copy. The change-feed pull runs before uploads, so upload-only detection is
+ * too late for the normal online path.
+ */
+async function preserveIncomingConcurrentEdit(
+  db: any,
+  workspaceId: string,
+  entity: Entity,
+  localId: string,
+  mapping: Mapping | null,
+  remoteUpdatedAt: string,
+  remotePayload: Record<string, any>,
+  isDelete: boolean,
+): Promise<void> {
+  if (!mapping) return;
+  const local = await db.getFirstAsync(
+    `SELECT * FROM ${LOCAL_TABLE_FOR_ENTITY[entity]} WHERE id = ?`,
+    localId,
+  );
+  if (!local) return;
+
+  const localUpdatedAt = entity === 'assignment'
+    ? (dateOnly(local.ended_at ?? local.assigned_at) ?? local.assigned_at)
+    : entity === 'payment'
+      ? String(local.voided_at ?? local.created_at)
+      : String(local.updated_at ?? local.created_at);
+  const localChanged = localUpdatedAt !== mapping.last_local_updated_at;
+  const remoteChanged = isDelete || remoteUpdatedAt !== mapping.last_remote_updated_at;
+  if (!localChanged || !remoteChanged) return;
+
+  await db.runAsync(
+    `INSERT OR IGNORE INTO sync_conflicts (
+       workspace_id, entity_type, record_id, local_updated_at, remote_updated_at,
+       local_payload_json, remote_payload_json, detected_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    workspaceId, entity, localId, localUpdatedAt, remoteUpdatedAt,
+    JSON.stringify(local), JSON.stringify(remotePayload), new Date().toISOString(),
+  );
+}
+
 async function legacyLocalIdForRemote(db: any, entity: Entity, remoteId: string): Promise<string | null> {
   const lookup: Partial<Record<Entity, { table: string; localColumn: string }>> = {
     vehicle: { table: 'cloud_backup_records', localColumn: 'local_id' },
@@ -217,6 +264,10 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
   const localId = existingMapping?.local_id ?? legacyLocalId ?? await matchOrUseRemoteId(db, entity, p, workspaceId);
   const remoteUpdatedAt = String(p.updated_at ?? p.created_at ?? p.assigned_from ?? change.revision);
   let localUpdatedAt = remoteUpdatedAt;
+
+  await preserveIncomingConcurrentEdit(
+    db, workspaceId, entity, localId, existingMapping, remoteUpdatedAt, p, change.operation === 'DELETE',
+  );
 
   if (change.operation === 'DELETE') {
     if (entity === 'collection' || entity === 'expense' || entity === 'settlement' || entity === 'payment') {
