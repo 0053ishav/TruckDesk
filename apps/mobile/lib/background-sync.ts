@@ -4,6 +4,7 @@ import * as SecureStore from 'expo-secure-store';
 import * as SQLite from 'expo-sqlite';
 import { Platform } from 'react-native';
 import { getClerkInstance } from '@clerk/expo';
+import { tokenCache } from '@clerk/expo/token-cache';
 import { env } from '@/config/env';
 import { getAccountDatabaseName } from '@/lib/account-database';
 import { initializeDatabase } from '@/lib/database';
@@ -53,7 +54,11 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
     const identity = readIdentity(await SecureStore.getItemAsync(IDENTITY_KEY));
     if (!identity) return BackgroundTask.BackgroundTaskResult.Success;
 
-    const clerk = getClerkInstance();
+    const clerk = getClerkInstance({
+      publishableKey: env.clerkPublishableKey,
+      tokenCache,
+    });
+    if (!clerk.loaded) await clerk.load();
     const session = clerk.session;
     if (!session || session.userId !== identity.userId) {
       return BackgroundTask.BackgroundTaskResult.Failed;
@@ -62,7 +67,10 @@ TaskManager.defineTask(BACKGROUND_SYNC_TASK, async () => {
     // Fetch a fresh Clerk token for every Supabase request. Re-check the
     // account each time so an account switch cannot leak one account's rows.
     setSupabaseAccessTokenProvider(async () => {
-      const activeSession = getClerkInstance().session;
+      const activeSession = getClerkInstance({
+        publishableKey: env.clerkPublishableKey,
+        tokenCache,
+      }).session;
       if (!activeSession || activeSession.userId !== identity.userId) return null;
       return activeSession.getToken();
     });
