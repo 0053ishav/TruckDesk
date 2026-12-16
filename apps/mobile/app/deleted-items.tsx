@@ -1,0 +1,148 @@
+import { useCallback, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSQLiteContext } from 'expo-sqlite';
+import { formatMoney } from '@truck-desk/domain';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAuth } from '@/lib/auth';
+import { useAppTheme } from '@/lib/theme';
+import { listDeletedItems, restoreDeletedItem, type DeletedItemRecord, type DeletedItemType } from '@/lib/database';
+
+const LABELS: Record<DeletedItemType, string> = {
+  trip: 'Trip', collection: 'Collection', expense: 'Expense',
+  settlement: 'Driver settlement', payment: 'Driver payment',
+};
+function formatDeletedDate(value: string) {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString('en-IN', {
+    day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+  });
+}
+export default function DeletedItemsScreen() {
+  const database = useSQLiteContext();
+  const { isWorkspaceOwner } = useAuth();
+  const { showAlert } = useAppAlert();
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
+  const [items, setItems] = useState<DeletedItemRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const refresh = useCallback(async () => setItems(await listDeletedItems(database)), [database]);
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true);
+    listDeletedItems(database).then((rows) => {
+      if (active) { setItems(rows); setError(''); }
+    }).catch(() => {
+      if (active) setError('Could not load Deleted Items. Please try again.');
+    }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [database]));
+  function confirmRestore(item: DeletedItemRecord) {
+    showAlert({
+      title: item.type === 'trip' ? 'Restore this trip?' : item.type === 'settlement' ? 'Restore this settlement?' : 'Restore this record?',
+      message: item.type === 'trip'
+        ? 'The trip and linked records deleted with it will return to active records.'
+        : item.type === 'settlement'
+          ? 'The settlement and its payment history will return to the trip.'
+          : 'This record will return to active totals and history.',
+      actions: [
+        { label: 'Cancel', style: 'cancel' },
+        { label: 'Restore', onPress: () => {
+          setRestoringId(item.id);
+          void restoreDeletedItem(database, item.type, item.id).then(async () => {
+            await refresh();
+            showAlert({ title: 'Record restored', message: 'The record is back in your Truck Desk records.' });
+          }).catch((reason: unknown) => {
+            showAlert({ title: 'Could not restore record', message: reason instanceof Error ? reason.message : 'Please try again.' });
+          }).finally(() => setRestoringId(null));
+        }},
+      ],
+    });
+  }
+  if (!isWorkspaceOwner) {
+    return (
+      <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
+        <View style={styles.content}>
+          <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="ACCOUNT" title="Deleted Items" />
+          <Text style={styles.muted}>Only the workspace owner can restore deleted records.</Text>
+        </View>
+      </SafeAreaView>
+    );
+  }
+  return (
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
+      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="RECORD MANAGEMENT" title="Deleted Items"
+          subtitle="Restore trips and financial records you removed by mistake." />
+        <View style={styles.infoCard}>
+          <SymbolView name={{ ios: 'clock.arrow.circlepath', android: 'history', web: 'history' }} tintColor={theme.primary} size={20} />
+          <Text style={styles.infoText}>Deleted records stay here until restored. They are excluded from active totals and reports.</Text>
+        </View>
+        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {loading ? (
+          <View style={styles.state}><ActivityIndicator color={theme.primary} /><Text style={styles.muted}>Loading deleted records…</Text></View>
+        ) : items.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyIcon}><SymbolView name={{ ios: 'trash.slash', android: 'delete_outline', web: 'delete_outline' }} tintColor={theme.muted} size={25} /></View>
+            <Text style={styles.emptyTitle}>Nothing deleted</Text>
+            <Text style={styles.muted}>Records you delete will appear here, ready to restore.</Text>
+          </View>
+        ) : (
+          <>
+            <View style={styles.countRow}><Text style={styles.sectionTitle}>Recently deleted</Text><Text style={styles.count}>{items.length} {items.length === 1 ? 'record' : 'records'}</Text></View>
+            {items.map((item) => (
+              <View key={item.type + ':' + item.id} style={styles.itemCard}>
+                <View style={styles.itemTop}>
+                  <View style={styles.typePill}><Text style={styles.typeText}>{LABELS[item.type]}</Text></View>
+                  <Text style={styles.deletedDate}>{formatDeletedDate(item.deletedAt)}</Text>
+                </View>
+                <Text style={styles.itemTitle}>{item.title}</Text>
+                <Text style={styles.itemSubtitle}>{item.subtitle}</Text>
+                <View style={styles.itemBottom}>
+                  <View style={styles.amountBlock}>
+                    {item.amountPaise !== null ? <Text style={styles.amount}>{formatMoney(item.amountPaise, item.currencyCode)}</Text> : null}
+                    {item.type === 'trip' || item.type === 'settlement' ? <Text style={styles.linkedText}>{item.linkedCount} linked {item.linkedCount === 1 ? 'record' : 'records'}</Text> : null}
+                  </View>
+                  <Pressable accessibilityRole="button" disabled={restoringId === item.id} onPress={() => confirmRestore(item)}
+                    style={[styles.restoreButton, restoringId === item.id && styles.disabled]}>
+                    <SymbolView name={{ ios: 'arrow.uturn.backward', android: 'restore', web: 'restore' }} tintColor={theme.primaryText} size={15} />
+                    <Text style={styles.restoreText}>{restoringId === item.id ? 'Restoring…' : 'Restore'}</Text>
+                  </Pressable>
+                </View>
+              </View>
+            ))}
+          </>
+        )}
+        <Pressable accessibilityRole="button" onPress={() => router.replace('/(tabs)/settings')} style={styles.backLink}>
+          <Text style={styles.backLinkText}>Back to Settings</Text>
+        </Pressable>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+function createStyles(theme: ReturnType<typeof useAppTheme>) {
+  return StyleSheet.create({
+    screen: { flex: 1 }, content: { padding: 20, paddingTop: 22, paddingBottom: 42, gap: 13 },
+    infoCard: { borderRadius: 14, padding: 13, backgroundColor: theme.subtle, flexDirection: 'row', alignItems: 'center', gap: 10 },
+    infoText: { flex: 1, color: theme.muted, fontSize: 11, lineHeight: 17 }, state: { padding: 30, alignItems: 'center', gap: 10 },
+    muted: { color: theme.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' }, error: { color: theme.danger, fontSize: 12 },
+    countRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { color: theme.text, fontSize: 15, fontWeight: '900' },
+    count: { color: theme.muted, fontSize: 11, fontWeight: '700' }, itemCard: { borderRadius: 15, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, padding: 14, gap: 8 },
+    itemTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, typePill: { backgroundColor: theme.subtle, borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5 },
+    typeText: { color: theme.primary, fontSize: 9, fontWeight: '900' }, deletedDate: { color: theme.faint, fontSize: 9 },
+    itemTitle: { color: theme.heading, fontSize: 14, fontWeight: '900' }, itemSubtitle: { color: theme.muted, fontSize: 11, lineHeight: 16 },
+    itemBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 3 }, amountBlock: { flex: 1, gap: 3 },
+    amount: { color: theme.text, fontSize: 14, fontWeight: '900' }, linkedText: { color: theme.faint, fontSize: 10 },
+    restoreButton: { minHeight: 40, borderRadius: 10, paddingHorizontal: 13, backgroundColor: theme.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 7 },
+    restoreText: { color: theme.primaryText, fontSize: 11, fontWeight: '900' }, disabled: { opacity: 0.55 },
+    emptyCard: { borderRadius: 16, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, padding: 24, alignItems: 'center', gap: 9 },
+    emptyIcon: { width: 48, height: 48, borderRadius: 15, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
+    emptyTitle: { color: theme.text, fontSize: 15, fontWeight: '900' }, backLink: { alignItems: 'center', paddingVertical: 12 },
+    backLinkText: { color: theme.primary, fontSize: 11, fontWeight: '800' },
+  });
+}
