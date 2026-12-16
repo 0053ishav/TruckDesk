@@ -2076,13 +2076,19 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
     }
     await database.execAsync('PRAGMA user_version = 8;');
     await seedTruckAndDriver(database);
-    const tripId = await createTrip(database, {
-      origin: 'Panipat',
-      destination: 'Delhi',
-      tripDate: '2026-12-07',
-      agreedFreightPaise: 125000,
-      notes: '',
-    });
+    const truck = await database.getFirstAsync('SELECT id FROM trucks LIMIT 1');
+    const driver = await database.getFirstAsync('SELECT id FROM drivers LIMIT 1');
+    assert.ok(truck?.id);
+    assert.ok(driver?.id);
+    const tripId = 'migration-trip';
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, notes, completed_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', '', NULL, ?, ?)`,
+      tripId, truck.id, driver.id, 'Panipat', 'Delhi', '2026-12-07',
+      125000, '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
+    );
     const settlementId = await saveDriverSettlement(database, tripId, {
       amountDuePaise: 800000,
       note: 'Agreed driver payment',
