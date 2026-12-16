@@ -1381,7 +1381,7 @@ export async function updateTripCollection(
   const result = await database.runAsync(
     `UPDATE trip_collections
      SET amount_paise = ?, collection_type = ?, collected_at = ?, note = ?, updated_at = ?
-     WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+     WHERE id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     input.amountPaise,
     input.collectionType,
     collectionDate,
@@ -1513,7 +1513,7 @@ export async function updateTripExpense(
   const result = await database.runAsync(
     `UPDATE trip_expenses
      SET amount_paise = ?, category = ?, incurred_at = ?, note = ?, updated_at = ?
-     WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+     WHERE id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     input.amountPaise,
     input.category,
     input.expenseDate.trim(),
@@ -1530,7 +1530,6 @@ export async function deleteTripExpense(
   database: SQLiteDatabase,
   expenseId: string,
 ): Promise<void> {
-  const hasVoids = await supportsFinancialVoidFields(database);
   const now = new Date().toISOString();
   const result = await database.runAsync(
     'UPDATE trip_expenses SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND voided_at IS NULL',
@@ -1628,7 +1627,7 @@ export async function saveDriverSettlement(
   await assertTripExists(database, tripId);
   const hasVoids = await supportsFinancialVoidFields(database);
   const existing = await database.getFirstAsync<{ id: string }>(
-    `SELECT id FROM driver_settlements WHERE trip_id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+    `SELECT id FROM driver_settlements WHERE trip_id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     tripId,
   );
   const now = new Date().toISOString();
@@ -1672,7 +1671,7 @@ export async function createDriverSettlementPayment(
   }
   const hasVoids = await supportsFinancialVoidFields(database);
   const settlement = await database.getFirstAsync<{ id: string; amountDuePaise: number }>(
-    `SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+    `SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     settlementId,
   );
   if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
