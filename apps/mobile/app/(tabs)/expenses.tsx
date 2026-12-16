@@ -139,14 +139,14 @@ export default function ExpensesScreen() {
   function confirmDelete(expense: TripExpenseRecord) {
     showAlert({
       title: 'Delete this expense?',
-      message: `${CATEGORY_LABELS[expense.category]} · ${formatMoney(expense.amountPaise, selectedTrip?.currencyCode ?? 'INR')} will be permanently deleted from this trip.`,
+      message: `${CATEGORY_LABELS[expense.category]} · ${formatMoney(expense.amountPaise, selectedTrip?.currencyCode ?? 'INR')} will be moved to Deleted Items. You can restore it later.`,
       actions: [
         { label: 'Keep expense', style: 'cancel' },
         {
           label: 'Delete',
           style: 'destructive',
           onPress: () => {
-            void deleteTripExpense(database, expense.id).then(refresh).catch((error: unknown) =>
+            void deleteTripExpense(database, expense.id).then(async () => { await refresh(); showAlert({ title: 'Expense moved to Deleted Items', message: 'You can restore it from Settings → Deleted Items.' }); }).catch((error: unknown) =>
               showAlert({
                 title: 'Could not delete expense',
                 message: error instanceof Error ? error.message : 'Please try again.',
