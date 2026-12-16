@@ -403,13 +403,23 @@ export function TripCard({
       ) : (
         <Text style={[styles.noCollections, themed.noCollections]}>No freight collections recorded yet.</Text>
       )}
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => setShowCollectionForm((visible) => !visible)}
-        style={[styles.collectionToggle, themed.collectionToggle]}
-      >
-        <Text style={[styles.collectionToggleText, themed.collectionToggleText]}>{showCollectionForm ? 'Close collection form' : '+ Record collection'}</Text>
-      </Pressable>
+      <View style={styles.tripActionRow}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => setShowCollectionForm((visible) => !visible)}
+          style={[styles.collectionToggle, styles.tripActionButton, themed.collectionToggle]}
+        >
+          <Text style={[styles.collectionToggleText, themed.collectionToggleText]}>{showCollectionForm ? 'Close collection form' : '+ Record collection'}</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add expense to this trip"
+          onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: trip.id } })}
+          style={[styles.collectionToggle, styles.tripActionButton, { backgroundColor: theme.primary }]}
+        >
+          <Text style={[styles.collectionToggleText, { color: theme.primaryText }]}>+ Add expense</Text>
+        </Pressable>
+      </View>
       {showCollectionForm ? (
         <View style={[styles.collectionForm, themed.collectionForm]}>
           <Text style={[styles.formTitle, themed.formTitle]}>New freight collection</Text>
@@ -910,6 +920,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   collectionNote: { color: theme.muted, fontSize: 10 },
   collectionAmount: { color: theme.success, fontSize: 12, fontWeight: '900' },
   noCollections: { color: theme.faint, fontSize: 10, paddingVertical: 2 },
+  tripActionRow: { flexDirection: 'row', gap: 8 },
+  tripActionButton: { flex: 1 },
   collectionToggle: { minHeight: 44, justifyContent: 'center', backgroundColor: theme.subtle, borderRadius: 10, paddingVertical: 11, alignItems: 'center' },
   collectionToggleText: { color: theme.primary, fontSize: 11, fontWeight: '900' },
   collectionForm: { backgroundColor: theme.subtle, borderRadius: 12, borderWidth: 1, borderColor: theme.line, padding: 12, gap: 11 },
