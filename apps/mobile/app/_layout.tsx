@@ -4,8 +4,7 @@ import { useFonts } from "expo-font";
 import { StatusBar } from "expo-status-bar";
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname, router } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
-import * as SQLite from "expo-sqlite";
-import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
+import * as SQLite, { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
 import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
 import "react-native-reanimated";
@@ -20,7 +19,6 @@ import { PreferencesProvider } from "@/lib/preferences";
 import { getSupabaseClient } from "@/lib/supabase";
 import { runAutomaticWorkspaceSync } from "@/lib/automatic-sync";
 import { configureBackgroundSync, clearBackgroundSync } from "@/lib/background-sync";
-import "@/lib/background-sync";
 import { WorkspaceBindingConflictError } from "@/lib/sync-inbox";
 
 export { ErrorBoundary } from "expo-router";
@@ -31,7 +29,6 @@ SplashScreen.preventAutoHideAsync();
 type DatabaseSelection = {
   identity: string;
   databaseName: string;
-  legacyDataNeedsRecovery: boolean;
 };
 
 /**
@@ -47,7 +44,7 @@ async function selectAccountDatabase(userId: string | null, identity: string): P
     env.clerkPublishableKey,
   );
   if (!userId) {
-    return { identity, databaseName: scopedName, legacyDataNeedsRecovery: false };
+    return { identity, databaseName: scopedName };
   }
 
   let legacy: SQLite.SQLiteDatabase | null = null;
@@ -58,28 +55,14 @@ async function selectAccountDatabase(userId: string | null, identity: string): P
     ).catch(() => null);
 
     if (state?.user_id === userId) {
-      return { identity, databaseName: "truck-desk.db", legacyDataNeedsRecovery: false };
+      return { identity, databaseName: "truck-desk.db" };
     }
 
-    const tables = await legacy.getAllAsync<{ name: string }>(
-      "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (" +
-      "'trucks','drivers','truck_driver_assignments','trips','trip_collections'," +
-      "'trip_expenses','driver_settlements','driver_settlement_payments')",
-    );
-    let legacyRows = 0;
-    for (const { name } of tables) {
-      const row = await legacy.getFirstAsync<{ count: number }>(`SELECT COUNT(*) AS count FROM ${name}`);
-      legacyRows += row?.count ?? 0;
-    }
-    return {
-      identity,
-      databaseName: scopedName,
-      legacyDataNeedsRecovery: legacyRows > 0,
-    };
+    return { identity, databaseName: scopedName };
   } catch {
     // If ownership cannot be proven, fail closed: never attach the legacy DB
     // to a new account. Keep the old file intact for a later recovery flow.
-    return { identity, databaseName: scopedName, legacyDataNeedsRecovery: true };
+    return { identity, databaseName: scopedName };
   } finally {
     await legacy?.closeAsync().catch(() => {});
   }
@@ -131,7 +114,6 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
 
   useEffect(() => {
     let active = true;
-    setSelection(null);
     if (isLoading) return () => { active = false; };
 
     void selectAccountDatabase(session?.user.id ?? null, identity).then((next) => {
@@ -155,27 +137,8 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
       databaseName={selection.databaseName}
       onInit={initializeDatabase}
     >
-      <DatabaseWarnings legacyDataNeedsRecovery={selection.legacyDataNeedsRecovery}>
-        {children}
-      </DatabaseWarnings>
-    </SQLiteProvider>
-  );
-}
-
-function DatabaseWarnings({ children, legacyDataNeedsRecovery }: PropsWithChildren<{ legacyDataNeedsRecovery: boolean }>) {
-  // The warning is passed through context-free composition by rendering it
-  // above navigation; account data remains isolated in its own SQLite file.
-  return (
-    <View style={{ flex: 1 }}>
-      {legacyDataNeedsRecovery ? (
-        <View style={{ paddingHorizontal: 14, paddingVertical: 9, backgroundColor: "#FFF4E5", borderBottomWidth: 1, borderBottomColor: "#F0D7B5" }}>
-          <Text style={{ color: "#754719", fontSize: 11, lineHeight: 16, fontWeight: "700" }}>
-            Older local records are safely isolated. Their account ownership must be verified before they can be restored or synced.
-          </Text>
-        </View>
-      ) : null}
       {children}
-    </View>
+    </SQLiteProvider>
   );
 }
 
@@ -218,7 +181,7 @@ function RootLayoutNav() {
         console.warn("Could not register Truck Desk background sync:", error);
       });
     }
-  }, [hasWorkspace, isLoading, session?.user.id, workspaceId]);
+  }, [hasWorkspace, isLoading, session, workspaceId]);
 
   const runSync = useCallback(async () => {
     if (!session || !workspaceId || syncRunning.current) return;
