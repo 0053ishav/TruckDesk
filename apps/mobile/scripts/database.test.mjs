@@ -33,6 +33,11 @@ import {
   saveDriverSettlement,
   updateTripExpense,
   deleteTripExpense,
+  softDeleteTrip,
+  softDeleteDriverSettlement,
+  restoreDeletedItem,
+  listDeletedItems,
+  createTripCollection,
   listTripExpenses,
   completeTrip,
   createDriver,
@@ -3377,4 +3382,56 @@ test('cloud vehicle archive and restore state is mirrored locally and included i
   } finally {
     database.close();
   }
+});
+
+
+test('recoverable trip deletion restores linked financial records as a group', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await saveTruckDriverProfile(database, { registrationNumber: 'HR01AB1234', nickname: '', truckNotes: '', driverName: 'Test Driver', driverPhone: '', driverNotes: '' });
+    const tripId = await createTrip(database, { origin: 'Delhi', destination: 'Jaipur', tripDate: '2026-12-16', agreedFreightPaise: 100000, currencyCode: 'INR', notes: '' });
+    const collectionId = await createTripCollection(database, tripId, { amountPaise: 25000, collectionType: 'advance', collectionDate: '2026-12-16', note: '' });
+    const expenseId = await createTripExpense(database, tripId, { amountPaise: 5000, category: 'diesel', expenseDate: '2026-12-16', note: '' });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 20000, note: '' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, { amountPaise: 5000, paidDate: '2026-12-16', note: '' });
+    await softDeleteTrip(database, tripId);
+    assert.equal((await listTrips(database)).some((r) => r.id === tripId), false);
+    assert.equal((await listTripCollections(database)).some((r) => r.id === collectionId), false);
+    assert.equal((await listTripExpenses(database)).some((r) => r.id === expenseId), false);
+    assert.equal((await listDriverSettlements(database)).some((r) => r.id === settlementId), false);
+    assert.equal((await listDriverSettlementPayments(database)).some((r) => r.id === paymentId), false);
+    const deleted = await listDeletedItems(database);
+    assert.equal(deleted.length, 1);
+    assert.equal(deleted[0].type, 'trip');
+    assert.equal(deleted[0].linkedCount, 4);
+    await restoreDeletedItem(database, 'trip', tripId);
+    assert.equal((await listTrips(database)).some((r) => r.id === tripId), true);
+    assert.equal((await listTripCollections(database)).some((r) => r.id === collectionId), true);
+    assert.equal((await listTripExpenses(database)).some((r) => r.id === expenseId), true);
+    assert.equal((await listDriverSettlements(database)).some((r) => r.id === settlementId), true);
+    assert.equal((await listDriverSettlementPayments(database)).some((r) => r.id === paymentId), true);
+    assert.equal((await listDeletedItems(database)).length, 0);
+  } finally { database.close(); }
+});
+
+test('deleting a settlement keeps its recorded payment history recoverable', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await saveTruckDriverProfile(database, { registrationNumber: 'HR02CD5678', nickname: '', truckNotes: '', driverName: 'Test Driver', driverPhone: '', driverNotes: '' });
+    const tripId = await createTrip(database, { origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-16', agreedFreightPaise: 90000, currencyCode: 'INR', notes: '' });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 30000, note: '' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, { amountPaise: 10000, paidDate: '2026-12-16', note: 'Cash' });
+    await softDeleteDriverSettlement(database, settlementId);
+    assert.equal((await listDriverSettlements(database)).length, 0);
+    assert.equal((await listDriverSettlementPayments(database)).length, 0);
+    const deleted = await listDeletedItems(database);
+    assert.equal(deleted.length, 1);
+    assert.equal(deleted[0].type, 'settlement');
+    assert.equal(deleted[0].linkedCount, 1);
+    await restoreDeletedItem(database, 'settlement', settlementId);
+    assert.equal((await listDriverSettlements(database)).length, 1);
+    assert.equal((await listDriverSettlementPayments(database)).some((r) => r.id === paymentId), true);
+  } finally { database.close(); }
 });
