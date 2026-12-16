@@ -133,8 +133,11 @@ export default function ExpenseFormScreen() {
     try {
       if (params.expenseId) await updateTripExpense(database, params.expenseId, input);
       else await createTripExpense(database, selectedTrip.id, input);
-      showAlert({ title: 'Expense saved', message: 'The trip expense has been recorded.' });
-      router.back();
+      showAlert({
+        title: 'Expense saved',
+        message: 'The trip expense has been recorded.',
+        actions: [{ label: 'Okay', onPress: () => router.back() }],
+      });
     } catch (error) {
       showAlert({ title: 'Could not save expense', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
