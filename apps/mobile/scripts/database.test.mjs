@@ -1926,13 +1926,19 @@ test('trip expense cloud backup is idempotent, keeps voids, and pauses after loc
   try {
     await initializeDatabase(database);
     await seedTruckAndDriver(database);
-    const tripId = await createTrip(database, {
-      origin: 'Panipat',
-      destination: 'Delhi',
-      tripDate: '2026-12-07',
-      agreedFreightPaise: 125000,
-      notes: '',
-    });
+    const truck = await database.getFirstAsync('SELECT id FROM trucks LIMIT 1');
+    const driver = await database.getFirstAsync('SELECT id FROM drivers LIMIT 1');
+    assert.ok(truck?.id);
+    assert.ok(driver?.id);
+    const tripId = 'migration-trip';
+    await database.runAsync(
+      `INSERT INTO trips (
+        id, truck_id, driver_id, origin, destination, trip_date,
+        agreed_freight_paise, status, notes, completed_at, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, 'in_progress', '', NULL, ?, ?)`,
+      tripId, truck.id, driver.id, 'Panipat', 'Delhi', '2026-12-07',
+      125000, '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
+    );
     const expenseId = await createTripExpense(database, tripId, {
       amountPaise: 500000,
       category: 'diesel',
