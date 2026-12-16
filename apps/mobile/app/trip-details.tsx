@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
@@ -150,6 +150,10 @@ export default function TripDetailsScreen() {
             <Text style={styles.loadingText}>This trip may have been removed or is no longer available.</Text>
           </View>
         ) : (
+          <>
+          <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: '/trip-create', params: { tripId: trip.id } })} style={styles.editButton}>
+            <Text style={styles.editButtonText}>Edit trip details</Text>
+          </Pressable>
           <TripCard
             trip={trip}
             tripNumber={tripNumber}
@@ -164,6 +168,7 @@ export default function TripDetailsScreen() {
             onSaveSettlement={handleSaveSettlement}
             onAddSettlementPayment={handleAddSettlementPayment}
           />
+          </>
         )}
         </ScrollView>
       </KeyboardAvoidingView>
@@ -179,6 +184,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   eyebrow: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
   title: { color: theme.heading, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
   loading: { padding: 30, alignItems: 'center', gap: 10 },
+  editButton: { minHeight: 44, justifyContent: 'center', alignItems: 'center', borderRadius: 11, borderWidth: 1, borderColor: theme.primary, backgroundColor: theme.surface },
+  editButtonText: { color: theme.primary, fontSize: 12, fontWeight: '900' },
   loadingText: { color: theme.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' },
   errorText: { color: theme.danger, fontSize: 12, lineHeight: 18 },
   emptyCard: { backgroundColor: theme.surface, borderRadius: 16, padding: 22, alignItems: 'center', gap: 8 },

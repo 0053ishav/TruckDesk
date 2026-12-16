@@ -1143,6 +1143,62 @@ export async function createTrip(
   return id;
 }
 
+export async function updateTrip(
+  database: SQLiteDatabase,
+  tripId: string,
+  input: CreateTripInput,
+): Promise<void> {
+  const origin = input.origin.trim();
+  const destination = input.destination.trim();
+  const tripDate = input.tripDate.trim();
+
+  if (!origin) throw new Error('Enter the trip origin.');
+  if (!destination) throw new Error('Enter the trip destination.');
+  const parsedTripDate = new Date(`${tripDate}T00:00:00.000Z`);
+  if (
+    !/^\d{4}-\d{2}-\d{2}$/.test(tripDate) ||
+    Number.isNaN(parsedTripDate.getTime()) ||
+    parsedTripDate.toISOString().slice(0, 10) !== tripDate
+  ) {
+    throw new Error('Enter a valid trip date.');
+  }
+  if (!Number.isSafeInteger(input.agreedFreightPaise) || input.agreedFreightPaise < 0) {
+    throw new Error('Enter a valid freight amount.');
+  }
+
+  const existingTrip = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM trips WHERE id = ?',
+    tripId,
+  );
+  if (!existingTrip) throw new Error('Trip not found. Refresh the trip list and try again.');
+
+  const driverId = input.driverId?.trim();
+  if (!driverId) throw new Error('Choose a driver saved in the truck profile.');
+  const selectedDriver = await database.getFirstAsync<{ id: string }>(
+    'SELECT id FROM drivers WHERE id = ?',
+    driverId,
+  );
+  if (!selectedDriver) throw new Error('Choose a driver saved in the truck profile.');
+
+  const result = await database.runAsync(
+    `UPDATE trips
+     SET driver_id = ?, origin = ?, destination = ?, trip_date = ?,
+         agreed_freight_paise = ?, notes = ?, updated_at = ?
+     WHERE id = ?`,
+    driverId,
+    origin,
+    destination,
+    tripDate,
+    input.agreedFreightPaise,
+    input.notes.trim() || null,
+    new Date().toISOString(),
+    tripId,
+  );
+  if (result.changes === 0) {
+    throw new Error('Trip was not updated. Refresh the trip list and try again.');
+  }
+}
+
 export async function completeTrip(
   database: SQLiteDatabase,
   tripId: string,
