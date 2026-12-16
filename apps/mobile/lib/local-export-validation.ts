@@ -183,14 +183,14 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     if (!['advance', 'subsequent'].includes(row.collection_type as string)) fail(`tripCollections[${i}].collection_type is invalid.`);
   });
   expenses.forEach((row, i) => {
-    validateCommon(row, `tripExpenses[${i}]`, { text: ['trip_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: hasFinancialVoids ? ['voided_at'] : [] });
+    validateCommon(row, `tripExpenses[${i}]`, { text: ['trip_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: [...(hasFinancialVoids ? ['voided_at'] : []), ...(hasRecoverableDeletion ? ['deleted_at'] : [])] });
     date(row.incurred_at, `tripExpenses[${i}].incurred_at`);
     money(row.amount_paise, `tripExpenses[${i}].amount_paise`, false);
     if (!tripIds.has(row.trip_id as string)) fail(`tripExpenses[${i}] references a missing trip.`);
     if (!['diesel', 'toll', 'driver_allowance', 'food', 'loading_unloading', 'repair_maintenance', 'other'].includes(row.category as string)) fail(`tripExpenses[${i}].category is invalid.`);
   });
   settlements.forEach((row, i) => {
-    validateCommon(row, `driverSettlements[${i}]`, { text: ['trip_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: hasFinancialVoids ? ['voided_at'] : [] });
+    validateCommon(row, `driverSettlements[${i}]`, { text: ['trip_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at', 'updated_at'], nullableTimestamps: [...(hasFinancialVoids ? ['voided_at'] : []), ...(hasRecoverableDeletion ? ['deleted_at'] : [])] });
     money(row.amount_due_paise, `driverSettlements[${i}].amount_due_paise`, true);
     if (!tripIds.has(row.trip_id as string)) fail(`driverSettlements[${i}] references a missing trip.`);
     if ((!hasFinancialVoids || !row.voided_at) && (!hasRecoverableDeletion || !row.deleted_at)) {
@@ -200,7 +200,7 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
   });
   const paymentTotals = new Map<string, number>();
   payments.forEach((row, i) => {
-    validateCommon(row, `driverSettlementPayments[${i}]`, { text: ['settlement_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at'], nullableTimestamps: hasFinancialVoids ? ['voided_at'] : [] });
+    validateCommon(row, `driverSettlementPayments[${i}]`, { text: ['settlement_id'], nullableText: hasFinancialVoids ? ['note', 'void_reason'] : ['note'], timestamps: ['created_at'], nullableTimestamps: [...(hasFinancialVoids ? ['voided_at'] : []), ...(hasRecoverableDeletion ? ['deleted_at'] : [])] });
     date(row.paid_at, `driverSettlementPayments[${i}].paid_at`);
     money(row.amount_paise, `driverSettlementPayments[${i}].amount_paise`, false);
     if (!settlementIds.has(row.settlement_id as string)) fail(`driverSettlementPayments[${i}] references a missing settlement.`);
