@@ -324,28 +324,28 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     if (!truckId || !driverId) throw new Error('A cloud trip arrived before its truck or driver. It will retry automatically.');
     await db.runAsync(
       `INSERT INTO trips (id, truck_id, driver_id, origin, destination, trip_date, agreed_freight_paise, currency_code,
-        status, status_override, notes, completed_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        status, status_override, notes, completed_at, created_at, updated_at, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET truck_id=excluded.truck_id, driver_id=excluded.driver_id,
          origin=excluded.origin, destination=excluded.destination, trip_date=excluded.trip_date,
          agreed_freight_paise=excluded.agreed_freight_paise, currency_code=excluded.currency_code,
          status=excluded.status, status_override=excluded.status_override, notes=excluded.notes,
-         completed_at=excluded.completed_at, updated_at=excluded.updated_at`,
+         completed_at=excluded.completed_at, updated_at=excluded.updated_at, deleted_at=excluded.deleted_at`,
       localId, truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise, p.currency_code ?? 'INR',
       p.status === 'completed' ? 'completed' : p.status === 'cancelled' ? 'cancelled' : 'in_progress',
-      p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at,
+      p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at, p.deleted_at ?? null,
     );
   } else if (entity === 'collection') {
     const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
     if (!tripId) throw new Error('A cloud collection arrived before its trip. It will retry automatically.');
     await db.runAsync(
-      `INSERT INTO trip_collections (id, trip_id, amount_paise, collection_type, collected_at, note, created_at, updated_at, voided_at, void_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO trip_collections (id, trip_id, amount_paise, collection_type, collected_at, note, created_at, updated_at, voided_at, void_reason, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_paise=excluded.amount_paise,
          collection_type=excluded.collection_type, collected_at=excluded.collected_at, note=excluded.note,
-         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason, deleted_at=excluded.deleted_at`,
       localId, tripId, p.amount_paise, p.collection_type, p.collection_date, p.notes ?? null,
-      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null,
+      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null, p.deleted_at ?? null,
     );
   } else if (entity === 'expense') {
     if (!p.trip_id) throw new Error('This cloud expense is not linked to a trip, which this mobile database cannot represent yet. The record remains safely in the sync inbox.');
@@ -353,40 +353,40 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     const trip = tripId ? await db.getFirstAsync('SELECT truck_id FROM trips WHERE id = ?', tripId) : null;
     if (!tripId || !trip) throw new Error('A cloud expense arrived before its trip. It will retry automatically.');
     await db.runAsync(
-      `INSERT INTO trip_expenses (id, trip_id, amount_paise, category, incurred_at, note, created_at, updated_at, voided_at, void_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO trip_expenses (id, trip_id, amount_paise, category, incurred_at, note, created_at, updated_at, voided_at, void_reason, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_paise=excluded.amount_paise,
          category=excluded.category, incurred_at=excluded.incurred_at, note=excluded.note,
-         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason, deleted_at=excluded.deleted_at`,
       localId, tripId, p.amount_paise, p.category, p.expense_date, p.notes ?? null,
-      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null,
+      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null, p.deleted_at ?? null,
     );
   } else if (entity === 'settlement') {
     const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
     if (!tripId) throw new Error('A cloud driver settlement arrived before its trip. It will retry automatically.');
     if (p.amount_due_paise === null || p.amount_due_paise === undefined) throw new Error('This cloud settlement has no recorded amount due, which the current mobile ledger cannot represent. The record remains safely in the sync inbox.');
     await db.runAsync(
-      `INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at, voided_at, void_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at, voided_at, void_reason, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_due_paise=excluded.amount_due_paise,
-         note=excluded.note, updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+         note=excluded.note, updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason, deleted_at=excluded.deleted_at`,
       localId, tripId, p.amount_due_paise, p.notes ?? null, p.created_at, p.updated_at ?? p.created_at,
-      p.voided_at ?? null, p.void_reason ?? null,
+      p.voided_at ?? null, p.void_reason ?? null, p.deleted_at ?? null,
     );
   } else if (entity === 'payment') {
     const settlementId = await localIdForParent(db, workspaceId, 'settlement', p.settlement_id);
     if (!settlementId) throw new Error('A cloud driver payment arrived before its settlement. It will retry automatically.');
     await db.runAsync(
-      `INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at, voided_at, void_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at, voided_at, void_reason, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET settlement_id=excluded.settlement_id, amount_paise=excluded.amount_paise,
-         paid_at=excluded.paid_at, note=excluded.note, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+         paid_at=excluded.paid_at, note=excluded.note, voided_at=excluded.voided_at, void_reason=excluded.void_reason, deleted_at=excluded.deleted_at`,
       localId, settlementId, p.amount_paise, p.payment_date, p.notes ?? null, p.created_at,
-      p.voided_at ?? null, p.void_reason ?? null,
+      p.voided_at ?? null, p.void_reason ?? null, p.deleted_at ?? null,
     );
   }
 
-  localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.voided_at ?? p.created_at) : String(p.updated_at ?? p.created_at);
+  localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.deleted_at ?? p.voided_at ?? p.created_at) : String(p.updated_at ?? p.created_at);
   await saveMapping(db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt);
   await resolveAppliedConflict(db, workspaceId, entity, localId);
   await db.runAsync(
@@ -636,7 +636,7 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'trip', r.id, r.updated_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id, origin: r.origin, destination: r.destination,
       start_date: r.trip_date, status: r.status_override ?? r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
-      notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at,
+      notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null,
     });
   }
 
@@ -647,7 +647,7 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'collection', r.id, r.updated_at, {
       trip_id: trip.remote_id, collection_type: r.collection_type, amount_paise: r.amount_paise,
       collection_date: dateOnly(r.collected_at), notes: r.note, created_at: r.created_at,
-      updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+      updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
   }
 
@@ -659,7 +659,7 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'expense', r.id, r.updated_at, {
       trip_id: trip.remote_id, vehicle_id: vehicle.remote_id, category: r.category,
       amount_paise: r.amount_paise, expense_date: dateOnly(r.incurred_at), notes: r.note,
-      created_at: r.created_at, updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+      created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
   }
 
@@ -670,7 +670,7 @@ async function uploadLocalRecords(
     if (!trip || !driver) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'settlement', r.id, r.updated_at, {
       trip_id: trip.remote_id, driver_id: driver.remote_id, amount_due_paise: r.amount_due_paise,
-      notes: r.note, created_at: r.created_at, updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+      notes: r.note, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
   }
 
@@ -680,7 +680,7 @@ async function uploadLocalRecords(
     if (!settlement) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, String(r.voided_at ?? r.created_at), {
       settlement_id: settlement.remote_id, amount_paise: r.amount_paise, payment_date: dateOnly(r.paid_at),
-      notes: r.note, created_at: r.created_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+      notes: r.note, created_at: r.created_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
   }
 }
