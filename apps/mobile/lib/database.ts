@@ -1677,7 +1677,7 @@ export async function createDriverSettlementPayment(
   if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
 
   const paid = await database.getFirstAsync<{ total: number }>(
-    `SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+    `SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     settlementId,
   );
   const outstanding = settlement.amountDuePaise - (paid?.total ?? 0);
