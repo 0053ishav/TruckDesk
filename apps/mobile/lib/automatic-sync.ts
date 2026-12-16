@@ -133,7 +133,7 @@ async function preserveIncomingConcurrentEdit(
   const localUpdatedAt = entity === 'assignment'
     ? (dateOnly(local.ended_at ?? local.assigned_at) ?? local.assigned_at)
     : entity === 'payment'
-      ? String(local.voided_at ?? local.created_at)
+      ? String(local.deleted_at ?? local.voided_at ?? local.created_at)
       : String(local.updated_at ?? local.created_at);
   const localChanged = localUpdatedAt !== mapping.last_local_updated_at;
   const remoteChanged = isDelete || remoteUpdatedAt !== mapping.last_remote_updated_at;
@@ -678,7 +678,7 @@ async function uploadLocalRecords(
   for (const r of payments) {
     const settlement = await mappingForLocal(database, workspaceId, 'settlement', r.settlement_id);
     if (!settlement) continue;
-    await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, String(r.voided_at ?? r.created_at), {
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, String(r.deleted_at ?? r.voided_at ?? r.created_at), {
       settlement_id: settlement.remote_id, amount_paise: r.amount_paise, payment_date: dateOnly(r.paid_at),
       notes: r.note, created_at: r.created_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
     });
