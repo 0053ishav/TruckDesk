@@ -20,24 +20,24 @@
 | Task | Status | Evidence / remaining proof |
 |---|---|---|
 | DEL-001 | Complete | Code/schema/sync audit recorded in `DELETION-RECOVERY-AUDIT.md`. |
-| DEL-002 | Partial | Existing timestamp model documented; server-version strategy is now proposed, but needs migration and test approval. |
+| DEL-002 | Partial | Server-managed row-version strategy replaces timestamp-based concurrency; execution and multi-device proof remain. |
 | DEL-003 | Complete | `deleted_at` and financial UPDATE grant migrations applied to development only; schema, policies and privileges inspected. |
 | DEL-004 | Partial | RLS and SQL privileges inspected; rollback-only JWT-claim exercises exist. Real authenticated app and real non-owner member tests remain. |
-| DEL-005 | Partial | Minimal row-version strategy implemented in branch and migration prepared; development migration not yet approved/applied. |
+| DEL-005 | Partial | Server-managed row-version strategy is implemented and its migration is applied/verified in development; automated concurrency tests remain unexecuted. |
 | DEL-006 | Partial | Local transactions audited; failure-injection proof not executed. |
 | DEL-007 | Partial | Restore guards exist in code; automated execution and failure rollback proof not run. |
 | DEL-008 | Partial | Active queries/totals inspected; complete regression suite not run. |
 | DEL-009 | Partial | Schema-v21 export/import round-trip test added; not executed. |
-| DEL-010 | Partial | Upload payloads include deletion state and version CAS is prepared; live cloud verification awaits migration. |
+| DEL-010 | Partial | Upload payloads include deletion state and compare-and-update uses development `sync_version`; live app/cloud verification remains. |
 | DEL-011 | Partial | Change-feed download applies tombstones; real second-device verification remains. |
-| DEL-012 | Partial | Version CAS and conflict snapshots are prepared; migration and deterministic test execution remain. |
+| DEL-012 | Partial | Version CAS and conflict snapshots are implemented; deterministic automated and two-device tests remain. |
 | DEL-013 | Partial | Restore upload/download paths exist; real two-device restore verification remains. |
 | DEL-014 | Partial | Durable outbox and retry path exist; high-water-mark race test added but not executed; restart/offline test remains. |
 | DEL-015 | Partial | Local parent/child transactions and ordered application exist; cloud partial-failure and two-device dependency tests remain. |
 | DEL-016 | Partial | Deleted Items reports local pending/failed/synced state; device/offline usability verification remains. |
 | DEL-017 | Partial | Existing screen states and restore flow audited; refresh/status changes added; manual owner verification remains. |
-| DEL-018 | Partial | Unit-test source covers many deletion/restore branches; test suite has not been executed. |
-| DEL-019 | Partial | Sync-contract test source exists and was extended; suite has not been executed. |
+| DEL-018 | Partial | Unit-test source covers deletion/restore branches; suite has not been executed. No Actions run was found for the current branch head. |
+| DEL-019 | Partial | Sync-contract tests cover retry, conflict and upload-echo scenarios; suite has not been executed. |
 | DEL-020 | Pending | No two-device test has been performed. |
 | DEL-021 | Partial | SQL-level policy/privilege exercises exist; real authenticated, non-owner and regression tests remain. |
 | DEL-022 | Pending | No manual non-technical owner test has been performed. |
@@ -51,7 +51,7 @@
 - Rollback-only trigger behavior probe: insert followed by update produced version 2.
 - Supabase issue scan: existing warnings recorded above; no unrelated remediation was performed.
 
-**Not executed:** mobile automated tests, authenticated app-session tests, non-owner member tests, or two-device tests.
+**Not executed:** mobile automated tests, authenticated app-session tests, real non-owner member tests, or two-device tests. A GitHub Actions run lookup for branch head `ea4d7554760b01d885df4310b2c44e27de7423da` with event `push` returned no runs. The connected GitHub tools do not provide a way to execute the repository's `npm run test:database` command directly.
 
 **Added or updated, but not executed:**
 - Conflict tests now increment the fake server row version.
