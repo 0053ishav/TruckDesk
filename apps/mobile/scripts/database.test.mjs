@@ -3160,7 +3160,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 19);
+    assert.equal(preview.databaseSchemaVersion, 21);
     assert.equal(preview.counts.trips, 1);
     assert.deepEqual(preview.totalsByCurrency, [{
       currencyCode: 'USD',
