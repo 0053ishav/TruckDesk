@@ -811,7 +811,7 @@ test('local sync outbox durably captures inserts, updates and financial voids', 
     assert.equal(JSON.parse(expenseEvents[0].payload_json).amount_paise, 25000);
     assert.equal(JSON.parse(expenseEvents[1].payload_json).amount_paise, 30000);
     assert.equal(JSON.parse(expenseEvents[2].payload_json).id, expenseId);
-    assert.ok(JSON.parse(expenseEvents[2].payload_json).voided_at);
+    assert.ok(JSON.parse(expenseEvents[2].payload_json).deleted_at);
     assert.equal((await listTripExpenses(database, tripId)).length, 0);
 
     const firstEventId = pending[0].event_id;
@@ -1279,6 +1279,7 @@ test('local export validator rejects unsafe money and driver payments above sett
       created_at: '2026-12-11T10:00:00.000Z',
       voided_at: null,
       void_reason: null,
+      deleted_at: null,
     });
     assert.throws(() => validateTruckDeskLocalExport(overpaid), /payments exceed the due amount/);
   } finally {
@@ -1449,7 +1450,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 20);
+    assert.equal(version.user_version, 21);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -1762,7 +1763,7 @@ test('version 5 to 10 migrations add account-bound backup metadata without chang
     );
     const profileAfter = await getTruckDriverProfile(database);
 
-    assert.equal(version.user_version, 20);
+    assert.equal(version.user_version, 21);
     assert.equal(stateTable.name, 'cloud_backup_state');
     assert.equal(recordsTable.name, 'cloud_backup_records');
     assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
@@ -1810,7 +1811,7 @@ test('version 6 to 10 migrations add trip and collection backup checkpoints with
       'SELECT user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 20);
+    assert.equal(version.user_version, 21);
     assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
     assert.equal(trip.origin, 'Panipat');
     assert.equal(trip.destination, 'Delhi');
@@ -1871,7 +1872,7 @@ test('version 7 to 10 migration adds collection backup checkpoints without chang
       'SELECT last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 20);
+    assert.equal(version.user_version, 21);
     assert.equal(checkpointTable.name, 'cloud_trip_collection_backup_records');
     assert.equal(collection.trip_id, 'trip-collection-backup');
     assert.equal(collection.amount_paise, 25000);
@@ -2136,15 +2137,16 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       tripId, truck.id, driver.id, 'Panipat', 'Delhi', '2026-12-07',
       125000, '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
     );
-    const settlementId = await saveDriverSettlement(database, tripId, {
-      amountDuePaise: 800000,
-      note: 'Agreed driver payment',
-    });
-    await createDriverSettlementPayment(database, settlementId, {
-      amountPaise: 300000,
-      paidDate: '2026-12-07',
-      note: 'First partial payment',
-    });
+    await database.runAsync(
+      "INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      'migration-settlement', tripId, 800000, 'Agreed driver payment',
+      '2026-12-07T10:05:00.000Z', '2026-12-07T10:05:00.000Z',
+    );
+    await database.runAsync(
+      "INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      'migration-payment', 'migration-settlement', 300000, '2026-12-07', 'First partial payment',
+      '2026-12-07T10:10:00.000Z',
+    );
     await database.runAsync(
       `INSERT INTO cloud_backup_state (
         id, user_id, workspace_id, device_id, last_backup_at
@@ -2158,11 +2160,11 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       'SELECT last_expense_backup_at, last_driver_settlement_backup_at FROM cloud_backup_state WHERE id = 1',
     );
     const settlement = await database.getFirstAsync(
-      'SELECT amount_due_paise, note FROM driver_settlements WHERE id = ?', settlementId,
+      'SELECT amount_due_paise, note FROM driver_settlements WHERE id = ?', 'migration-settlement',
     );
     const payment = await database.getFirstAsync(
       'SELECT amount_paise, paid_at, note FROM driver_settlement_payments WHERE settlement_id = ?',
-      settlementId,
+      'migration-settlement',
     );
     const settlementCheckpoints = await database.getFirstAsync(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_backup_records'",
@@ -2171,7 +2173,7 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
     );
 
-    assert.equal(version.user_version, 20);
+    assert.equal(version.user_version, 21);
     assert.equal(state.last_expense_backup_at, null);
     assert.equal(state.last_driver_settlement_backup_at, null);
     assert.equal(settlement.amount_due_paise, 800000);
@@ -2740,7 +2742,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 20);
+    assert.equal(version.user_version, 21);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -2969,7 +2971,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 20);
+    assert.equal(version.user_version, 21);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
@@ -3167,7 +3169,9 @@ test('local export and restore preserve trip-group deletion tombstones', async (
       assert.ok(row?.deleted_at, `Expected deleted_at to survive restore for ${table}`);
     }
     const deletedItems = await listDeletedItems(target);
-    assert.equal(deletedItems.length, 5);
+    assert.equal(deletedItems.length, 1);
+    assert.equal(deletedItems[0].type, 'trip');
+    assert.equal(deletedItems[0].linkedCount, 4);
   } finally {
     source.close();
     target.close();
@@ -3259,12 +3263,13 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
   legacy.databaseSchemaVersion = 11;
   legacy.moneyUnit = 'INR paise';
   delete legacy.sourceDeviceId;
-  for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; }
+  for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; delete row.deleted_at; }
   for (const row of legacy.data.trucks) delete row.is_active;
   for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
     for (const row of legacy.data[key]) {
       delete row.voided_at;
       delete row.void_reason;
+      delete row.deleted_at;
     }
   }
   const target = new NodeSqliteAdapter();
