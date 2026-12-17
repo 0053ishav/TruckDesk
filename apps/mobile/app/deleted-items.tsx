@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { router, Stack, useFocusEffect } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useSQLiteContext } from 'expo-sqlite';
 import { formatMoney } from '@truck-desk/domain';
 import { formatTripNumber } from '@/lib/database';
@@ -66,6 +67,8 @@ export default function DeletedItemsScreen() {
   }
   if (!isWorkspaceOwner) {
     return (
+      <>
+      <Stack.Screen options={{ headerShown: false }} />
       <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
         <View style={styles.content}>
           <Text style={styles.muted}>Only the workspace owner can restore deleted records.</Text>
@@ -74,11 +77,15 @@ export default function DeletedItemsScreen() {
           </Pressable>
         </View>
       </SafeAreaView>
+      </>
     );
   }
   return (
+    <>
+    <Stack.Screen options={{ headerShown: false }} />
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="ACCOUNT" title="Deleted Items" subtitle="Restore trips and financial records you deleted." />
         <View style={styles.infoCard}>
           <SymbolView name={{ ios: 'clock.arrow.circlepath', android: 'history', web: 'history' }} tintColor={theme.primary} size={20} />
           <Text style={styles.infoText}>Deleted records stay here until restored. They are excluded from active totals and reports.</Text>
@@ -119,11 +126,9 @@ export default function DeletedItemsScreen() {
             ))}
           </>
         )}
-        <Pressable accessibilityRole="button" onPress={() => router.replace('/(tabs)/settings')} style={styles.backLink}>
-          <Text style={styles.backLinkText}>Back to Settings</Text>
-        </Pressable>
       </ScrollView>
     </SafeAreaView>
+    </>
   );
 }
 function createStyles(theme: ReturnType<typeof useAppTheme>) {
