@@ -3436,6 +3436,92 @@ test('deleting a settlement keeps its recorded payment history recoverable', asy
 });
 
 
+test('automatic sync applies cloud deletion and restoration timestamps to local trip groups', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Delhi',
+      tripDate: '2026-12-16', agreedFreightPaise: 1000000, notes: 'Incoming deletion test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 200000, note: '' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    const rows = [
+      ['trips', 'trip', tripId],
+      ['trip_collections', 'collection', collectionId],
+      ['expenses', 'expense', expenseId],
+      ['driver_settlements', 'settlement', settlementId],
+      ['driver_settlement_payments', 'payment', paymentId],
+    ];
+    const deletedAt = '2026-12-17T08:00:00.000Z';
+    for (const [table, entity, localId] of rows) {
+      const mapping = await database.getFirstAsync(
+        'SELECT remote_id FROM sync_record_mappings WHERE workspace_id = ? AND entity_type = ? AND local_id = ?',
+        'workspace-1', entity, localId,
+      );
+      assert.ok(mapping, `Expected mapping for ${entity}`);
+      const remote = supabase.tables[table].find((row) => row.id === mapping.remote_id);
+      assert.ok(remote, `Expected cloud row for ${entity}`);
+      remote.deleted_at = deletedAt;
+      if (table !== 'driver_settlement_payments') remote.updated_at = deletedAt;
+      await applyCloudChange(database, 'workspace-1', {
+        workspace_id: 'workspace-1',
+        revision: '1',
+        table_name: table,
+        record_id: remote.id,
+        operation: 'UPDATE',
+        payload_json: JSON.stringify(remote),
+      });
+    }
+
+    for (const [table, _entity, localId] of rows) {
+      const localTable = table === 'expenses' ? 'trip_expenses' : table;
+      const row = await database.getFirstAsync(`SELECT deleted_at FROM ${localTable} WHERE id = ?`, localId);
+      assert.equal(row.deleted_at, deletedAt, `Expected cloud deletion to apply to ${table}`);
+    }
+
+    const restoredAt = null;
+    for (const [table, entity, localId] of rows) {
+      const mapping = await database.getFirstAsync(
+        'SELECT remote_id FROM sync_record_mappings WHERE workspace_id = ? AND entity_type = ? AND local_id = ?',
+        'workspace-1', entity, localId,
+      );
+      const remote = supabase.tables[table].find((row) => row.id === mapping.remote_id);
+      remote.deleted_at = restoredAt;
+      if (table !== 'driver_settlement_payments') remote.updated_at = '2026-12-17T09:00:00.000Z';
+      await applyCloudChange(database, 'workspace-1', {
+        workspace_id: 'workspace-1',
+        revision: '2',
+        table_name: table,
+        record_id: remote.id,
+        operation: 'UPDATE',
+        payload_json: JSON.stringify(remote),
+      });
+    }
+
+    for (const [table, _entity, localId] of rows) {
+      const localTable = table === 'expenses' ? 'trip_expenses' : table;
+      const row = await database.getFirstAsync(`SELECT deleted_at FROM ${localTable} WHERE id = ?`, localId);
+      assert.equal(row.deleted_at, null, `Expected cloud restoration to apply to ${table}`);
+    }
+  } finally {
+    database.close();
+  }
+});
+
 test('automatic sync uploads and restores recoverable deletion state for a complete trip group', async () => {
   const database = new NodeSqliteAdapter();
   try {
