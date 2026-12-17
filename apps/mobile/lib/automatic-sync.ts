@@ -87,6 +87,14 @@ async function latestLocalOutboxSequence(db: any, entity: Entity, localId: strin
   );
   return Number(row?.sequence ?? 0);
 }
+
+async function latestAcknowledgedOutboxSequence(db: any, entity: Entity, localId: string): Promise<number> {
+  const row = await db.getFirstAsync(
+    'SELECT COALESCE(MAX(sequence), 0) AS sequence FROM sync_outbox WHERE entity_type = ? AND record_id = ? AND delivered_at IS NOT NULL',
+    OUTBOX_ENTITY[entity], localId,
+  );
+  return Number(row?.sequence ?? 0);
+}
 async function localIdForRemote(db: any, workspaceId: string, entity: Entity, remoteId: string): Promise<string | null> {
   return (await getMapping(db, workspaceId, entity, remoteId))?.local_id ?? null;
 }
@@ -153,8 +161,9 @@ async function preserveIncomingConcurrentEdit(
   const localSequence = await latestLocalOutboxSequence(db, entity, localId);
   const localChanged = localSequence > Number(mapping.last_local_outbox_sequence ?? 0);
   const incomingVersion = Number(remotePayload.sync_version ?? 0);
-  const remoteChanged = incomingVersion > 0 && Number(mapping.last_remote_version ?? 0) > 0
-    ? incomingVersion !== Number(mapping.last_remote_version)
+  const previousVersion = Number(mapping.last_remote_version ?? 0);
+  const remoteChanged = incomingVersion > 0
+    ? (previousVersion > 0 ? incomingVersion !== previousVersion : incomingVersion > 1 || remoteUpdatedAt !== mapping.last_remote_updated_at)
     : isDelete || remoteUpdatedAt !== mapping.last_remote_updated_at;
   if (!localChanged || !remoteChanged) return;
 
@@ -492,9 +501,10 @@ async function syncLocalRow(
     if (error) throw error;
     if (existing) {
       const remoteUpdatedAt = String(existing.updated_at ?? existing.created_at ?? localUpdatedAt);
+      const acknowledgedSequence = await latestAcknowledgedOutboxSequence(db, entity, localId);
       await saveMapping(
         db, workspaceId, entity, localId, existing.id, localUpdatedAt, remoteUpdatedAt,
-        Number(existing.sync_version ?? 0), await latestLocalOutboxSequence(db, entity, localId),
+        Number(existing.sync_version ?? 0), acknowledgedSequence,
       );
       mapping = {
         local_id: localId,
@@ -502,7 +512,7 @@ async function syncLocalRow(
         last_local_updated_at: localUpdatedAt,
         last_remote_updated_at: remoteUpdatedAt,
         last_remote_version: Number(existing.sync_version ?? 0),
-        last_local_outbox_sequence: await latestLocalOutboxSequence(db, entity, localId),
+        last_local_outbox_sequence: acknowledgedSequence,
       };
     }
   }
