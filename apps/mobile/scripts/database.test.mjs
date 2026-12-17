@@ -2137,15 +2137,16 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       tripId, truck.id, driver.id, 'Panipat', 'Delhi', '2026-12-07',
       125000, '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
     );
-    const settlementId = await saveDriverSettlement(database, tripId, {
-      amountDuePaise: 800000,
-      note: 'Agreed driver payment',
-    });
-    await createDriverSettlementPayment(database, settlementId, {
-      amountPaise: 300000,
-      paidDate: '2026-12-07',
-      note: 'First partial payment',
-    });
+    await database.runAsync(
+      "INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      'migration-settlement', tripId, 800000, 'Agreed driver payment',
+      '2026-12-07T10:05:00.000Z', '2026-12-07T10:05:00.000Z',
+    );
+    await database.runAsync(
+      "INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      'migration-payment', 'migration-settlement', 300000, '2026-12-07', 'First partial payment',
+      '2026-12-07T10:10:00.000Z',
+    );
     await database.runAsync(
       `INSERT INTO cloud_backup_state (
         id, user_id, workspace_id, device_id, last_backup_at
