@@ -24,7 +24,7 @@ export function ScreenHeader({ title, eyebrow, subtitle, backHref, backLabel = '
       <View style={styles.copy}>
         {backHref ? (
           <Pressable accessibilityRole="button" accessibilityLabel={backLabel} onPress={handleBack} hitSlop={8} style={styles.back}>
-            <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={17} />
+            <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} tintColor={theme.primary} size={20} />
             <Text style={[styles.backText, { color: theme.primary }]}>{backLabel}</Text>
           </Pressable>
         ) : null}
@@ -40,8 +40,8 @@ export function ScreenHeader({ title, eyebrow, subtitle, backHref, backLabel = '
 const styles = StyleSheet.create({
   container: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, marginBottom: 8 },
   copy: { flex: 1, gap: 4 },
-  back: { minHeight: 34, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 3, paddingRight: 8 },
-  backText: { fontSize: 12, fontWeight: '800' },
+  back: { minHeight: 44, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 4, paddingRight: 12 },
+  backText: { fontSize: 14, fontWeight: '800' },
   eyebrow: { fontSize: 9, fontWeight: '900', letterSpacing: 1.35 },
   title: { fontSize: 27, fontWeight: '900', letterSpacing: -0.55 },
   subtitle: { fontSize: 12, lineHeight: 18 },
