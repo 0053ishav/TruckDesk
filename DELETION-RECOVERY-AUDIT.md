@@ -61,5 +61,25 @@ The audit is based on branch source inspection and development database metadata
 - The follow-up implementation adds a server-managed `sync_version` to all eight synchronized tables. Inserts begin at version 1; every update increments the row version in a database trigger.
 - Local mappings retain the last observed server row version and the last acknowledged local outbox sequence. Uploads compare-and-update against the observed `sync_version`; incoming changes detect local pending mutations from the durable outbox rather than relying only on device timestamps.
 - Existing timestamp fields remain as a compatibility fallback for a development database that has not yet received the new migration.
-- New migration file: `20261218100000_add_authoritative_sync_versions.sql`. It is prepared in the branch but has **not** been applied to any Supabase environment. Development application requires separate explicit approval.
+- New migration file: `20261217120000_add_authoritative_sync_versions.sql`. It is prepared in the branch but has **not** been applied to any Supabase environment. Development application requires separate explicit approval.
 - The code and test changes are not yet verified by an executed test run. Cross-device, authenticated-app, non-owner and manual owner tests remain outstanding.
+
+
+## Authoritative version strategy and latest implementation
+
+The current feature branch now contains the proposed implementation of DEL-005 / DEL-012:
+
+1. The prepared cloud migration adds a server-owned `sync_version` to all eight synchronized tables. Inserts start at version 1; every update increments the version in PostgreSQL.
+2. Local sync mappings record the last observed remote version and the last acknowledged local outbox sequence (SQLite schema v21).
+3. Uploads compare-and-update against the observed remote version. A device cannot overwrite a row that another device has already changed.
+4. The uploader captures each business row and its outbox high-water mark in one SQLite query. A later local mutation remains pending instead of being acknowledged with an older payload.
+5. The pull phase ignores an echo of the exact cloud version just uploaded when a newer local outbox event exists, preventing that echo from overwriting the newer local row.
+6. When a different cloud version wins a race, the local snapshot is retained in `sync_conflicts`; the active row follows the cloud-accepted version. A restore based on the latest version can upload; a stale restore cannot pass the version compare-and-update.
+
+This is a server-acceptance-order rule, not a claim that wall-clock timestamps represent the real-world order of offline user actions. If two devices make conflicting offline changes from the same old version, the first accepted cloud mutation wins and the other local snapshot is retained as a conflict.
+
+The new migration is named `20261217120000_add_authoritative_sync_versions.sql`. It is present in the branch and has **not** been applied to development or production. Until development receives this migration, the app deliberately falls back to the existing timestamp compare-and-update path; that fallback does not satisfy the full stale-device guarantee.
+
+SQLite schema v21 adds `last_remote_version` and `last_local_outbox_sequence` to sync mappings. Local export format v3 now accepts schema v21, and restore still preserves the existing `deleted_at` business fields. A round-trip test was added but has not been executed.
+
+The Deleted Items screen now reads the existing local outbox/inbox state and shows owner-friendly pending / attention / up-to-date copy. It keeps the current screen and navigation flow, adds pull-to-refresh for the local list/status, and does not expose raw sync errors or claim cloud success before acknowledgement.

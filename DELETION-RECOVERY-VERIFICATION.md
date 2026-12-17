@@ -1,0 +1,76 @@
+# Truck Desk — Deletion Recovery Verification
+
+**Status:** Interim engineering report — NOT COMPLETE  
+**Branch:** `feature/deleted-items`  
+**Development Supabase:** `baiwshdmbntujpxaecxg`  
+**Production:** Not accessed or modified
+
+## Current implementation
+
+- Recoverable deletion and restore code exists for trips, collections, expenses, driver settlements and settlement payments.
+- Local trip-group delete/restore uses SQLite transactions and preserves independently deleted child state.
+- Development Supabase already has the `deleted_at` migration and authenticated financial UPDATE grants applied and inspected.
+- The branch now proposes server-managed `sync_version` row counters, compare-and-update uploads, local outbox high-water marks and protection against applying an own-upload echo over a newer local mutation.
+- SQLite schema v21 stores remote row versions and acknowledged local outbox sequence checkpoints.
+- Local export format v3 accepts schema v21; an explicit deleted-group export/import round-trip test has been added.
+- Deleted Items now shows pending / failed / up-to-date sync state from the existing local queue and keeps the existing screen/navigation flow.
+
+## Task status
+
+| Task | Status | Evidence / remaining proof |
+|---|---|---|
+| DEL-001 | Complete | Code/schema/sync audit recorded in `DELETION-RECOVERY-AUDIT.md`. |
+| DEL-002 | Partial | Existing timestamp model documented; server-version strategy is now proposed, but needs migration and test approval. |
+| DEL-003 | Complete | `deleted_at` and financial UPDATE grant migrations applied to development only; schema, policies and privileges inspected. |
+| DEL-004 | Partial | RLS and SQL privileges inspected; rollback-only JWT-claim exercises exist. Real authenticated app and real non-owner member tests remain. |
+| DEL-005 | Partial | Minimal row-version strategy implemented in branch and migration prepared; development migration not yet approved/applied. |
+| DEL-006 | Partial | Local transactions audited; failure-injection proof not executed. |
+| DEL-007 | Partial | Restore guards exist in code; automated execution and failure rollback proof not run. |
+| DEL-008 | Partial | Active queries/totals inspected; complete regression suite not run. |
+| DEL-009 | Partial | Schema-v21 export/import round-trip test added; not executed. |
+| DEL-010 | Partial | Upload payloads include deletion state and version CAS is prepared; live cloud verification awaits migration. |
+| DEL-011 | Partial | Change-feed download applies tombstones; real second-device verification remains. |
+| DEL-012 | Partial | Version CAS and conflict snapshots are prepared; migration and deterministic test execution remain. |
+| DEL-013 | Partial | Restore upload/download paths exist; real two-device restore verification remains. |
+| DEL-014 | Partial | Durable outbox and retry path exist; high-water-mark race test added but not executed; restart/offline test remains. |
+| DEL-015 | Partial | Local parent/child transactions and ordered application exist; cloud partial-failure and two-device dependency tests remain. |
+| DEL-016 | Partial | Deleted Items reports local pending/failed/synced state; device/offline usability verification remains. |
+| DEL-017 | Partial | Existing screen states and restore flow audited; refresh/status changes added; manual owner verification remains. |
+| DEL-018 | Partial | Unit-test source covers many deletion/restore branches; test suite has not been executed. |
+| DEL-019 | Partial | Sync-contract test source exists and was extended; suite has not been executed. |
+| DEL-020 | Pending | No two-device test has been performed. |
+| DEL-021 | Partial | SQL-level policy/privilege exercises exist; real authenticated, non-owner and regression tests remain. |
+| DEL-022 | Pending | No manual non-technical owner test has been performed. |
+| DEL-023 | Pending | This is an interim report; device/build and executed-test evidence are missing. |
+| DEL-024 | Pending | Production rollout/rollback plan still needs a separate review; no production work has occurred. |
+
+## Tests
+
+**Executed in this work session:** None.
+
+**Added or updated, but not executed:**
+- Conflict tests now increment the fake server row version.
+- A race test checks that a local delete created during upload remains pending and survives the upload echo.
+- A local export/import test checks that trip and linked financial tombstones remain deleted.
+- A local sync-status test checks pending counts and last successful sync state.
+- Existing schema-version assertions were updated to v21.
+
+No test is reported as passing until it has actually run.
+
+## Migration status
+
+| Migration | Development | Production |
+|---|---|---|
+| `20261216110000_add_recoverable_deleted_at.sql` | Applied and inspected | Untouched |
+| `20261217110000_grant_authenticated_financial_updates.sql` | Applied and inspected | Untouched |
+| `20261217120000_add_authoritative_sync_versions.sql` | Prepared only; awaiting explicit approval | Untouched |
+
+## Required next gates
+
+1. Explicitly approve applying `20261217120000_add_authoritative_sync_versions.sql` to **development only**.
+2. Verify the new columns/triggers and run authenticated owner/non-owner SQL checks in development.
+3. Execute the mobile database test suite.
+4. Install the development build and verify delete/restore through the real owner session.
+5. Complete the two-device online/offline matrix, including stale update, stale restore, newer restore, app restart and retry.
+6. Update this report with actual device/build identifiers and test results.
+7. Prepare a production-only rollout/rollback plan for review. Production remains untouched unless separately approved.
