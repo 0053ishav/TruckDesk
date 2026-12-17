@@ -26,6 +26,7 @@ import {
   recordSyncChangeFailure,
   setSyncOutboxSuppressed,
   getDashboardSummary,
+  getLocalSyncStatus,
   createTripExpense,
   createDriverSettlementPayment,
   listDriverSettlementPayments,
@@ -242,6 +243,28 @@ async function seedTruckAndDriver(database) {
   });
 }
 
+
+test('local sync status distinguishes pending work from server-confirmed sync', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const pending = await getLocalSyncStatus(database);
+    assert.ok(pending.pendingUploads > 0);
+    assert.equal(pending.pendingDownloads, 0);
+    assert.equal(pending.failedUploads, 0);
+    assert.equal(pending.failedDownloads, 0);
+
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    const synced = await getLocalSyncStatus(database);
+    assert.equal(synced.pendingUploads, 0);
+    assert.equal(synced.pendingDownloads, 0);
+    assert.ok(synced.lastSuccessfulSyncAt);
+  } finally {
+    database.close();
+  }
+});
 
 test('automatic sync never rebinds another Clerk account local records', async () => {
   const database = new NodeSqliteAdapter();
