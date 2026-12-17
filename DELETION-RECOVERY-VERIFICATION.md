@@ -24,8 +24,8 @@
 | DEL-003 | Complete | `deleted_at` and financial UPDATE grant migrations applied to development only; schema, policies and privileges inspected. |
 | DEL-004 | Partial | RLS and SQL privileges inspected; rollback-only JWT-claim exercises exist. Real authenticated app and real non-owner member tests remain. |
 | DEL-005 | Partial | Server-managed row-version strategy is implemented and its migration is applied/verified in development; automated concurrency tests remain unexecuted. |
-| DEL-006 | Partial | Local transactions audited; failure-injection proof not executed. |
-| DEL-007 | Partial | Restore guards exist in code; automated execution and failure rollback proof not run. |
+| DEL-006 | Partial | Atomic trip-delete rollback test with injected mid-transaction failure added; execution remains pending. |
+| DEL-007 | Partial | Restore guards exist; atomic trip-restore rollback test with injected mid-transaction failure added; execution remains pending. |
 | DEL-008 | Partial | Active queries/totals inspected; complete regression suite not run. |
 | DEL-009 | Partial | Schema-v21 export/import round-trip test added; not executed. |
 | DEL-010 | Partial | Upload payloads include deletion state and compare-and-update uses development `sync_version`; live app/cloud verification remains. |
@@ -36,7 +36,7 @@
 | DEL-015 | Partial | Local parent/child transactions and ordered application exist; cloud partial-failure and two-device dependency tests remain. |
 | DEL-016 | Partial | Deleted Items reports local pending/failed/synced state; device/offline usability verification remains. |
 | DEL-017 | Partial | Existing screen states and restore flow audited; refresh/status changes added; manual owner verification remains. |
-| DEL-018 | Partial | Unit-test source covers deletion/restore branches; suite has not been executed. No Actions run was found for the current branch head. |
+| DEL-018 | Partial | Unit-test source covers deletion/restore and injected transaction rollback branches; suite has not been executed. |
 | DEL-019 | Partial | Sync-contract tests cover retry, conflict and upload-echo scenarios; suite has not been executed. |
 | DEL-020 | Pending | No two-device test has been performed. |
 | DEL-021 | Partial | SQL-level policy/privilege exercises exist; real authenticated, non-owner and regression tests remain. |
@@ -56,6 +56,7 @@
 **Added or updated, but not executed:**
 - Conflict tests now increment the fake server row version.
 - A race test checks that a local delete created during upload remains pending and survives the upload echo.
+- Trip-group delete and restore tests inject a mid-transaction failure and assert all business-row changes and outbox events roll back.
 - A local export/import test checks that trip and linked financial tombstones remain deleted.
 - A local sync-status test checks pending counts and last successful sync state.
 - Existing schema-version assertions were updated to v21.
