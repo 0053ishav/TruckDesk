@@ -294,6 +294,15 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
   const remoteVersion = Number(p.sync_version ?? 0);
   let localUpdatedAt = remoteUpdatedAt;
 
+  // A pull can echo a version this device just uploaded. If a newer local
+  // outbox event was created after that upload snapshot, do not apply the echo
+  // over the newer local row or acknowledge that later event.
+  if (existingMapping && remoteVersion > 0 &&
+      remoteVersion === Number(existingMapping.last_remote_version ?? 0)) {
+    const latestLocalSequence = await latestLocalOutboxSequence(db, entity, localId);
+    if (latestLocalSequence > Number(existingMapping.last_local_outbox_sequence ?? 0)) return;
+  }
+
   await preserveIncomingConcurrentEdit(
     db, workspaceId, entity, localId, existingMapping, remoteUpdatedAt, p, change.operation === 'DELETE',
   );
