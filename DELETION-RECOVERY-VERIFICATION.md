@@ -51,9 +51,9 @@
 - Rollback-only trigger behavior probe: insert followed by update produced version 2.
 - Supabase issue scan: existing warnings recorded above; no unrelated remediation was performed.
 
-**Not executed:** mobile automated tests, authenticated app-session tests, real non-owner member tests, or two-device tests. A GitHub Actions run lookup for branch head `ea4d7554760b01d885df4310b2c44e27de7423da` with event `push` returned no runs. The connected GitHub tools do not provide a way to execute the repository's `npm run test:database` command directly.
+**Not executed:** mobile automated tests, authenticated app-session tests, real non-owner member tests, or two-device tests. A GitHub Actions run lookup for code/test commit `a8f9c33ce881475b691a289136a08a5b2efe8dc7` with event `push` returned no runs. The repository CI workflow runs on pushes to `main` or pull requests targeting `main`, not on feature-branch pushes. The connected GitHub tools do not provide a workflow-dispatch action or a way to execute `pnpm --filter mobile test:database` directly.
 
-**Added or updated, but not executed:**
+**Added or updated, but not executed (69 database tests are currently defined):**
 - Conflict tests now increment the fake server row version.
 - A race test checks that a local delete created during upload remains pending and survives the upload echo.
 - Trip-group delete and restore tests inject a mid-transaction failure and assert all business-row changes and outbox events roll back.
