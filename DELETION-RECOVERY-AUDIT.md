@@ -60,16 +60,16 @@ The audit is based on branch source inspection and development database metadata
 - The existing change feed already assigns a commit-ordered workspace revision, but local record mappings previously retained only timestamps. That left same-timestamp writes and client-clock ordering dependent on timestamp equality.
 - The follow-up implementation adds a server-managed `sync_version` to all eight synchronized tables. Inserts begin at version 1; every update increments the row version in a database trigger.
 - Local mappings retain the last observed server row version and the last acknowledged local outbox sequence. Uploads compare-and-update against the observed `sync_version`; incoming changes detect local pending mutations from the durable outbox rather than relying only on device timestamps.
-- Existing timestamp fields remain as a compatibility fallback for a development database that has not yet received the new migration.
-- New migration file: `20261217120000_add_authoritative_sync_versions.sql`. It is prepared in the branch but has **not** been applied to any Supabase environment. Development application requires separate explicit approval.
+- Existing timestamp fields remain as a compatibility fallback for installations that have not yet received the new migration.
+- Migration file: `20261217120000_add_authoritative_sync_versions.sql`. It has been applied to development after explicit approval; Supabase recorded it as `20261217111307` (`add_authoritative_sync_versions`). Production remains untouched.
 - The code and test changes are not yet verified by an executed test run. Cross-device, authenticated-app, non-owner and manual owner tests remain outstanding.
 
 
 ## Authoritative version strategy and latest implementation
 
-The current feature branch now contains the proposed implementation of DEL-005 / DEL-012:
+The current feature branch contains the implementation of DEL-005 / DEL-012:
 
-1. The prepared cloud migration adds a server-owned `sync_version` to all eight synchronized tables. Inserts start at version 1; every update increments the version in PostgreSQL.
+1. The applied development cloud migration adds a server-owned `sync_version` to all eight synchronized tables. Inserts start at version 1; every update increments the version in PostgreSQL.
 2. Local sync mappings record the last observed remote version and the last acknowledged local outbox sequence (SQLite schema v21).
 3. Uploads compare-and-update against the observed remote version. A device cannot overwrite a row that another device has already changed.
 4. The uploader captures each business row and its outbox high-water mark in one SQLite query. A later local mutation remains pending instead of being acknowledged with an older payload.
