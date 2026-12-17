@@ -1825,9 +1825,9 @@ export async function listDeletedItems(database: SQLiteDatabase): Promise<Delete
         s.id, 'settlement', 'Driver settlement',
         t.origin || ' → ' || t.destination,
         s.deleted_at, s.amount_due_paise, t.currency_code,
+        0,
         (SELECT COUNT(*) FROM driver_settlement_payments p
-          WHERE p.settlement_id = s.id AND p.deleted_at = s.deleted_at),
-        NULL
+          WHERE p.settlement_id = s.id AND p.deleted_at = s.deleted_at)
       FROM driver_settlements s
       JOIN trips t ON t.id = s.trip_id
       WHERE s.deleted_at IS NOT NULL
@@ -1851,14 +1851,29 @@ export async function listDeletedItems(database: SQLiteDatabase): Promise<Delete
 }
 
 export async function softDeleteTrip(database: SQLiteDatabase, tripId: string): Promise<void> {
-  const now = new Date().toISOString();
-
   await database.withExclusiveTransactionAsync(async (transaction) => {
     const trip = await transaction.getFirstAsync<{ id: string }>(
       'SELECT id FROM trips WHERE id = ? AND deleted_at IS NULL',
       tripId,
     );
     if (!trip) throw new Error('Trip not found or already deleted.');
+
+    const latestChildDeletion = await transaction.getFirstAsync<{ deleted_at: string | null }>(
+      `SELECT MAX(deleted_at) AS deleted_at FROM (
+         SELECT deleted_at FROM trip_collections WHERE trip_id = ? AND deleted_at IS NOT NULL
+         UNION ALL
+         SELECT deleted_at FROM trip_expenses WHERE trip_id = ? AND deleted_at IS NOT NULL
+         UNION ALL
+         SELECT deleted_at FROM driver_settlements WHERE trip_id = ? AND deleted_at IS NOT NULL
+         UNION ALL
+         SELECT p.deleted_at FROM driver_settlement_payments p
+         JOIN driver_settlements s ON s.id = p.settlement_id
+         WHERE s.trip_id = ? AND p.deleted_at IS NOT NULL
+       )`,
+      tripId, tripId, tripId, tripId,
+    );
+    const latestChildTime = latestChildDeletion?.deleted_at ? Date.parse(latestChildDeletion.deleted_at) : Number.NaN;
+    const now = new Date(Math.max(Date.now(), Number.isFinite(latestChildTime) ? latestChildTime + 1 : 0)).toISOString();
 
     await transaction.runAsync(
       'UPDATE trips SET deleted_at = ?, updated_at = ? WHERE id = ?',
@@ -1907,14 +1922,19 @@ export async function softDeleteTripCollection(database: SQLiteDatabase, collect
 }
 
 export async function softDeleteDriverSettlement(database: SQLiteDatabase, settlementId: string): Promise<void> {
-  const now = new Date().toISOString();
-
   await database.withExclusiveTransactionAsync(async (transaction) => {
     const settlement = await transaction.getFirstAsync<{ id: string }>(
       'SELECT id FROM driver_settlements WHERE id = ? AND deleted_at IS NULL AND voided_at IS NULL',
       settlementId,
     );
     if (!settlement) throw new Error('Driver settlement not found or already deleted.');
+
+    const latestPaymentDeletion = await transaction.getFirstAsync<{ deleted_at: string | null }>(
+      'SELECT MAX(deleted_at) AS deleted_at FROM driver_settlement_payments WHERE settlement_id = ? AND deleted_at IS NOT NULL',
+      settlementId,
+    );
+    const latestPaymentTime = latestPaymentDeletion?.deleted_at ? Date.parse(latestPaymentDeletion.deleted_at) : Number.NaN;
+    const now = new Date(Math.max(Date.now(), Number.isFinite(latestPaymentTime) ? latestPaymentTime + 1 : 0)).toISOString();
 
     await transaction.runAsync(
       'UPDATE driver_settlements SET deleted_at = ?, updated_at = ? WHERE id = ?',
