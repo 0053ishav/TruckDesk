@@ -497,7 +497,7 @@ async function syncLocalRow(
     // Recover a previous successful upload if its local mapping was lost.
     // The device-scoped source key is stable across a workspace re-link.
     const sourceRecordId = `${deviceId}:${entity}:${localId}`;
-    const { data: existing, error } = await client.from(table).select('id, updated_at, created_at, sync_version')
+    const { data: existing, error } = await client.from(table).select('*')
       .eq('workspace_id', workspaceId).eq('source_record_id', sourceRecordId).maybeSingle();
     if (error) throw error;
     if (existing) {
@@ -526,7 +526,7 @@ async function syncLocalRow(
     await saveMapping(db, workspaceId, entity, localId, remoteId, '', '', 0, 0);
   }
 
-  const selectedColumns = 'id, updated_at, created_at, sync_version';
+  const selectedColumns = '*';
   const { data: remote, error: readError } = await client.from(table).select('*')
     .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
   if (readError) throw readError;
@@ -552,7 +552,7 @@ async function syncLocalRow(
         Number(recovered.sync_version ?? 0), localOutboxSequence,
       );
     } else {
-      const { data: created, error: confirmError } = await client.from(table).select('id, updated_at, created_at, sync_version')
+      const { data: created, error: confirmError } = await client.from(table).select('*')
         .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).single();
       if (confirmError || !created) throw confirmError ?? new Error('Cloud insert could not be confirmed.');
       await saveMapping(
