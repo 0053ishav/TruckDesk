@@ -3665,6 +3665,9 @@ test('automatic sync leaves a newer local mutation pending when an older snapsho
     const remoteTrip = supabase.tables.trips[0];
     assert.equal(remoteTrip.deleted_at ?? null, null,
       'the first upload should contain only the row snapshot captured before the later delete');
+    const localTripAfterFirstSync = await database.getFirstAsync('SELECT deleted_at FROM trips WHERE id = ?', tripId);
+    assert.ok(localTripAfterFirstSync.deleted_at,
+      'the cloud echo must not overwrite the newer local deletion');
     assert.ok(firstSync.pendingUploads > 0,
       'the later delete event must remain pending instead of being acknowledged with the older snapshot');
 
