@@ -44,15 +44,15 @@ Project: `baiwshdmbntujpxaecxg` (Truck Desk development).
 ## Remaining blockers / proof required
 
 1. Verify delete and restore through the app's real authenticated owner session, and test a real non-owner workspace member when one exists.
-2. Apply and verify the prepared server-managed row-version migration in development; until then, the runtime still uses the timestamp fallback and stale-device protection is not proven.
-3. Execute the database test suite; the GitHub connector did not expose a runnable workflow in this session.
-4. Complete two-device online/offline integration tests.
-5. Verify export/import round-trip and app restart with pending delete/restore mutations.
-6. Keep production untouched; the follow-up migration was applied to development only.
+2. Execute the mobile database test suite. The repository CI workflow runs it for pushes to `main` and pull requests targeting `main`; this feature branch has no associated run because it has not been opened as a PR, and the connected GitHub tools cannot dispatch the workflow.
+3. Complete two-device online/offline integration tests, including stale update, stale restore, newer restore, app restart and retry.
+4. Verify export/import round-trip and app restart with pending delete/restore mutations.
+5. Complete real authenticated owner and non-owner checks; current SQL checks simulate JWT claims and the workspace has no non-owner member.
+6. Keep production untouched; the financial update grant and authoritative row-version migrations were applied to development only.
 
 ## Evidence boundary
 
-The audit is based on branch source inspection and development database metadata/policy/privilege queries plus rollback-only SQL tests. No persistent data changes were made by the tests. No local test suite was executed. The follow-up grant migration is applied to development only. No production project was accessed or modified.
+The audit is based on branch source inspection and development database metadata/policy/privilege queries plus rollback-only SQL tests. No persistent data changes were made by the tests. No mobile test suite was executed. The financial update grant and authoritative row-version migration are applied to development only. No production project was accessed or modified.
 
 
 ## Follow-up implementation — authoritative row versions
