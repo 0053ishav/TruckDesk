@@ -135,6 +135,11 @@ class FakeSupabaseQuery {
 
   async maybeSingle() {
     const row = this.matchingRows()[0] ?? null;
+    if (row && this.pendingUpdate && this.client.beforeUpdate) {
+      const beforeUpdate = this.client.beforeUpdate;
+      this.client.beforeUpdate = null;
+      await beforeUpdate(this.table);
+    }
     if (row && this.pendingUpdate) {
       Object.assign(row, this.pendingUpdate);
       row.sync_version = Number(row.sync_version ?? 1) + 1;
@@ -202,6 +207,7 @@ class FakeSupabaseQuery {
 class FakeSupabase {
   constructor(userId, workspaceId) {
     this.failNextInsertFor = new Set();
+    this.beforeUpdate = null;
     this.tables = {
       workspace_members: [{ user_id: userId, workspace_id: workspaceId, role: 'owner' }],
       vehicles: [],
@@ -3570,6 +3576,45 @@ test('automatic sync applies cloud deletion and restoration timestamps to local 
       const row = await database.getFirstAsync(`SELECT deleted_at FROM ${localTable} WHERE id = ?`, localId);
       assert.equal(row.deleted_at, null, `Expected cloud restoration to apply to ${table}`);
     }
+  } finally {
+    database.close();
+  }
+});
+
+test('automatic sync leaves a newer local mutation pending when an older snapshot is uploading', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-16',
+      agreedFreightPaise: 500000,
+      notes: 'Initial trip',
+    });
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    await database.runAsync('UPDATE trips SET notes = ? WHERE id = ?', 'Earlier edit snapshot', tripId);
+    supabase.beforeUpdate = async (table) => {
+      if (table === 'trips') {
+        await softDeleteTrip(database, tripId);
+      }
+    };
+
+    const firstSync = await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    const remoteTrip = supabase.tables.trips[0];
+    assert.equal(remoteTrip.deleted_at ?? null, null,
+      'the first upload should contain only the row snapshot captured before the later delete');
+    assert.ok(firstSync.pendingUploads > 0,
+      'the later delete event must remain pending instead of being acknowledged with the older snapshot');
+
+    const secondSync = await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    assert.ok(remoteTrip.deleted_at, 'the later sync should upload the retained deletion');
+    assert.equal(secondSync.pendingUploads, 0);
   } finally {
     database.close();
   }
