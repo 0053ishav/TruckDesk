@@ -573,7 +573,7 @@ async function syncLocalRow(
         remoteUpdatedAt, remoteVersion, lastLocalSequence,
       );
     }
-    const localSequence = await latestLocalOutboxSequence(db, entity, localId);
+    const localSequence = localOutboxSequence;
     const localChanged = localSequence > lastLocalSequence;
     const remoteChanged = lastRemoteVersion > 0 && remoteVersion > 0
       ? remoteVersion !== lastRemoteVersion
