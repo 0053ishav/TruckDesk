@@ -73,8 +73,11 @@ export default function DeletedItemsScreen() {
         { label: 'Restore', onPress: () => {
           setRestoringId(item.id);
           void restoreDeletedItem(database, item.type, item.id).then(async () => {
-            await refresh();
-            showAlert({ title: 'Record restored', message: 'The record is back in your Truck Desk records.' });
+            showAlert({
+              title: 'Record restored',
+              message: 'Restored on this device. Truck Desk will sync the change automatically when a connection is available.',
+            });
+            await refresh().catch(() => setError('The record was restored, but the list could not refresh. Pull down to try again.'));
           }).catch((reason: unknown) => {
             showAlert({ title: 'Could not restore record', message: reason instanceof Error ? reason.message : 'Please try again.' });
           }).finally(() => setRestoringId(null));
