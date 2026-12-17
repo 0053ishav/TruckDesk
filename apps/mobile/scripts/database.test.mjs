@@ -2160,11 +2160,11 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       'SELECT last_expense_backup_at, last_driver_settlement_backup_at FROM cloud_backup_state WHERE id = 1',
     );
     const settlement = await database.getFirstAsync(
-      'SELECT amount_due_paise, note FROM driver_settlements WHERE id = ?', settlementId,
+      'SELECT amount_due_paise, note FROM driver_settlements WHERE id = ?', 'migration-settlement',
     );
     const payment = await database.getFirstAsync(
       'SELECT amount_paise, paid_at, note FROM driver_settlement_payments WHERE settlement_id = ?',
-      settlementId,
+      'migration-settlement',
     );
     const settlementCheckpoints = await database.getFirstAsync(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_backup_records'",
