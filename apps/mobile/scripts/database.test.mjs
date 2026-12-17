@@ -3679,6 +3679,118 @@ test('automatic sync leaves a newer local mutation pending when an older snapsho
   }
 });
 
+
+test('trip-group soft deletion rolls back every row and outbox event after an injected failure', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-16',
+      agreedFreightPaise: 1000000,
+      notes: 'Delete rollback test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 200000, note: '',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+    const beforeOutbox = await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    const originalRunAsync = database.runAsync.bind(database);
+    database.runAsync = async (sql, ...params) => {
+      if (sql.includes('UPDATE trip_expenses SET deleted_at = ?, updated_at = ?')) {
+        throw new Error('Injected trip deletion failure');
+      }
+      return originalRunAsync(sql, ...params);
+    };
+
+    await assert.rejects(softDeleteTrip(database, tripId), /Injected trip deletion failure/);
+    database.runAsync = originalRunAsync;
+
+    for (const [table, id] of [
+      ['trips', tripId],
+      ['trip_collections', collectionId],
+      ['trip_expenses', expenseId],
+      ['driver_settlements', settlementId],
+      ['driver_settlement_payments', paymentId],
+    ]) {
+      const row = await database.getFirstAsync(`SELECT deleted_at FROM ${table} WHERE id = ?`, id);
+      assert.equal(row.deleted_at, null, `Expected ${table} deletion to roll back`);
+    }
+    const afterOutbox = await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    assert.equal(afterOutbox.count, beforeOutbox.count, 'Outbox writes from the failed transaction must roll back too');
+  } finally {
+    database.close();
+  }
+});
+
+test('trip-group restore rolls back every row and outbox event after an injected failure', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-16',
+      agreedFreightPaise: 1000000,
+      notes: 'Restore rollback test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 200000, note: '',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+    await softDeleteTrip(database, tripId);
+    const beforeOutbox = await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    const originalRunAsync = database.runAsync.bind(database);
+    database.runAsync = async (sql, ...params) => {
+      if (sql.includes('UPDATE trip_expenses SET deleted_at = NULL')) {
+        throw new Error('Injected trip restore failure');
+      }
+      return originalRunAsync(sql, ...params);
+    };
+
+    await assert.rejects(restoreDeletedItem(database, 'trip', tripId), /Injected trip restore failure/);
+    database.runAsync = originalRunAsync;
+
+    for (const [table, id] of [
+      ['trips', tripId],
+      ['trip_collections', collectionId],
+      ['trip_expenses', expenseId],
+      ['driver_settlements', settlementId],
+      ['driver_settlement_payments', paymentId],
+    ]) {
+      const row = await database.getFirstAsync(`SELECT deleted_at FROM ${table} WHERE id = ?`, id);
+      assert.ok(row.deleted_at, `Expected ${table} restoration to roll back`);
+    }
+    const afterOutbox = await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    assert.equal(afterOutbox.count, beforeOutbox.count, 'Outbox writes from the failed transaction must roll back too');
+  } finally {
+    database.close();
+  }
+});
+
 test('automatic sync uploads and restores recoverable deletion state for a complete trip group', async () => {
   const database = new NodeSqliteAdapter();
   try {
