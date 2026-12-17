@@ -1718,6 +1718,7 @@ export interface DeletedItemRecord {
   amountPaise: number | null;
   currencyCode: CurrencyCode;
   linkedCount: number;
+  tripNumber: number | null;
 }
 
 export async function listDeletedItems(database: SQLiteDatabase): Promise<DeletedItemRecord[]> {
@@ -1731,6 +1732,7 @@ export async function listDeletedItems(database: SQLiteDatabase): Promise<Delete
         t.deleted_at AS deletedAt,
         t.agreed_freight_paise AS amountPaise,
         t.currency_code AS currencyCode,
+        (SELECT COUNT(*) + 1 FROM trips earlier WHERE earlier.created_at < t.created_at OR (earlier.created_at = t.created_at AND earlier.id < t.id)) AS tripNumber,
         (SELECT COUNT(*) FROM trip_collections c WHERE c.trip_id = t.id AND c.deleted_at = t.deleted_at) +
         (SELECT COUNT(*) FROM trip_expenses e WHERE e.trip_id = t.id AND e.deleted_at = t.deleted_at) +
         (SELECT COUNT(*) FROM driver_settlements s WHERE s.trip_id = t.id AND s.deleted_at = t.deleted_at) +
@@ -1745,7 +1747,7 @@ export async function listDeletedItems(database: SQLiteDatabase): Promise<Delete
       SELECT
         c.id, 'collection', 'Freight collection',
         t.origin || ' → ' || t.destination || ' · ' || c.collection_type,
-        c.deleted_at, c.amount_paise, t.currency_code, 0
+        c.deleted_at, c.amount_paise, t.currency_code, 0, NULL
       FROM trip_collections c
       JOIN trips t ON t.id = c.trip_id
       WHERE c.deleted_at IS NOT NULL
@@ -1756,7 +1758,7 @@ export async function listDeletedItems(database: SQLiteDatabase): Promise<Delete
       SELECT
         e.id, 'expense', 'Expense · ' || replace(e.category, '_', ' '),
         t.origin || ' → ' || t.destination || ' · ' || e.incurred_at,
-        e.deleted_at, e.amount_paise, t.currency_code, 0
+        e.deleted_at, e.amount_paise, t.currency_code, 0, NULL
       FROM trip_expenses e
       JOIN trips t ON t.id = e.trip_id
       WHERE e.deleted_at IS NOT NULL
@@ -1769,7 +1771,8 @@ export async function listDeletedItems(database: SQLiteDatabase): Promise<Delete
         t.origin || ' → ' || t.destination,
         s.deleted_at, s.amount_due_paise, t.currency_code,
         (SELECT COUNT(*) FROM driver_settlement_payments p
-          WHERE p.settlement_id = s.id AND p.deleted_at = s.deleted_at)
+          WHERE p.settlement_id = s.id AND p.deleted_at = s.deleted_at),
+        NULL
       FROM driver_settlements s
       JOIN trips t ON t.id = s.trip_id
       WHERE s.deleted_at IS NOT NULL
@@ -1780,7 +1783,7 @@ export async function listDeletedItems(database: SQLiteDatabase): Promise<Delete
       SELECT
         p.id, 'payment', 'Driver payment',
         t.origin || ' → ' || t.destination || ' · ' || p.paid_at,
-        p.deleted_at, p.amount_paise, t.currency_code, 0
+        p.deleted_at, p.amount_paise, t.currency_code, 0, NULL
       FROM driver_settlement_payments p
       JOIN driver_settlements s ON s.id = p.settlement_id
       JOIN trips t ON t.id = s.trip_id
