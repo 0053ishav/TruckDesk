@@ -487,6 +487,7 @@ async function mappingForLocal(db: Db, workspaceId: string, entity: Entity, loca
 async function syncLocalRow(
   db: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
   entity: Entity, localId: string, localUpdatedAt: string, cloudPayload: Record<string, any>,
+  localOutboxSequence: number,
 ): Promise<void> {
   try {
   const table = TABLE_FOR_ENTITY[entity];
@@ -548,7 +549,7 @@ async function syncLocalRow(
       await saveMapping(
         db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt,
         String(recovered.updated_at ?? recovered.created_at ?? localUpdatedAt),
-        Number(recovered.sync_version ?? 0), await latestLocalOutboxSequence(db, entity, localId),
+        Number(recovered.sync_version ?? 0), localOutboxSequence,
       );
     } else {
       const { data: created, error: confirmError } = await client.from(table).select('id, updated_at, created_at, sync_version')
@@ -557,7 +558,7 @@ async function syncLocalRow(
       await saveMapping(
         db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt,
         String(created.updated_at ?? created.created_at ?? localUpdatedAt),
-        Number(created.sync_version ?? 0), await latestLocalOutboxSequence(db, entity, localId),
+        Number(created.sync_version ?? 0), localOutboxSequence,
       );
     }
   } else {
@@ -615,12 +616,12 @@ async function syncLocalRow(
     await saveMapping(
       db, workspaceId, entity, localId, currentMapping.remote_id,
       localUpdatedAt, currentMapping.last_remote_updated_at,
-      Number(currentMapping.last_remote_version ?? 0), await latestLocalOutboxSequence(db, entity, localId),
+      Number(currentMapping.last_remote_version ?? 0), localOutboxSequence,
     );
   }
   await db.runAsync(
-    'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
-    new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
+    'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL AND sequence <= ?',
+    new Date().toISOString(), OUTBOX_ENTITY[entity], localId, localOutboxSequence,
   );
   } catch (error) {
     const message = error instanceof Error
@@ -684,21 +685,29 @@ async function restorePendingDeletes(
 async function uploadLocalRecords(
   database: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
 ): Promise<void> {
-  const trucks = await database.getAllAsync<any>('SELECT * FROM trucks ORDER BY created_at, id');
+  // Capture each row and its latest outbox sequence in one SQLite statement.
+  // A later user edit receives a higher sequence and remains pending after this snapshot uploads.
+  const trucks = await database.getAllAsync<any>(`SELECT t.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'truck' AND record_id = t.id) AS local_sync_sequence
+    FROM trucks t ORDER BY t.created_at, t.id`);
   for (const r of trucks) await syncLocalRow(database, supabase, workspaceId, deviceId, 'vehicle', r.id, r.updated_at, {
     registration_number_normalized: normalizeRegistration(r.registration_number),
     registration_number_display: r.registration_number, vehicle_category: 'heavy_commercial',
     nickname: r.nickname, notes: r.notes, archived_at: r.is_active ? null : r.updated_at,
     created_at: r.created_at, updated_at: r.updated_at,
-  });
+  }, Number(r.local_sync_sequence ?? 0));
 
-  const drivers = await database.getAllAsync<any>('SELECT * FROM drivers ORDER BY created_at, id');
+  const drivers = await database.getAllAsync<any>(`SELECT d.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'driver' AND record_id = d.id) AS local_sync_sequence
+    FROM drivers d ORDER BY d.created_at, d.id`);
   for (const r of drivers) await syncLocalRow(database, supabase, workspaceId, deviceId, 'driver', r.id, r.updated_at, {
     name: r.name, phone: r.phone, notes: r.notes, archived_at: r.is_active ? null : r.updated_at,
     created_at: r.created_at, updated_at: r.updated_at,
-  });
+  }, Number(r.local_sync_sequence ?? 0));
 
-  const assignments = await database.getAllAsync<any>('SELECT * FROM truck_driver_assignments ORDER BY assigned_at, id');
+  const assignments = await database.getAllAsync<any>(`SELECT a.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'truck_driver_assignment' AND record_id = a.id) AS local_sync_sequence
+    FROM truck_driver_assignments a ORDER BY a.assigned_at, a.id`);
   for (const r of assignments) {
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
@@ -706,10 +715,12 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'assignment', r.id, dateOnly(r.ended_at ?? r.assigned_at) ?? r.assigned_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id,
       assigned_from: dateOnly(r.assigned_at), assigned_to: dateOnly(r.ended_at), created_at: r.assigned_at,
-    });
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const trips = await database.getAllAsync<any>('SELECT * FROM trips ORDER BY created_at, id');
+  const trips = await database.getAllAsync<any>(`SELECT t.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'trip' AND record_id = t.id) AS local_sync_sequence
+    FROM trips t ORDER BY t.created_at, t.id`);
   for (const r of trips) {
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
@@ -718,10 +729,12 @@ async function uploadLocalRecords(
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id, origin: r.origin, destination: r.destination,
       start_date: r.trip_date, status: r.status_override ?? r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
       notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null,
-    });
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const collections = await database.getAllAsync<any>('SELECT * FROM trip_collections ORDER BY created_at, id');
+  const collections = await database.getAllAsync<any>(`SELECT c.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'trip_collection' AND record_id = c.id) AS local_sync_sequence
+    FROM trip_collections c ORDER BY c.created_at, c.id`);
   for (const r of collections) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
     if (!trip) continue;
@@ -729,10 +742,12 @@ async function uploadLocalRecords(
       trip_id: trip.remote_id, collection_type: r.collection_type, amount_paise: r.amount_paise,
       collection_date: dateOnly(r.collected_at), notes: r.note, created_at: r.created_at,
       updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
-    });
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const expenses = await database.getAllAsync<any>('SELECT e.*, t.truck_id FROM trip_expenses e JOIN trips t ON t.id = e.trip_id ORDER BY e.created_at, e.id');
+  const expenses = await database.getAllAsync<any>(`SELECT e.*, t.truck_id,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'trip_expense' AND record_id = e.id) AS local_sync_sequence
+    FROM trip_expenses e JOIN trips t ON t.id = e.trip_id ORDER BY e.created_at, e.id`);
   for (const r of expenses) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
@@ -741,10 +756,12 @@ async function uploadLocalRecords(
       trip_id: trip.remote_id, vehicle_id: vehicle.remote_id, category: r.category,
       amount_paise: r.amount_paise, expense_date: dateOnly(r.incurred_at), notes: r.note,
       created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
-    });
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const settlements = await database.getAllAsync<any>('SELECT s.*, t.driver_id FROM driver_settlements s JOIN trips t ON t.id = s.trip_id ORDER BY s.created_at, s.id');
+  const settlements = await database.getAllAsync<any>(`SELECT s.*, t.driver_id,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'driver_settlement' AND record_id = s.id) AS local_sync_sequence
+    FROM driver_settlements s JOIN trips t ON t.id = s.trip_id ORDER BY s.created_at, s.id`);
   for (const r of settlements) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
@@ -752,20 +769,21 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'settlement', r.id, r.updated_at, {
       trip_id: trip.remote_id, driver_id: driver.remote_id, amount_due_paise: r.amount_due_paise,
       notes: r.note, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
-    });
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const payments = await database.getAllAsync<any>('SELECT * FROM driver_settlement_payments ORDER BY created_at, id');
+  const payments = await database.getAllAsync<any>(`SELECT p.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'driver_settlement_payment' AND record_id = p.id) AS local_sync_sequence
+    FROM driver_settlement_payments p ORDER BY p.created_at, p.id`);
   for (const r of payments) {
     const settlement = await mappingForLocal(database, workspaceId, 'settlement', r.settlement_id);
     if (!settlement) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, String(r.deleted_at ?? r.voided_at ?? r.created_at), {
       settlement_id: settlement.remote_id, amount_paise: r.amount_paise, payment_date: dateOnly(r.paid_at),
       notes: r.note, created_at: r.created_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
-    });
+    }, Number(r.local_sync_sequence ?? 0));
   }
 }
-
 async function pullUntilCaughtUp(
   database: Db, supabase: SupabaseClient<Database>, workspaceId: string,
 ): Promise<{ received: number; caughtUp: boolean }> {
