@@ -35,7 +35,7 @@ export default function DeletedItemsScreen() {
   const [error, setError] = useState('');
   const [syncStatus, setSyncStatus] = useState<LocalSyncStatus | null>(null);
   const refresh = useCallback(async () => {
-    const [rows, status] = await Promise.all([listDeletedItems(database), getLocalSyncStatus(database)]);
+    const [rows, status] = await Promise.all([listDeletedItems(database), getLocalSyncStatus(database).catch(() => null)]);
     setItems(rows);
     setSyncStatus(status);
     setError('');
@@ -53,7 +53,7 @@ export default function DeletedItemsScreen() {
   useFocusEffect(useCallback(() => {
     let active = true;
     setLoading(true);
-    Promise.all([listDeletedItems(database), getLocalSyncStatus(database)]).then(([rows, status]) => {
+    Promise.all([listDeletedItems(database), getLocalSyncStatus(database).catch(() => null)]).then(([rows, status]) => {
       if (active) { setItems(rows); setSyncStatus(status); setError(''); }
     }).catch(() => {
       if (active) setError('Could not load Deleted Items. Please try again.');
