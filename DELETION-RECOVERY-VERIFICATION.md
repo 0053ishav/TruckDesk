@@ -42,7 +42,7 @@
 | DEL-021 | Partial | SQL-level policy/privilege exercises exist; real authenticated, non-owner and regression tests remain. |
 | DEL-022 | Pending | No manual non-technical owner test has been performed. |
 | DEL-023 | Pending | This is an interim report; device/build and executed-test evidence are missing. |
-| DEL-024 | Pending | Production rollout/rollback plan still needs a separate review; no production work has occurred. |
+| DEL-024 | Partial | Draft production rollout/rollback plan added in `DELETION-RECOVERY-ROLLOUT-PLAN.md`; requires review and explicit approval. Production remains untouched. |
 
 ## Tests
 
