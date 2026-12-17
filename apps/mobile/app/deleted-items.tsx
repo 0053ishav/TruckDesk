@@ -5,6 +5,7 @@ import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 import { formatMoney } from '@truck-desk/domain';
+import { formatTripNumber } from '@/lib/database';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAuth } from '@/lib/auth';
 import { useAppTheme } from '@/lib/theme';
@@ -100,6 +101,7 @@ export default function DeletedItemsScreen() {
                   <View style={styles.typePill}><Text style={styles.typeText}>{LABELS[item.type]}</Text></View>
                   <Text style={styles.deletedDate}>{formatDeletedDate(item.deletedAt)}</Text>
                 </View>
+                {item.type === 'trip' && item.tripNumber !== null ? <Text style={styles.tripNumber}>TRIP {formatTripNumber(item.tripNumber)}</Text> : null}
                 <Text style={styles.itemTitle}>{item.title}</Text>
                 <Text style={styles.itemSubtitle}>{item.subtitle}</Text>
                 <View style={styles.itemBottom}>
@@ -134,6 +136,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
     count: { color: theme.muted, fontSize: 11, fontWeight: '800' }, itemCard: { borderRadius: 17, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, padding: 15, gap: 10 },
     itemTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }, typePill: { backgroundColor: theme.subtle, borderRadius: 8, paddingHorizontal: 9, paddingVertical: 6 },
     typeText: { color: theme.primary, fontSize: 9, fontWeight: '900', letterSpacing: 0.35 }, deletedDate: { color: theme.muted, fontSize: 10, fontWeight: '700' },
+    tripNumber: { color: theme.primary, fontSize: 10, fontWeight: '900', letterSpacing: 0.5 },
     itemTitle: { color: theme.heading, fontSize: 15, fontWeight: '900' }, itemSubtitle: { color: theme.muted, fontSize: 12, lineHeight: 18 },
     itemBottom: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginTop: 3 }, amountBlock: { flex: 1, gap: 4 },
     amount: { color: theme.text, fontSize: 15, fontWeight: '900' }, linkedText: { color: theme.muted, fontSize: 10, fontWeight: '700' },
