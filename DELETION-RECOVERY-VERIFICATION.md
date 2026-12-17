@@ -23,25 +23,25 @@
 | DEL-002 | Partial | Server-managed row-version strategy replaces timestamp-based concurrency; execution and multi-device proof remain. |
 | DEL-003 | Complete | `deleted_at` and financial UPDATE grant migrations applied to development only; schema, policies and privileges inspected. |
 | DEL-004 | Partial | RLS and SQL privileges inspected; rollback-only JWT-claim exercises exist. Real authenticated app and real non-owner member tests remain. |
-| DEL-005 | Partial | Server-managed row-version strategy is implemented and its migration is applied/verified in development; automated concurrency tests remain unexecuted. |
-| DEL-006 | Partial | Atomic trip-delete rollback test with injected mid-transaction failure added; execution remains pending. |
-| DEL-007 | Partial | Restore guards exist; atomic trip-restore rollback test with injected mid-transaction failure added; execution remains pending. |
-| DEL-008 | Partial | Active queries/totals inspected; complete regression suite not run. |
-| DEL-009 | Partial | Schema-v21 export/import round-trip test added; not executed. |
+| DEL-005 | Partial | Server-managed row-version strategy and development migration are verified; automated local sync/race tests pass, while real multi-device concurrency proof remains. |
+| DEL-006 | Complete | Atomic trip-delete rollback test executed successfully in CI. |
+| DEL-007 | Complete | Restore guards and atomic trip-restore rollback test executed successfully in CI. |
+| DEL-008 | Partial | Automated database and account regression suite executed successfully (73/73); full device/app regression remains. |
+| DEL-009 | Complete | Schema-v21 export/import round-trip test passed in CI, preserving trip-group tombstones. |
 | DEL-010 | Partial | Upload payloads include deletion state and compare-and-update uses development `sync_version`; live app/cloud verification remains. |
 | DEL-011 | Partial | Change-feed download applies tombstones; real second-device verification remains. |
-| DEL-012 | Partial | Version CAS and conflict snapshots are implemented; deterministic automated and two-device tests remain. |
+| DEL-012 | Partial | Version CAS, conflict snapshots and local race tests are implemented; real two-device stale-write/conflict verification remains. |
 | DEL-013 | Partial | Restore upload/download paths exist; real two-device restore verification remains. |
-| DEL-014 | Partial | Durable outbox and retry path exist; high-water-mark race test added but not executed; restart/offline test remains. |
+| DEL-014 | Partial | Durable outbox and high-water-mark race test pass in CI; app-restart and offline-device retry verification remains. |
 | DEL-015 | Partial | Local parent/child transactions and ordered application exist; cloud partial-failure and two-device dependency tests remain. |
 | DEL-016 | Partial | Deleted Items reports local pending/failed/synced state; device/offline usability verification remains. |
 | DEL-017 | Partial | Existing screen states and restore flow audited; refresh/status changes added; manual owner verification remains. |
-| DEL-018 | Partial | Unit-test source covers deletion/restore and injected transaction rollback branches; suite has not been executed. |
-| DEL-019 | Partial | Sync-contract tests cover retry, conflict and upload-echo scenarios; suite has not been executed. |
+| DEL-018 | Complete | Automated database test suite executed: 73 passed, 0 failed, including deletion, restore and rollback tests. |
+| DEL-019 | Partial | Database/sync contract suite executed successfully (73/73); real two-device convergence and offline restart/retry checks remain. |
 | DEL-020 | Pending | No two-device test has been performed. |
 | DEL-021 | Partial | SQL-level policy/privilege exercises exist; real authenticated, non-owner and regression tests remain. |
 | DEL-022 | Pending | No manual non-technical owner test has been performed. |
-| DEL-023 | Pending | This is an interim report; device/build and executed-test evidence are missing. |
+| DEL-023 | Partial | CI evidence is recorded here; device/build and two-device verification evidence remain outstanding. |
 | DEL-024 | Partial | Draft production rollout/rollback plan added in `DELETION-RECOVERY-ROLLOUT-PLAN.md`; requires review and explicit approval. Production remains untouched. |
 
 ## Tests
@@ -51,17 +51,22 @@
 - Rollback-only trigger behavior probe: insert followed by update produced version 2.
 - Supabase issue scan: existing warnings recorded above; no unrelated remediation was performed.
 
-**Not executed:** mobile automated tests, authenticated app-session tests, real non-owner member tests, or two-device tests. A GitHub Actions run lookup for code/test commit `a8f9c33ce881475b691a289136a08a5b2efe8dc7` with event `push` returned no runs. The repository CI workflow runs on pushes to `main` or pull requests targeting `main`, not on feature-branch pushes. The connected GitHub tools do not provide a workflow-dispatch action or a way to execute `pnpm --filter mobile test:database` directly.
+**Executed in GitHub Actions for commit `9ebb91aa08313049d332b93a0af97236e12fa9ca`:**
+- Mobile database and account persistence tests: **73 passed, 0 failed**.
+- Web lint: passed.
+- Mobile lint: passed.
+- TypeScript typecheck: passed.
+- Web production build: passed.
+- CodeQL: passed.
+- Dependency review: passed.
+- Android fingerprint comparison: passed; native APK build was skipped because the fingerprint was unchanged.
+- Expo validation / Android export: failed at Expo Doctor before export. Expo SDK 58 reports six dependency-version mismatches already present on `main`: `@expo/ui`, `expo`, `expo-router`, `react-native-worklets`, `expo-background-task`, and `expo-task-manager`. The feature branch package manifest matches `main`. Resolving this requires dependency and lockfile updates, which have not been made.
+- Required CI therefore remains failed solely because Expo validation did not pass.
 
-**Added or updated, but not executed (69 database tests are currently defined):**
-- Conflict tests now increment the fake server row version.
-- A race test checks that a local delete created during upload remains pending and survives the upload echo.
-- Trip-group delete and restore tests inject a mid-transaction failure and assert all business-row changes and outbox events roll back.
-- A local export/import test checks that trip and linked financial tombstones remain deleted.
-- A local sync-status test checks pending counts and last successful sync state.
-- Existing schema-version assertions were updated to v21.
+The database test run includes the migration fixtures, export/import tombstone round trip, outbox behavior, independently deleted child restoration, settlement payment recovery, and injected transaction rollback checks. No claim is made that real-device, real authenticated-session, or two-device tests have passed.
 
-No test is reported as passing until it has actually run.
+**Still not executed:** real authenticated app-session tests, real non-owner member tests, manual owner usability tests, or two-device online/offline convergence tests.
+
 
 ## Migration status
 
