@@ -3434,3 +3434,73 @@ test('deleting a settlement keeps its recorded payment history recoverable', asy
     assert.equal((await listDriverSettlementPayments(database)).some((r) => r.id === paymentId), true);
   } finally { database.close(); }
 });
+
+
+test('automatic sync uploads and restores recoverable deletion state for a complete trip group', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-16',
+      agreedFreightPaise: 1000000,
+      notes: 'Recoverable deletion sync test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 200000, note: '',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    assert.equal(supabase.tables.trips.length, 1);
+    assert.equal(supabase.tables.trip_collections.length, 1);
+    assert.equal(supabase.tables.expenses.length, 1);
+    assert.equal(supabase.tables.driver_settlements.length, 1);
+    assert.equal(supabase.tables.driver_settlement_payments.length, 1);
+
+    await softDeleteTrip(database, tripId);
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    for (const [table, id] of [
+      ['trips', tripId],
+      ['trip_collections', collectionId],
+      ['expenses', expenseId],
+      ['driver_settlements', settlementId],
+      ['driver_settlement_payments', paymentId],
+    ]) {
+      const remote = supabase.tables[table].find((row) => row.id ===
+        (table === 'trips' ? supabase.tables.trips[0].id :
+          table === 'trip_collections' ? supabase.tables.trip_collections[0].id :
+          table === 'expenses' ? supabase.tables.expenses[0].id :
+          table === 'driver_settlements' ? supabase.tables.driver_settlements[0].id :
+          supabase.tables.driver_settlement_payments[0].id));
+      assert.ok(remote, `Expected cloud row for ${table} (${id})`);
+      assert.ok(remote.deleted_at, `Expected ${table} deletion timestamp to sync`);
+    }
+
+    await restoreDeletedItem(database, 'trip', tripId);
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    for (const table of [
+      'trips', 'trip_collections', 'expenses', 'driver_settlements', 'driver_settlement_payments',
+    ]) {
+      assert.equal(supabase.tables[table][0].deleted_at ?? null, null,
+        `Expected ${table} restoration to sync`);
+    }
+  } finally {
+    database.close();
+  }
+});
