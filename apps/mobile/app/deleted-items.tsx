@@ -10,7 +10,7 @@ import { formatTripNumber } from '@/lib/database';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAuth } from '@/lib/auth';
 import { useAppTheme } from '@/lib/theme';
-import { listDeletedItems, restoreDeletedItem, type DeletedItemRecord, type DeletedItemType } from '@/lib/database';
+import { getLocalSyncStatus, listDeletedItems, restoreDeletedItem, type DeletedItemRecord, type DeletedItemType, type LocalSyncStatus } from '@/lib/database';
 
 const LABELS: Record<DeletedItemType, string> = {
   trip: 'Trip', collection: 'Collection', expense: 'Expense',
@@ -32,12 +32,18 @@ export default function DeletedItemsScreen() {
   const [loading, setLoading] = useState(true);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [error, setError] = useState('');
-  const refresh = useCallback(async () => setItems(await listDeletedItems(database)), [database]);
+  const [syncStatus, setSyncStatus] = useState<LocalSyncStatus | null>(null);
+  const refresh = useCallback(async () => {
+    const [rows, status] = await Promise.all([listDeletedItems(database), getLocalSyncStatus(database)]);
+    setItems(rows);
+    setSyncStatus(status);
+    setError('');
+  }, [database]);
   useFocusEffect(useCallback(() => {
     let active = true;
     setLoading(true);
-    listDeletedItems(database).then((rows) => {
-      if (active) { setItems(rows); setError(''); }
+    Promise.all([listDeletedItems(database), getLocalSyncStatus(database)]).then(([rows, status]) => {
+      if (active) { setItems(rows); setSyncStatus(status); setError(''); }
     }).catch(() => {
       if (active) setError('Could not load Deleted Items. Please try again.');
     }).finally(() => { if (active) setLoading(false); });
@@ -88,8 +94,39 @@ export default function DeletedItemsScreen() {
         <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="ACCOUNT" title="Deleted Items" subtitle="Restore trips and financial records you deleted." />
         <View style={styles.infoCard}>
           <SymbolView name={{ ios: 'clock.arrow.circlepath', android: 'history', web: 'history' }} tintColor={theme.primary} size={20} />
-          <Text style={styles.infoText}>Deleted records stay here until restored. They are excluded from active totals and reports.</Text>
+          <Text style={styles.infoText}>Deleted records stay here until restored. They are excluded from active totals and reports. Changes save locally first and sync automatically when a connection is available.</Text>
         </View>
+        {syncStatus ? (
+          <View style={styles.syncCard}>
+            <View style={styles.syncIcon}>
+              <SymbolView
+                name={{ ios: syncStatus.failedUploads + syncStatus.failedDownloads > 0 ? 'exclamationmark.icloud' : 'icloud.and.arrow.up', android: syncStatus.failedUploads + syncStatus.failedDownloads > 0 ? 'cloud_off' : 'cloud_upload', web: syncStatus.failedUploads + syncStatus.failedDownloads > 0 ? 'cloud_off' : 'cloud_upload' }}
+                tintColor={syncStatus.failedUploads + syncStatus.failedDownloads > 0 ? theme.warning : theme.primary}
+                size={19}
+              />
+            </View>
+            <View style={styles.syncContent}>
+              <Text style={styles.syncTitle}>
+                {syncStatus.failedUploads + syncStatus.failedDownloads > 0
+                  ? 'Sync needs attention'
+                  : syncStatus.pendingUploads + syncStatus.pendingDownloads > 0
+                    ? 'Sync pending'
+                    : syncStatus.lastSuccessfulSyncAt
+                      ? 'Sync up to date'
+                      : 'No pending changes'}
+              </Text>
+              <Text style={styles.syncText}>
+                {syncStatus.failedUploads + syncStatus.failedDownloads > 0
+                  ? 'Some changes have not reached the cloud yet. Your records are safe on this device; Truck Desk will retry automatically.'
+                  : syncStatus.pendingUploads + syncStatus.pendingDownloads > 0
+                    ? `${syncStatus.pendingUploads + syncStatus.pendingDownloads} change${syncStatus.pendingUploads + syncStatus.pendingDownloads === 1 ? '' : 's'} are waiting for cloud confirmation.`
+                    : syncStatus.lastSuccessfulSyncAt
+                      ? `Last successful sync: ${formatDeletedDate(syncStatus.lastSuccessfulSyncAt)}`
+                      : 'No changes are waiting to sync.'}
+              </Text>
+            </View>
+          </View>
+        ) : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {loading ? (
           <View style={styles.state}><ActivityIndicator color={theme.primary} /><Text style={styles.muted}>Loading deleted records…</Text></View>
@@ -135,7 +172,11 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
   return StyleSheet.create({
     screen: { flex: 1 }, content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 12 },
     infoCard: { borderRadius: 16, borderWidth: 1, borderColor: theme.line, padding: 15, backgroundColor: theme.surface, flexDirection: 'row', alignItems: 'center', gap: 12 },
-    infoText: { flex: 1, color: theme.muted, fontSize: 12, lineHeight: 18 }, state: { padding: 30, alignItems: 'center', gap: 10 },
+    infoText: { flex: 1, color: theme.muted, fontSize: 12, lineHeight: 18 },
+    syncCard: { borderRadius: 16, borderWidth: 1, borderColor: theme.line, padding: 14, backgroundColor: theme.surface, flexDirection: 'row', alignItems: 'center', gap: 11 },
+    syncIcon: { width: 34, height: 34, borderRadius: 11, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
+    syncContent: { flex: 1, gap: 4 }, syncTitle: { color: theme.text, fontSize: 12, fontWeight: '900' },
+    syncText: { color: theme.muted, fontSize: 11, lineHeight: 16 }, state: { padding: 30, alignItems: 'center', gap: 10 },
     muted: { color: theme.muted, fontSize: 12, lineHeight: 18, textAlign: 'center' }, error: { color: theme.danger, fontSize: 12, lineHeight: 18 },
     countRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, sectionTitle: { color: theme.heading, fontSize: 16, fontWeight: '900' },
     count: { color: theme.muted, fontSize: 11, fontWeight: '800' }, itemCard: { borderRadius: 17, borderWidth: 1, borderColor: theme.line, backgroundColor: theme.surface, padding: 15, gap: 10 },

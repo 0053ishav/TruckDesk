@@ -744,6 +744,36 @@ export interface PendingSyncChange {
   last_error: string | null;
 }
 
+export interface LocalSyncStatus {
+  pendingUploads: number;
+  pendingDownloads: number;
+  failedUploads: number;
+  failedDownloads: number;
+  lastSuccessfulSyncAt: string | null;
+}
+
+export async function getLocalSyncStatus(database: SQLiteDatabase): Promise<LocalSyncStatus> {
+  const row = await database.getFirstAsync<LocalSyncStatus>(`
+    SELECT
+      (SELECT COUNT(*) FROM sync_outbox WHERE delivered_at IS NULL) AS pendingUploads,
+      (SELECT COUNT(*) FROM sync_inbox
+        WHERE workspace_id = (SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1)
+          AND applied_at IS NULL) AS pendingDownloads,
+      (SELECT COUNT(*) FROM sync_outbox WHERE delivered_at IS NULL AND attempts > 0) AS failedUploads,
+      (SELECT COUNT(*) FROM sync_inbox
+        WHERE workspace_id = (SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1)
+          AND applied_at IS NULL AND last_error IS NOT NULL) AS failedDownloads,
+      (SELECT last_successful_sync_at FROM sync_runtime_state WHERE id = 1) AS lastSuccessfulSyncAt
+  `);
+  return {
+    pendingUploads: Number(row?.pendingUploads ?? 0),
+    pendingDownloads: Number(row?.pendingDownloads ?? 0),
+    failedUploads: Number(row?.failedUploads ?? 0),
+    failedDownloads: Number(row?.failedDownloads ?? 0),
+    lastSuccessfulSyncAt: row?.lastSuccessfulSyncAt ?? null,
+  };
+}
+
 export interface SyncConflictRecord {
   id: number;
   workspace_id: string;
