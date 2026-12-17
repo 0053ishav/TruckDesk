@@ -31,15 +31,17 @@ Project: `baiwshdmbntujpxaecxg` (Truck Desk development).
 - All five in-scope cloud tables have RLS enabled.
 - The existing SELECT policies are workspace-member scoped.
 - Existing INSERT policies require workspace owner membership.
-- Trips already have an owner-scoped UPDATE policy and the `authenticated` role has UPDATE privilege on trips.
+- Trips already have an owner-scoped UPDATE policy and the `authenticated` database role has UPDATE privilege on trips.
 - The four financial child tables have owner-scoped UPDATE RLS policies after the recoverable-deletion migration, but the `authenticated` database role did not have SQL UPDATE table privileges on them. RLS policies do not grant SQL privileges; both layers are required.
 - Added follow-up migration `20261217110000_grant_authenticated_financial_updates.sql` to grant UPDATE on collections, expenses, settlements and settlement payments to `authenticated`. The existing owner-scoped RLS policies remain the row-level authorization boundary. This follow-up migration has **not** been applied.
-- The development workspace currently has one owner membership and no non-owner member available for a true role-based comparison.
+- A transaction-only test temporarily granted the missing UPDATE privileges, switched to the `authenticated` role with the development owner's JWT subject, and successfully soft-deleted and restored one row in each of the five tables (5/5 each operation). The transaction was rolled back.
+- A second transaction-only check used a non-member JWT subject and affected zero rows in all five tables. The temporary grants were rolled back; a follow-up privilege query confirmed the four child-table UPDATE grants remain absent. A separate check confirmed zero rows are currently marked deleted in all five tables.
+- This was a simulated JWT-claim/RLS test through SQL, not a request authenticated with a real user's access token. The development workspace currently has one owner membership and no non-owner member available for a true role-based comparison.
 
 ## Remaining blockers / proof required
 
 1. Apply `20261217110000_grant_authenticated_financial_updates.sql` to development only, after explicit approval.
-2. Verify owner soft-delete and restore operations under an authenticated JWT context; test a non-member identity and later a real non-owner workspace member.
+2. Verify the same behavior through the app's real authenticated owner session and test a real non-owner workspace member when one exists.
 3. Resolve or formally accept the timestamp-based row conflict limitation before claiming stale-device resurrection is prevented.
 4. Execute the database test suite; the GitHub connector did not expose a runnable workflow in this session.
 5. Complete two-device online/offline integration tests.
@@ -48,4 +50,4 @@ Project: `baiwshdmbntujpxaecxg` (Truck Desk development).
 
 ## Evidence boundary
 
-The audit is based on branch source inspection and development database metadata/policy/privilege queries. An attempted authenticated-role update test was blocked by missing SQL UPDATE privileges on the four child tables; the attempted transaction did not complete. No data changes were intentionally made by that test. No local test suite was executed. The follow-up grant migration has not been applied. No production project was accessed or modified.
+The audit is based on branch source inspection and development database metadata/policy/privilege queries plus rollback-only SQL tests. No persistent data or privilege changes were made by the tests. No local test suite was executed. The follow-up grant migration has not been applied. No production project was accessed or modified.
