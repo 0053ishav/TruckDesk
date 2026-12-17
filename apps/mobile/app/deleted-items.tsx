@@ -5,7 +5,6 @@ import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 import { formatMoney } from '@truck-desk/domain';
-import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAuth } from '@/lib/auth';
 import { useAppTheme } from '@/lib/theme';
@@ -68,8 +67,10 @@ export default function DeletedItemsScreen() {
     return (
       <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
         <View style={styles.content}>
-          <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="ACCOUNT" title="Deleted Items" />
           <Text style={styles.muted}>Only the workspace owner can restore deleted records.</Text>
+          <Pressable accessibilityRole="button" onPress={() => router.replace('/(tabs)/settings')} style={styles.backLink}>
+            <Text style={styles.backLinkText}>Back to Settings</Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -77,8 +78,6 @@ export default function DeletedItemsScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="RECORD MANAGEMENT" title="Deleted Items"
-          subtitle="Restore trips and financial records you removed by mistake." />
         <View style={styles.infoCard}>
           <SymbolView name={{ ios: 'clock.arrow.circlepath', android: 'history', web: 'history' }} tintColor={theme.primary} size={20} />
           <Text style={styles.infoText}>Deleted records stay here until restored. They are excluded from active totals and reports.</Text>
