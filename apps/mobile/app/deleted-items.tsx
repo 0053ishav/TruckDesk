@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { router, Stack, useFocusEffect } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
@@ -30,6 +30,7 @@ export default function DeletedItemsScreen() {
   const styles = createStyles(theme);
   const [items, setItems] = useState<DeletedItemRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [syncStatus, setSyncStatus] = useState<LocalSyncStatus | null>(null);
@@ -39,6 +40,16 @@ export default function DeletedItemsScreen() {
     setSyncStatus(status);
     setError('');
   }, [database]);
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await refresh();
+    } catch {
+      setError('Could not refresh Deleted Items. Please try again.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh]);
   useFocusEffect(useCallback(() => {
     let active = true;
     setLoading(true);
@@ -90,7 +101,11 @@ export default function DeletedItemsScreen() {
     <>
     <Stack.Screen options={{ headerShown: false }} />
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
-      <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
+      >
         <ScreenHeader backHref="/(tabs)/settings" backLabel="Settings" eyebrow="ACCOUNT" title="Deleted Items" subtitle="Restore trips and financial records you deleted." />
         <View style={styles.infoCard}>
           <SymbolView name={{ ios: 'clock.arrow.circlepath', android: 'history', web: 'history' }} tintColor={theme.primary} size={20} />
@@ -119,7 +134,7 @@ export default function DeletedItemsScreen() {
                 {syncStatus.failedUploads + syncStatus.failedDownloads > 0
                   ? 'Some changes have not reached the cloud yet. Your records are safe on this device; Truck Desk will retry automatically.'
                   : syncStatus.pendingUploads + syncStatus.pendingDownloads > 0
-                    ? `${syncStatus.pendingUploads + syncStatus.pendingDownloads} change${syncStatus.pendingUploads + syncStatus.pendingDownloads === 1 ? '' : 's'} are waiting for cloud confirmation.`
+                    ? `${syncStatus.pendingUploads + syncStatus.pendingDownloads} change${syncStatus.pendingUploads + syncStatus.pendingDownloads === 1 ? '' : 's'} are still being synchronized.`
                     : syncStatus.lastSuccessfulSyncAt
                       ? `Last successful sync: ${formatDeletedDate(syncStatus.lastSuccessfulSyncAt)}`
                       : 'No changes are waiting to sync.'}
