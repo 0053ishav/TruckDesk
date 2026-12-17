@@ -34,6 +34,8 @@ import {
   updateTripExpense,
   deleteTripExpense,
   softDeleteTrip,
+  softDeleteTripCollection,
+  softDeleteDriverSettlementPayment,
   softDeleteDriverSettlement,
   restoreDeletedItem,
   listDeletedItems,
@@ -3412,6 +3414,45 @@ test('recoverable trip deletion restores linked financial records as a group', a
     assert.equal((await listDriverSettlementPayments(database)).some((r) => r.id === paymentId), true);
     assert.equal((await listDeletedItems(database)).length, 0);
   } finally { database.close(); }
+});
+
+
+test('restoring a trip does not restore children deleted independently before the trip', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Delhi',
+      tripDate: '2026-12-16', agreedFreightPaise: 900000, notes: 'Independent child deletion test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 100000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 20000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 300000, note: '' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+
+    await softDeleteTripCollection(database, collectionId);
+    await softDeleteDriverSettlementPayment(database, paymentId);
+    await softDeleteTrip(database, tripId);
+    await restoreDeletedItem(database, 'trip', tripId);
+
+    assert.equal((await listTripCollections(database)).some((row) => row.id === collectionId), false);
+    assert.equal((await listTripExpenses(database)).some((row) => row.id === expenseId), true);
+    assert.equal((await listDriverSettlements(database)).some((row) => row.id === settlementId), true);
+    assert.equal((await listDriverSettlementPayments(database)).some((row) => row.id === paymentId), false);
+
+    const deleted = await listDeletedItems(database);
+    assert.deepEqual(new Set(deleted.map((row) => row.id)), new Set([collectionId, paymentId]));
+  } finally {
+    database.close();
+  }
 });
 
 test('deleting a settlement keeps its recorded payment history recoverable', async () => {
