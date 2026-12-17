@@ -21,7 +21,7 @@
 - The inbox is applied with workspace-scoped record mappings and parent-before-child ordering.
 - Uploads use stable remote IDs, optimistic compare-and-update against the last observed `updated_at` / `created_at`, and retry failed rows.
 - Incoming cloud state is applied with outbox generation suppressed, then the corresponding pending local outbox rows are acknowledged.
-- Cloud row revisions order the change feed, but the row-level conflict check currently compares timestamps. Local updates send a client-generated `updated_at` value. Device clock skew and simultaneous mutations therefore remain an unresolved conflict-design risk; do not claim the conflict contract is fully proven.
+- Workspace revisions order the change feed. Row-level writes now use a server-managed `sync_version` compare-and-update token; client timestamps remain business metadata rather than the concurrency authority. The conflict contract is implemented in code but still requires executed automated and two-device tests.
 
 ## Development Supabase findings
 
@@ -78,7 +78,7 @@ The current feature branch now contains the proposed implementation of DEL-005 /
 
 This is a server-acceptance-order rule, not a claim that wall-clock timestamps represent the real-world order of offline user actions. If two devices make conflicting offline changes from the same old version, the first accepted cloud mutation wins and the other local snapshot is retained as a conflict.
 
-The migration file `20261217120000_add_authoritative_sync_versions.sql` has now been applied to the development Supabase project. Supabase recorded it as `20261217111307` (`add_authoritative_sync_versions`). Verification confirmed all eight target tables have the `sync_version` column, all eight bump triggers exist, and a rollback-only probe confirmed the trigger increments a row from version 1 to version 2. Production remains untouched.
+The migration file `20261217120000_add_authoritative_sync_versions.sql` has been applied to the development Supabase project. Supabase recorded it as `20261217111307` (`add_authoritative_sync_versions`). Verification confirmed all eight target tables have the `sync_version` column, all eight bump triggers exist, and a rollback-only probe confirmed the trigger increments a row from version 1 to version 2. Production remains untouched.
 
 SQLite schema v21 adds `last_remote_version` and `last_local_outbox_sequence` to sync mappings. Local export format v3 now accepts schema v21, and restore still preserves the existing `deleted_at` business fields. A round-trip test was added but has not been executed.
 
