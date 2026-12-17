@@ -53,3 +53,13 @@ Project: `baiwshdmbntujpxaecxg` (Truck Desk development).
 ## Evidence boundary
 
 The audit is based on branch source inspection and development database metadata/policy/privilege queries plus rollback-only SQL tests. No persistent data changes were made by the tests. No local test suite was executed. The follow-up grant migration is applied to development only. No production project was accessed or modified.
+
+
+## Follow-up implementation — authoritative row versions
+
+- The existing change feed already assigns a commit-ordered workspace revision, but local record mappings previously retained only timestamps. That left same-timestamp writes and client-clock ordering dependent on timestamp equality.
+- The follow-up implementation adds a server-managed `sync_version` to all eight synchronized tables. Inserts begin at version 1; every update increments the row version in a database trigger.
+- Local mappings retain the last observed server row version and the last acknowledged local outbox sequence. Uploads compare-and-update against the observed `sync_version`; incoming changes detect local pending mutations from the durable outbox rather than relying only on device timestamps.
+- Existing timestamp fields remain as a compatibility fallback for a development database that has not yet received the new migration.
+- New migration file: `20261218100000_add_authoritative_sync_versions.sql`. It is prepared in the branch but has **not** been applied to any Supabase environment. Development application requires separate explicit approval.
+- The code and test changes are not yet verified by an executed test run. Cross-device, authenticated-app, non-owner and manual owner tests remain outstanding.

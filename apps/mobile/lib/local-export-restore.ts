@@ -317,8 +317,8 @@ export async function restoreLocalBusinessData(
     const version = await transaction.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version',
     );
-    if (version?.user_version !== 20) {
-      throw new Error('Restore requires the current database schema version 20.');
+    if (version?.user_version !== 21) {
+      throw new Error('Restore requires the current database schema version 21.');
     }
 
     await assertEmptyTarget(transaction);

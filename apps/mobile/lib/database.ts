@@ -664,6 +664,31 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       DROP TRIGGER IF EXISTS trg_sync_outbox_driver_settlement_payments_delete;
     `,
   },
+  {
+    version: 21,
+    name: 'authoritative cloud versions and local sync checkpoints',
+    sql: `
+      ALTER TABLE sync_record_mappings ADD COLUMN last_remote_version INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE sync_record_mappings ADD COLUMN last_local_outbox_sequence INTEGER NOT NULL DEFAULT 0;
+      UPDATE sync_record_mappings
+         SET last_local_outbox_sequence = COALESCE((
+           SELECT MAX(o.sequence)
+             FROM sync_outbox o
+            WHERE o.record_id = sync_record_mappings.local_id
+              AND o.delivered_at IS NOT NULL
+              AND o.entity_type = CASE sync_record_mappings.entity_type
+                WHEN 'vehicle' THEN 'truck'
+                WHEN 'driver' THEN 'driver'
+                WHEN 'assignment' THEN 'truck_driver_assignment'
+                WHEN 'trip' THEN 'trip'
+                WHEN 'collection' THEN 'trip_collection'
+                WHEN 'expense' THEN 'trip_expense'
+                WHEN 'settlement' THEN 'driver_settlement'
+                WHEN 'payment' THEN 'driver_settlement_payment'
+              END
+         ), 0);
+    `,
+  },
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [

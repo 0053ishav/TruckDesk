@@ -103,7 +103,7 @@ export function validateTruckDeskLocalExport(value: unknown): asserts value is T
     }
   } else if (value.formatVersion === 3) {
     exactKeys(value, ['format', 'formatVersion', 'sourceDeviceId', 'exportedAt', 'databaseSchemaVersion', 'moneyUnit', 'source', 'data'], 'export envelope');
-    if (![17, 18, 19, 20].includes(value.databaseSchemaVersion as number)) fail('format version 3 requires database schema version 17 through 20.');
+    if (![17, 18, 19, 20, 21].includes(value.databaseSchemaVersion as number)) fail('format version 3 requires database schema version 17 through 21.');
     if (value.sourceDeviceId !== null &&
         (typeof value.sourceDeviceId !== 'string' ||
          !/^[A-Za-z0-9._:-]{1,180}$/.test(value.sourceDeviceId))) {

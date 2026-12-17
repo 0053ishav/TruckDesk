@@ -135,7 +135,10 @@ class FakeSupabaseQuery {
 
   async maybeSingle() {
     const row = this.matchingRows()[0] ?? null;
-    if (row && this.pendingUpdate) Object.assign(row, this.pendingUpdate);
+    if (row && this.pendingUpdate) {
+      Object.assign(row, this.pendingUpdate);
+      row.sync_version = Number(row.sync_version ?? 1) + 1;
+    }
     return { data: row, error: null };
   }
 
@@ -157,6 +160,7 @@ class FakeSupabaseQuery {
       id: this.pendingInsert.id ?? `remote-${prefix}-${this.client.tables[this.table].length + 1}`,
       created_at: createdAt,
       updated_at: this.pendingInsert.updated_at ?? createdAt,
+      sync_version: 1,
       voided_at: this.pendingInsert.voided_at ?? null,
       void_reason: this.pendingInsert.void_reason ?? null,
     });
@@ -170,7 +174,10 @@ class FakeSupabaseQuery {
     }
     this.persistInsert();
     const rows = this.matchingRows();
-    if (this.pendingUpdate) for (const row of rows) Object.assign(row, this.pendingUpdate);
+    if (this.pendingUpdate) for (const row of rows) {
+      Object.assign(row, this.pendingUpdate);
+      row.sync_version = Number(row.sync_version ?? 1) + 1;
+    }
     return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
   }
 
@@ -181,7 +188,10 @@ class FakeSupabaseQuery {
       return { data: this.client.tables[this.table].at(-1), error: null };
     }
     const rows = this.matchingRows();
-    if (this.pendingUpdate) for (const row of rows) Object.assign(row, this.pendingUpdate);
+    if (this.pendingUpdate) for (const row of rows) {
+      Object.assign(row, this.pendingUpdate);
+      row.sync_version = Number(row.sync_version ?? 1) + 1;
+    }
     if (rows.length !== 1) {
       return { data: null, error: { message: rows.length ? 'Multiple rows returned' : 'No rows found' } };
     }
@@ -1131,7 +1141,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 3);
-    assert.equal(exported.databaseSchemaVersion, 20);
+    assert.equal(exported.databaseSchemaVersion, 21);
     assert.equal(exported.moneyUnit, 'currency-specific minor units');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
@@ -1171,8 +1181,8 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 21;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17 through 20/);
+    unsupported.databaseSchemaVersion = 22;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17 through 21/);
 
     const legacy = structuredClone(valid);
     legacy.formatVersion = 1;
@@ -3517,6 +3527,7 @@ test('automatic sync applies cloud deletion and restoration timestamps to local 
       const remote = supabase.tables[table].find((row) => row.id === mapping.remote_id);
       assert.ok(remote, `Expected cloud row for ${entity}`);
       remote.deleted_at = deletedAt;
+      remote.sync_version = Number(remote.sync_version ?? 1) + 1;
       if (table !== 'driver_settlement_payments') remote.updated_at = deletedAt;
       await applyCloudChange(database, 'workspace-1', {
         workspace_id: 'workspace-1',
@@ -3542,6 +3553,7 @@ test('automatic sync applies cloud deletion and restoration timestamps to local 
       );
       const remote = supabase.tables[table].find((row) => row.id === mapping.remote_id);
       remote.deleted_at = restoredAt;
+      remote.sync_version = Number(remote.sync_version ?? 1) + 1;
       if (table !== 'driver_settlement_payments') remote.updated_at = '2026-12-17T09:00:00.000Z';
       await applyCloudChange(database, 'workspace-1', {
         workspace_id: 'workspace-1',
