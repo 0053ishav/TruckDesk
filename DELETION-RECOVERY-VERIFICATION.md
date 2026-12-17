@@ -10,7 +10,7 @@
 - Recoverable deletion and restore code exists for trips, collections, expenses, driver settlements and settlement payments.
 - Local trip-group delete/restore uses SQLite transactions and preserves independently deleted child state.
 - Development Supabase already has the `deleted_at` migration and authenticated financial UPDATE grants applied and inspected.
-- The branch now proposes server-managed `sync_version` row counters, compare-and-update uploads, local outbox high-water marks and protection against applying an own-upload echo over a newer local mutation.
+- The branch now uses server-managed `sync_version` row counters, compare-and-update uploads, local outbox high-water marks and protection against applying an own-upload echo over a newer local mutation. The corresponding migration has been applied and verified in development.
 - SQLite schema v21 stores remote row versions and acknowledged local outbox sequence checkpoints.
 - Local export format v3 accepts schema v21; an explicit deleted-group export/import round-trip test has been added.
 - Deleted Items now shows pending / failed / up-to-date sync state from the existing local queue and keeps the existing screen/navigation flow.
@@ -46,7 +46,12 @@
 
 ## Tests
 
-**Executed in this work session:** None.
+**Executed in this work session:**
+- Development Supabase schema verification: 8/8 version columns, 8/8 triggers and function present.
+- Rollback-only trigger behavior probe: insert followed by update produced version 2.
+- Supabase issue scan: existing warnings recorded above; no unrelated remediation was performed.
+
+**Not executed:** mobile automated tests, authenticated app-session tests, non-owner member tests, or two-device tests.
 
 **Added or updated, but not executed:**
 - Conflict tests now increment the fake server row version.
@@ -63,14 +68,13 @@ No test is reported as passing until it has actually run.
 |---|---|---|
 | `20261216110000_add_recoverable_deleted_at.sql` | Applied and inspected | Untouched |
 | `20261217110000_grant_authenticated_financial_updates.sql` | Applied and inspected | Untouched |
-| `20261217120000_add_authoritative_sync_versions.sql` | Prepared only; awaiting explicit approval | Untouched |
+| `20261217120000_add_authoritative_sync_versions.sql` (recorded by Supabase as `20261217111307`) | Applied; 8 columns, 8 triggers and trigger behavior verified | Untouched |
 
 ## Required next gates
 
-1. Explicitly approve applying `20261217120000_add_authoritative_sync_versions.sql` to **development only**.
-2. Verify the new columns/triggers and run authenticated owner/non-owner SQL checks in development.
-3. Execute the mobile database test suite.
-4. Install the development build and verify delete/restore through the real owner session.
-5. Complete the two-device online/offline matrix, including stale update, stale restore, newer restore, app restart and retry.
-6. Update this report with actual device/build identifiers and test results.
-7. Prepare a production-only rollout/rollback plan for review. Production remains untouched unless separately approved.
+1. Run authenticated owner/non-owner SQL checks in development; the migration itself is applied and its schema/trigger behavior is verified.
+2. Execute the mobile database test suite.
+3. Install the development build and verify delete/restore through the real owner session.
+4. Complete the two-device online/offline matrix, including stale update, stale restore, newer restore, app restart and retry.
+5. Update this report with actual device/build identifiers and test results.
+6. Prepare a production-only rollout/rollback plan for review. Production remains untouched unless separately approved.
