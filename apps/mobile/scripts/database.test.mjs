@@ -368,12 +368,14 @@ test('automatic sync preserves both versions when the same record changed locall
     );
     remote.nickname = 'Cloud edit';
     remote.updated_at = remoteTime;
+    remote.sync_version = Number(remote.sync_version ?? 1) + 1;
     await database.runAsync(
       'UPDATE trip_collections SET note = ?, updated_at = ? WHERE id = ?',
       'Local collection correction', localTime, collectionId,
     );
     remoteCollection.notes = 'Cloud collection correction';
     remoteCollection.updated_at = remoteTime;
+    remoteCollection.sync_version = Number(remoteCollection.sync_version ?? 1) + 1;
 
     // The real sync order downloads before uploading. Feed those cloud edits
     // first so the test proves local changes are snapshotted before overwrite.
