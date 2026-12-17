@@ -44,7 +44,7 @@ Project: `baiwshdmbntujpxaecxg` (Truck Desk development).
 ## Remaining blockers / proof required
 
 1. Verify delete and restore through the app's real authenticated owner session, and test a real non-owner workspace member when one exists.
-2. Resolve or formally accept the timestamp-based row conflict limitation before claiming stale-device resurrection is prevented.
+2. Apply and verify the prepared server-managed row-version migration in development; until then, the runtime still uses the timestamp fallback and stale-device protection is not proven.
 3. Execute the database test suite; the GitHub connector did not expose a runnable workflow in this session.
 4. Complete two-device online/offline integration tests.
 5. Verify export/import round-trip and app restart with pending delete/restore mutations.
