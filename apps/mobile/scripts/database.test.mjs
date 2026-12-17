@@ -3120,6 +3120,37 @@ async function createCompleteRestoreFixture() {
   return { source, payload: await exportLocalBusinessData(source), tripId };
 }
 
+test('local export and restore preserve trip-group deletion tombstones', async () => {
+  const { source, tripId } = await createCompleteRestoreFixture();
+  const target = new NodeSqliteAdapter();
+  try {
+    await softDeleteTrip(source, tripId);
+    const exported = await exportLocalBusinessData(source);
+    assert.equal(exported.databaseSchemaVersion, 21);
+    assert.doesNotThrow(() => validateTruckDeskLocalExport(exported));
+    assert.ok(exported.data.trips[0].deleted_at);
+    assert.ok(exported.data.tripCollections[0].deleted_at);
+    assert.ok(exported.data.tripExpenses[0].deleted_at);
+    assert.ok(exported.data.driverSettlements[0].deleted_at);
+    assert.ok(exported.data.driverSettlementPayments[0].deleted_at);
+
+    await initializeDatabase(target);
+    await restoreLocalBusinessData(target, exported);
+    for (const table of [
+      'trips', 'trip_collections', 'trip_expenses',
+      'driver_settlements', 'driver_settlement_payments',
+    ]) {
+      const row = await target.getFirstAsync(`SELECT deleted_at FROM ${table} LIMIT 1`);
+      assert.ok(row?.deleted_at, `Expected deleted_at to survive restore for ${table}`);
+    }
+    const deletedItems = await listDeletedItems(target);
+    assert.equal(deletedItems.length, 5);
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
 test('atomic restore preserves operational records and pauses cloud backup in the same commit', async () => {
   const { source, payload, tripId } = await createCompleteRestoreFixture();
   payload.data.trucks[0].is_active = 0;
