@@ -105,6 +105,7 @@ export default function ExpensesScreen() {
     ]);
     setTrips(tripRecords);
     setExpenses(expenseRecords);
+    setLoadError('');
     setSelectedTripId((current) =>
       current && tripRecords.some((trip) => trip.id === current)
         ? current

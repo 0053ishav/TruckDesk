@@ -65,6 +65,7 @@ export default function TripDetailsScreen() {
     setExpenses(expenseRecords);
     setSettlements(settlementRecords);
     setSettlementPayments(paymentRecords);
+    setLoadError('');
   }, [database]);
 
   useFocusEffect(useCallback(() => {
