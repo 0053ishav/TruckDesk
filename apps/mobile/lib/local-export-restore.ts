@@ -40,7 +40,7 @@ const TABLES: readonly {
     table: 'trips',
     columns: [
       'id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date',
-      'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at',
+      'agreed_freight_paise', 'currency_code', 'status', 'notes', 'completed_at', 'created_at', 'updated_at', 'deleted_at',
     ],
   },
   {
@@ -48,7 +48,7 @@ const TABLES: readonly {
     table: 'trip_collections',
     columns: [
       'id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note',
-      'created_at', 'updated_at', 'voided_at', 'void_reason',
+      'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at',
     ],
   },
   {
@@ -56,18 +56,18 @@ const TABLES: readonly {
     table: 'trip_expenses',
     columns: [
       'id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note',
-      'created_at', 'updated_at', 'voided_at', 'void_reason',
+      'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at',
     ],
   },
   {
     exportKey: 'driverSettlements',
     table: 'driver_settlements',
-    columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'],
+    columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at'],
   },
   {
     exportKey: 'driverSettlementPayments',
     table: 'driver_settlement_payments',
-    columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'],
+    columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason', 'deleted_at'],
   },
 ] as const;
 
@@ -124,28 +124,29 @@ function buildCurrencyTotals(data: {
     return item;
   };
   for (const trip of data.trips) {
+    if (trip.deleted_at) continue;
     const currency = (trip.currency_code ?? 'INR') as CurrencyCode;
     tripCurrencies.set(trip.id as string, currency);
     ensure(currency).agreedFreightMinorUnits += trip.agreed_freight_paise as number;
   }
   for (const item of data.tripCollections) {
-    if (item.voided_at) continue;
+    if (item.voided_at || item.deleted_at) continue;
     const currency = tripCurrencies.get(item.trip_id as string);
     if (currency) ensure(currency).collectionsMinorUnits += item.amount_paise as number;
   }
   for (const item of data.tripExpenses) {
-    if (item.voided_at) continue;
+    if (item.voided_at || item.deleted_at) continue;
     const currency = tripCurrencies.get(item.trip_id as string);
     if (currency) ensure(currency).expensesMinorUnits += item.amount_paise as number;
   }
   for (const item of data.driverSettlements) {
-    if (item.voided_at) continue;
+    if (item.voided_at || item.deleted_at) continue;
     settlementTrips.set(item.id as string, item.trip_id as string);
     const currency = tripCurrencies.get(item.trip_id as string);
     if (currency) ensure(currency).driverDueMinorUnits += item.amount_due_paise as number;
   }
   for (const item of data.driverSettlementPayments) {
-    if (item.voided_at) continue;
+    if (item.voided_at || item.deleted_at) continue;
     const tripId = settlementTrips.get(item.settlement_id as string);
     const currency = tripId ? tripCurrencies.get(tripId) : undefined;
     if (currency) ensure(currency).driverPaymentsMinorUnits += item.amount_paise as number;
@@ -183,8 +184,8 @@ export async function getLocalRestoreTargetStatus(
   database: SQLiteDatabase,
 ): Promise<LocalRestoreTargetStatus> {
   const version = await database.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
-  if (version?.user_version !== 19) {
-    return { canRestore: false, reason: 'Restore requires the current database schema version 19.' };
+  if (version?.user_version !== 21) {
+    return { canRestore: false, reason: 'Restore requires the current database schema version 21.' };
   }
 
   for (const { table } of TABLES) {
@@ -299,7 +300,7 @@ export function inspectLocalBusinessExport(value: unknown): LocalRestorePreview 
 }
 
 /**
- * Restores a validated local export into an empty schema-v19 database.
+ * Restores a validated local export into an empty schema-v21 database.
  * The data and durable cloud-backup pause marker commit or roll back together.
  */
 export async function restoreLocalBusinessData(
@@ -316,8 +317,8 @@ export async function restoreLocalBusinessData(
     const version = await transaction.getFirstAsync<{ user_version: number }>(
       'PRAGMA user_version',
     );
-    if (version?.user_version !== 19) {
-      throw new Error('Restore requires the current database schema version 19.');
+    if (version?.user_version !== 21) {
+      throw new Error('Restore requires the current database schema version 21.');
     }
 
     await assertEmptyTarget(transaction);
@@ -356,11 +357,11 @@ export async function restoreLocalBusinessData(
     }
 
     const [trips, collections, expenses, settlements, payments] = await Promise.all([
-      transaction.getAllAsync<ExportRow>('SELECT id, currency_code, agreed_freight_paise FROM trips'),
-      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at FROM trip_collections'),
-      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at FROM trip_expenses'),
-      transaction.getAllAsync<ExportRow>('SELECT id, trip_id, amount_due_paise, voided_at FROM driver_settlements'),
-      transaction.getAllAsync<ExportRow>('SELECT p.settlement_id, p.amount_paise, p.voided_at FROM driver_settlement_payments p JOIN driver_settlements s ON s.id = p.settlement_id WHERE s.voided_at IS NULL'),
+      transaction.getAllAsync<ExportRow>('SELECT id, currency_code, agreed_freight_paise, deleted_at FROM trips'),
+      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at, deleted_at FROM trip_collections'),
+      transaction.getAllAsync<ExportRow>('SELECT trip_id, amount_paise, voided_at, deleted_at FROM trip_expenses'),
+      transaction.getAllAsync<ExportRow>('SELECT id, trip_id, amount_due_paise, voided_at, deleted_at FROM driver_settlements'),
+      transaction.getAllAsync<ExportRow>('SELECT p.settlement_id, p.amount_paise, p.voided_at, p.deleted_at FROM driver_settlement_payments p JOIN driver_settlements s ON s.id = p.settlement_id WHERE s.voided_at IS NULL'),
     ]);
     verifiedTotalsByCurrency = buildCurrencyTotals({
       trips,

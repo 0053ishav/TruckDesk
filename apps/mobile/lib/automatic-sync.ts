@@ -12,6 +12,7 @@ type Change = {
 type Mapping = {
   local_id: string; remote_id: string;
   last_local_updated_at: string; last_remote_updated_at: string;
+  last_remote_version: number; last_local_outbox_sequence: number;
 };
 type Db = SQLiteDatabase;
 
@@ -51,7 +52,8 @@ function assertPayload(value: unknown): Record<string, any> {
 }
 async function getMapping(db: any, workspaceId: string, entity: Entity, remoteId: string): Promise<Mapping | null> {
   return db.getFirstAsync(
-    `SELECT local_id, remote_id, last_local_updated_at, last_remote_updated_at
+    `SELECT local_id, remote_id, last_local_updated_at, last_remote_updated_at,
+            last_remote_version, last_local_outbox_sequence
        FROM sync_record_mappings
       WHERE workspace_id = ? AND entity_type = ? AND remote_id = ?`,
     workspaceId, entity, remoteId,
@@ -60,17 +62,38 @@ async function getMapping(db: any, workspaceId: string, entity: Entity, remoteId
 async function saveMapping(
   db: any, workspaceId: string, entity: Entity, localId: string, remoteId: string,
   localUpdatedAt: string, remoteUpdatedAt: string,
+  remoteVersion: number, localOutboxSequence: number,
 ): Promise<void> {
   await db.runAsync(
     `INSERT INTO sync_record_mappings (
-       workspace_id, entity_type, local_id, remote_id, last_local_updated_at, last_remote_updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?)
+       workspace_id, entity_type, local_id, remote_id, last_local_updated_at,
+       last_remote_updated_at, last_remote_version, last_local_outbox_sequence
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(workspace_id, entity_type, local_id) DO UPDATE SET
        remote_id = excluded.remote_id,
        last_local_updated_at = excluded.last_local_updated_at,
-       last_remote_updated_at = excluded.last_remote_updated_at`,
+       last_remote_updated_at = excluded.last_remote_updated_at,
+       last_remote_version = excluded.last_remote_version,
+       last_local_outbox_sequence = excluded.last_local_outbox_sequence`,
     workspaceId, entity, localId, remoteId, localUpdatedAt, remoteUpdatedAt,
+    remoteVersion, localOutboxSequence,
   );
+}
+
+async function latestLocalOutboxSequence(db: any, entity: Entity, localId: string): Promise<number> {
+  const row = await db.getFirstAsync(
+    'SELECT COALESCE(MAX(sequence), 0) AS sequence FROM sync_outbox WHERE entity_type = ? AND record_id = ?',
+    OUTBOX_ENTITY[entity], localId,
+  );
+  return Number(row?.sequence ?? 0);
+}
+
+async function latestAcknowledgedOutboxSequence(db: any, entity: Entity, localId: string): Promise<number> {
+  const row = await db.getFirstAsync(
+    'SELECT COALESCE(MAX(sequence), 0) AS sequence FROM sync_outbox WHERE entity_type = ? AND record_id = ? AND delivered_at IS NOT NULL',
+    OUTBOX_ENTITY[entity], localId,
+  );
+  return Number(row?.sequence ?? 0);
 }
 async function localIdForRemote(db: any, workspaceId: string, entity: Entity, remoteId: string): Promise<string | null> {
   return (await getMapping(db, workspaceId, entity, remoteId))?.local_id ?? null;
@@ -133,10 +156,15 @@ async function preserveIncomingConcurrentEdit(
   const localUpdatedAt = entity === 'assignment'
     ? (dateOnly(local.ended_at ?? local.assigned_at) ?? local.assigned_at)
     : entity === 'payment'
-      ? String(local.voided_at ?? local.created_at)
+      ? String(local.deleted_at ?? local.voided_at ?? local.created_at)
       : String(local.updated_at ?? local.created_at);
-  const localChanged = localUpdatedAt !== mapping.last_local_updated_at;
-  const remoteChanged = isDelete || remoteUpdatedAt !== mapping.last_remote_updated_at;
+  const localSequence = await latestLocalOutboxSequence(db, entity, localId);
+  const localChanged = localSequence > Number(mapping.last_local_outbox_sequence ?? 0);
+  const incomingVersion = Number(remotePayload.sync_version ?? 0);
+  const previousVersion = Number(mapping.last_remote_version ?? 0);
+  const remoteChanged = incomingVersion > 0
+    ? (previousVersion > 0 ? incomingVersion !== previousVersion : incomingVersion > 1 || remoteUpdatedAt !== mapping.last_remote_updated_at)
+    : isDelete || remoteUpdatedAt !== mapping.last_remote_updated_at;
   if (!localChanged || !remoteChanged) return;
 
   await db.runAsync(
@@ -263,7 +291,17 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
   const legacyLocalId = existingMapping ? null : await legacyLocalIdForRemote(db, entity, p.id);
   const localId = existingMapping?.local_id ?? legacyLocalId ?? await matchOrUseRemoteId(db, entity, p, workspaceId);
   const remoteUpdatedAt = String(p.updated_at ?? p.created_at ?? p.assigned_from ?? change.revision);
+  const remoteVersion = Number(p.sync_version ?? 0);
   let localUpdatedAt = remoteUpdatedAt;
+
+  // A pull can echo a version this device just uploaded. If a newer local
+  // outbox event was created after that upload snapshot, do not apply the echo
+  // over the newer local row or acknowledge that later event.
+  if (existingMapping && remoteVersion > 0 &&
+      remoteVersion === Number(existingMapping.last_remote_version ?? 0)) {
+    const latestLocalSequence = await latestLocalOutboxSequence(db, entity, localId);
+    if (latestLocalSequence > Number(existingMapping.last_local_outbox_sequence ?? 0)) return;
+  }
 
   await preserveIncomingConcurrentEdit(
     db, workspaceId, entity, localId, existingMapping, remoteUpdatedAt, p, change.operation === 'DELETE',
@@ -283,7 +321,10 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     } else if (entity === 'trip') {
       await db.runAsync("UPDATE trips SET status = 'cancelled', status_override = 'cancelled', updated_at = ? WHERE id = ?", remoteUpdatedAt, localId);
     }
-    await saveMapping(db, workspaceId, entity, localId, p.id, remoteUpdatedAt, remoteUpdatedAt);
+    await saveMapping(
+      db, workspaceId, entity, localId, p.id, remoteUpdatedAt, remoteUpdatedAt,
+      remoteVersion, await latestLocalOutboxSequence(db, entity, localId),
+    );
     await resolveAppliedConflict(db, workspaceId, entity, localId);
     await db.runAsync('UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
       new Date().toISOString(), OUTBOX_ENTITY[entity], localId);
@@ -324,28 +365,28 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     if (!truckId || !driverId) throw new Error('A cloud trip arrived before its truck or driver. It will retry automatically.');
     await db.runAsync(
       `INSERT INTO trips (id, truck_id, driver_id, origin, destination, trip_date, agreed_freight_paise, currency_code,
-        status, status_override, notes, completed_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        status, status_override, notes, completed_at, created_at, updated_at, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET truck_id=excluded.truck_id, driver_id=excluded.driver_id,
          origin=excluded.origin, destination=excluded.destination, trip_date=excluded.trip_date,
          agreed_freight_paise=excluded.agreed_freight_paise, currency_code=excluded.currency_code,
          status=excluded.status, status_override=excluded.status_override, notes=excluded.notes,
-         completed_at=excluded.completed_at, updated_at=excluded.updated_at`,
+         completed_at=excluded.completed_at, updated_at=excluded.updated_at, deleted_at=excluded.deleted_at`,
       localId, truckId, driverId, p.origin, p.destination, p.start_date, p.agreed_freight_paise, p.currency_code ?? 'INR',
       p.status === 'completed' ? 'completed' : p.status === 'cancelled' ? 'cancelled' : 'in_progress',
-      p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at,
+      p.status, p.notes ?? null, p.completed_at ?? null, p.created_at, p.updated_at, p.deleted_at ?? null,
     );
   } else if (entity === 'collection') {
     const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
     if (!tripId) throw new Error('A cloud collection arrived before its trip. It will retry automatically.');
     await db.runAsync(
-      `INSERT INTO trip_collections (id, trip_id, amount_paise, collection_type, collected_at, note, created_at, updated_at, voided_at, void_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO trip_collections (id, trip_id, amount_paise, collection_type, collected_at, note, created_at, updated_at, voided_at, void_reason, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_paise=excluded.amount_paise,
          collection_type=excluded.collection_type, collected_at=excluded.collected_at, note=excluded.note,
-         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason, deleted_at=excluded.deleted_at`,
       localId, tripId, p.amount_paise, p.collection_type, p.collection_date, p.notes ?? null,
-      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null,
+      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null, p.deleted_at ?? null,
     );
   } else if (entity === 'expense') {
     if (!p.trip_id) throw new Error('This cloud expense is not linked to a trip, which this mobile database cannot represent yet. The record remains safely in the sync inbox.');
@@ -353,41 +394,44 @@ export async function applyCloudChange(db: any, workspaceId: string, change: Cha
     const trip = tripId ? await db.getFirstAsync('SELECT truck_id FROM trips WHERE id = ?', tripId) : null;
     if (!tripId || !trip) throw new Error('A cloud expense arrived before its trip. It will retry automatically.');
     await db.runAsync(
-      `INSERT INTO trip_expenses (id, trip_id, amount_paise, category, incurred_at, note, created_at, updated_at, voided_at, void_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO trip_expenses (id, trip_id, amount_paise, category, incurred_at, note, created_at, updated_at, voided_at, void_reason, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_paise=excluded.amount_paise,
          category=excluded.category, incurred_at=excluded.incurred_at, note=excluded.note,
-         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+         updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason, deleted_at=excluded.deleted_at`,
       localId, tripId, p.amount_paise, p.category, p.expense_date, p.notes ?? null,
-      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null,
+      p.created_at, p.updated_at ?? p.created_at, p.voided_at ?? null, p.void_reason ?? null, p.deleted_at ?? null,
     );
   } else if (entity === 'settlement') {
     const tripId = await localIdForParent(db, workspaceId, 'trip', p.trip_id);
     if (!tripId) throw new Error('A cloud driver settlement arrived before its trip. It will retry automatically.');
     if (p.amount_due_paise === null || p.amount_due_paise === undefined) throw new Error('This cloud settlement has no recorded amount due, which the current mobile ledger cannot represent. The record remains safely in the sync inbox.');
     await db.runAsync(
-      `INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at, voided_at, void_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at, voided_at, void_reason, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET trip_id=excluded.trip_id, amount_due_paise=excluded.amount_due_paise,
-         note=excluded.note, updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+         note=excluded.note, updated_at=excluded.updated_at, voided_at=excluded.voided_at, void_reason=excluded.void_reason, deleted_at=excluded.deleted_at`,
       localId, tripId, p.amount_due_paise, p.notes ?? null, p.created_at, p.updated_at ?? p.created_at,
-      p.voided_at ?? null, p.void_reason ?? null,
+      p.voided_at ?? null, p.void_reason ?? null, p.deleted_at ?? null,
     );
   } else if (entity === 'payment') {
     const settlementId = await localIdForParent(db, workspaceId, 'settlement', p.settlement_id);
     if (!settlementId) throw new Error('A cloud driver payment arrived before its settlement. It will retry automatically.');
     await db.runAsync(
-      `INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at, voided_at, void_reason)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at, voided_at, void_reason, deleted_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET settlement_id=excluded.settlement_id, amount_paise=excluded.amount_paise,
-         paid_at=excluded.paid_at, note=excluded.note, voided_at=excluded.voided_at, void_reason=excluded.void_reason`,
+         paid_at=excluded.paid_at, note=excluded.note, voided_at=excluded.voided_at, void_reason=excluded.void_reason, deleted_at=excluded.deleted_at`,
       localId, settlementId, p.amount_paise, p.payment_date, p.notes ?? null, p.created_at,
-      p.voided_at ?? null, p.void_reason ?? null,
+      p.voided_at ?? null, p.void_reason ?? null, p.deleted_at ?? null,
     );
   }
 
-  localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.voided_at ?? p.created_at) : String(p.updated_at ?? p.created_at);
-  await saveMapping(db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt);
+  localUpdatedAt = entity === 'assignment' ? String(p.assigned_to ?? p.assigned_from) : entity === 'payment' ? String(p.deleted_at ?? p.voided_at ?? p.created_at) : String(p.updated_at ?? p.created_at);
+  await saveMapping(
+    db, workspaceId, entity, localId, p.id, localUpdatedAt, remoteUpdatedAt,
+    remoteVersion, await latestLocalOutboxSequence(db, entity, localId),
+  );
   await resolveAppliedConflict(db, workspaceId, entity, localId);
   await db.runAsync(
     'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ?',
@@ -442,7 +486,8 @@ async function applyPendingChanges(database: Db, workspaceId: string): Promise<n
 
 async function mappingForLocal(db: Db, workspaceId: string, entity: Entity, localId: string): Promise<Mapping | null> {
   return db.getFirstAsync(
-    `SELECT local_id, remote_id, last_local_updated_at, last_remote_updated_at
+    `SELECT local_id, remote_id, last_local_updated_at, last_remote_updated_at,
+            last_remote_version, last_local_outbox_sequence
        FROM sync_record_mappings WHERE workspace_id = ? AND entity_type = ? AND local_id = ?`,
     workspaceId, entity, localId,
   );
@@ -451,6 +496,7 @@ async function mappingForLocal(db: Db, workspaceId: string, entity: Entity, loca
 async function syncLocalRow(
   db: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
   entity: Entity, localId: string, localUpdatedAt: string, cloudPayload: Record<string, any>,
+  localOutboxSequence: number,
 ): Promise<void> {
   try {
   const table = TABLE_FOR_ENTITY[entity];
@@ -460,27 +506,36 @@ async function syncLocalRow(
     // Recover a previous successful upload if its local mapping was lost.
     // The device-scoped source key is stable across a workspace re-link.
     const sourceRecordId = `${deviceId}:${entity}:${localId}`;
-    const { data: existing, error } = await client.from(table).select('id, updated_at, created_at')
+    const { data: existing, error } = await client.from(table).select('*')
       .eq('workspace_id', workspaceId).eq('source_record_id', sourceRecordId).maybeSingle();
     if (error) throw error;
     if (existing) {
       const remoteUpdatedAt = String(existing.updated_at ?? existing.created_at ?? localUpdatedAt);
-      await saveMapping(db, workspaceId, entity, localId, existing.id, localUpdatedAt, remoteUpdatedAt);
+      const acknowledgedSequence = await latestAcknowledgedOutboxSequence(db, entity, localId);
+      await saveMapping(
+        db, workspaceId, entity, localId, existing.id, localUpdatedAt, remoteUpdatedAt,
+        Number(existing.sync_version ?? 0), acknowledgedSequence,
+      );
       mapping = {
         local_id: localId,
         remote_id: existing.id,
         last_local_updated_at: localUpdatedAt,
         last_remote_updated_at: remoteUpdatedAt,
+        last_remote_version: Number(existing.sync_version ?? 0),
+        last_local_outbox_sequence: acknowledgedSequence,
       };
     }
   }
   if (!mapping) {
     const remoteId = uuid();
-    mapping = { local_id: localId, remote_id: remoteId, last_local_updated_at: '', last_remote_updated_at: '' };
-    await saveMapping(db, workspaceId, entity, localId, remoteId, '', '');
+    mapping = {
+      local_id: localId, remote_id: remoteId, last_local_updated_at: '', last_remote_updated_at: '',
+      last_remote_version: 0, last_local_outbox_sequence: 0,
+    };
+    await saveMapping(db, workspaceId, entity, localId, remoteId, '', '', 0, 0);
   }
 
-  const selectedColumns = 'id, updated_at, created_at';
+  const selectedColumns = '*';
   const { data: remote, error: readError } = await client.from(table).select('*')
     .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
   if (readError) throw readError;
@@ -500,17 +555,40 @@ async function syncLocalRow(
       const { data: recovered, error: recoverError } = await client.from(table).select(selectedColumns)
         .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).maybeSingle();
       if (recoverError || !recovered) throw error;
-      await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(recovered.updated_at ?? recovered.created_at ?? localUpdatedAt));
+      await saveMapping(
+        db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt,
+        String(recovered.updated_at ?? recovered.created_at ?? localUpdatedAt),
+        Number(recovered.sync_version ?? 0), localOutboxSequence,
+      );
     } else {
-      const { data: created, error: confirmError } = await client.from(table).select('id, updated_at, created_at')
+      const { data: created, error: confirmError } = await client.from(table).select('*')
         .eq('id', mapping.remote_id).eq('workspace_id', workspaceId).single();
       if (confirmError || !created) throw confirmError ?? new Error('Cloud insert could not be confirmed.');
-      await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(created.updated_at ?? created.created_at ?? localUpdatedAt));
+      await saveMapping(
+        db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt,
+        String(created.updated_at ?? created.created_at ?? localUpdatedAt),
+        Number(created.sync_version ?? 0), localOutboxSequence,
+      );
     }
   } else {
     const remoteUpdatedAt = String(remote.updated_at ?? remote.created_at ?? remote.assigned_from ?? '');
-    if (mapping.last_remote_updated_at && remoteUpdatedAt !== mapping.last_remote_updated_at) {
-      if (localUpdatedAt !== mapping.last_local_updated_at) {
+    const remoteVersion = Number(remote.sync_version ?? 0);
+    let lastRemoteVersion = Number(mapping.last_remote_version ?? 0);
+    let lastLocalSequence = Number(mapping.last_local_outbox_sequence ?? 0);
+    if (lastRemoteVersion === 0 && remoteVersion > 0 && remoteUpdatedAt === mapping.last_remote_updated_at) {
+      lastRemoteVersion = remoteVersion;
+      await saveMapping(
+        db, workspaceId, entity, localId, mapping.remote_id, mapping.last_local_updated_at,
+        remoteUpdatedAt, remoteVersion, lastLocalSequence,
+      );
+    }
+    const localSequence = localOutboxSequence;
+    const localChanged = localSequence > lastLocalSequence;
+    const remoteChanged = lastRemoteVersion > 0 && remoteVersion > 0
+      ? remoteVersion !== lastRemoteVersion
+      : Boolean(mapping.last_remote_updated_at) && remoteUpdatedAt !== mapping.last_remote_updated_at;
+    if (remoteChanged) {
+      if (localChanged) {
         // Preserve both sides before the subsequent pull applies the cloud version.
         // The unique key makes repeated sync attempts idempotent.
         await db.runAsync(
@@ -524,22 +602,35 @@ async function syncLocalRow(
       }
       return; // Cloud wins for the active row; both versions remain recoverable in sync_conflicts.
     }
-    if (localUpdatedAt !== mapping.last_local_updated_at) {
+    if (localChanged) {
       const updatePayload: Record<string, any> = { ...cloudPayload, updated_at: new Date().toISOString() };
       if (entity === 'assignment') delete updatePayload.created_at;
       let updateQuery = client.from(table).update(updatePayload).eq('id', mapping.remote_id).eq('workspace_id', workspaceId);
-      if (remote.updated_at) updateQuery = updateQuery.eq('updated_at', remote.updated_at);
+      if (remoteVersion > 0) updateQuery = updateQuery.eq('sync_version', remoteVersion);
+      else if (remote.updated_at) updateQuery = updateQuery.eq('updated_at', remote.updated_at);
       else if (remote.created_at) updateQuery = updateQuery.eq('created_at', remote.created_at);
       const { data: updated, error } = await updateQuery.select(selectedColumns).maybeSingle();
       if (error) throw error;
-      if (!updated) return; // Another device won the race; the next pull applies it.
-      await saveMapping(db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt, String(updated.updated_at ?? updated.created_at ?? localUpdatedAt));
+      if (!updated) return; // Another device won the compare-and-update; the next pull applies it.
+      await saveMapping(
+        db, workspaceId, entity, localId, mapping.remote_id, localUpdatedAt,
+        String(updated.updated_at ?? updated.created_at ?? localUpdatedAt),
+        Number(updated.sync_version ?? 0), localSequence,
+      );
     }
   }
 
+  const currentMapping = await mappingForLocal(db, workspaceId, entity, localId);
+  if (currentMapping) {
+    await saveMapping(
+      db, workspaceId, entity, localId, currentMapping.remote_id,
+      localUpdatedAt, currentMapping.last_remote_updated_at,
+      Number(currentMapping.last_remote_version ?? 0), localOutboxSequence,
+    );
+  }
   await db.runAsync(
-    'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
-    new Date().toISOString(), OUTBOX_ENTITY[entity], localId,
+    'UPDATE sync_outbox SET delivered_at = COALESCE(delivered_at, ?), last_error = NULL WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL AND sequence <= ?',
+    new Date().toISOString(), OUTBOX_ENTITY[entity], localId, localOutboxSequence,
   );
   } catch (error) {
     const message = error instanceof Error
@@ -603,21 +694,29 @@ async function restorePendingDeletes(
 async function uploadLocalRecords(
   database: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
 ): Promise<void> {
-  const trucks = await database.getAllAsync<any>('SELECT * FROM trucks ORDER BY created_at, id');
+  // Capture each row and its latest outbox sequence in one SQLite statement.
+  // A later user edit receives a higher sequence and remains pending after this snapshot uploads.
+  const trucks = await database.getAllAsync<any>(`SELECT t.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'truck' AND record_id = t.id) AS local_sync_sequence
+    FROM trucks t ORDER BY t.created_at, t.id`);
   for (const r of trucks) await syncLocalRow(database, supabase, workspaceId, deviceId, 'vehicle', r.id, r.updated_at, {
     registration_number_normalized: normalizeRegistration(r.registration_number),
     registration_number_display: r.registration_number, vehicle_category: 'heavy_commercial',
     nickname: r.nickname, notes: r.notes, archived_at: r.is_active ? null : r.updated_at,
     created_at: r.created_at, updated_at: r.updated_at,
-  });
+  }, Number(r.local_sync_sequence ?? 0));
 
-  const drivers = await database.getAllAsync<any>('SELECT * FROM drivers ORDER BY created_at, id');
+  const drivers = await database.getAllAsync<any>(`SELECT d.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'driver' AND record_id = d.id) AS local_sync_sequence
+    FROM drivers d ORDER BY d.created_at, d.id`);
   for (const r of drivers) await syncLocalRow(database, supabase, workspaceId, deviceId, 'driver', r.id, r.updated_at, {
     name: r.name, phone: r.phone, notes: r.notes, archived_at: r.is_active ? null : r.updated_at,
     created_at: r.created_at, updated_at: r.updated_at,
-  });
+  }, Number(r.local_sync_sequence ?? 0));
 
-  const assignments = await database.getAllAsync<any>('SELECT * FROM truck_driver_assignments ORDER BY assigned_at, id');
+  const assignments = await database.getAllAsync<any>(`SELECT a.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'truck_driver_assignment' AND record_id = a.id) AS local_sync_sequence
+    FROM truck_driver_assignments a ORDER BY a.assigned_at, a.id`);
   for (const r of assignments) {
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
@@ -625,10 +724,12 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'assignment', r.id, dateOnly(r.ended_at ?? r.assigned_at) ?? r.assigned_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id,
       assigned_from: dateOnly(r.assigned_at), assigned_to: dateOnly(r.ended_at), created_at: r.assigned_at,
-    });
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const trips = await database.getAllAsync<any>('SELECT * FROM trips ORDER BY created_at, id');
+  const trips = await database.getAllAsync<any>(`SELECT t.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'trip' AND record_id = t.id) AS local_sync_sequence
+    FROM trips t ORDER BY t.created_at, t.id`);
   for (const r of trips) {
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
@@ -636,22 +737,26 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'trip', r.id, r.updated_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id, origin: r.origin, destination: r.destination,
       start_date: r.trip_date, status: r.status_override ?? r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
-      notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at,
-    });
+      notes: r.notes, completed_at: r.completed_at, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null,
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const collections = await database.getAllAsync<any>('SELECT * FROM trip_collections ORDER BY created_at, id');
+  const collections = await database.getAllAsync<any>(`SELECT c.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'trip_collection' AND record_id = c.id) AS local_sync_sequence
+    FROM trip_collections c ORDER BY c.created_at, c.id`);
   for (const r of collections) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
     if (!trip) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'collection', r.id, r.updated_at, {
       trip_id: trip.remote_id, collection_type: r.collection_type, amount_paise: r.amount_paise,
       collection_date: dateOnly(r.collected_at), notes: r.note, created_at: r.created_at,
-      updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
-    });
+      updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const expenses = await database.getAllAsync<any>('SELECT e.*, t.truck_id FROM trip_expenses e JOIN trips t ON t.id = e.trip_id ORDER BY e.created_at, e.id');
+  const expenses = await database.getAllAsync<any>(`SELECT e.*, t.truck_id,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'trip_expense' AND record_id = e.id) AS local_sync_sequence
+    FROM trip_expenses e JOIN trips t ON t.id = e.trip_id ORDER BY e.created_at, e.id`);
   for (const r of expenses) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
@@ -659,32 +764,35 @@ async function uploadLocalRecords(
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'expense', r.id, r.updated_at, {
       trip_id: trip.remote_id, vehicle_id: vehicle.remote_id, category: r.category,
       amount_paise: r.amount_paise, expense_date: dateOnly(r.incurred_at), notes: r.note,
-      created_at: r.created_at, updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
-    });
+      created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const settlements = await database.getAllAsync<any>('SELECT s.*, t.driver_id FROM driver_settlements s JOIN trips t ON t.id = s.trip_id ORDER BY s.created_at, s.id');
+  const settlements = await database.getAllAsync<any>(`SELECT s.*, t.driver_id,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'driver_settlement' AND record_id = s.id) AS local_sync_sequence
+    FROM driver_settlements s JOIN trips t ON t.id = s.trip_id ORDER BY s.created_at, s.id`);
   for (const r of settlements) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
     if (!trip || !driver) continue;
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'settlement', r.id, r.updated_at, {
       trip_id: trip.remote_id, driver_id: driver.remote_id, amount_due_paise: r.amount_due_paise,
-      notes: r.note, created_at: r.created_at, updated_at: r.updated_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
-    });
+      notes: r.note, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+    }, Number(r.local_sync_sequence ?? 0));
   }
 
-  const payments = await database.getAllAsync<any>('SELECT * FROM driver_settlement_payments ORDER BY created_at, id');
+  const payments = await database.getAllAsync<any>(`SELECT p.*,
+    (SELECT COALESCE(MAX(sequence), 0) FROM sync_outbox WHERE entity_type = 'driver_settlement_payment' AND record_id = p.id) AS local_sync_sequence
+    FROM driver_settlement_payments p ORDER BY p.created_at, p.id`);
   for (const r of payments) {
     const settlement = await mappingForLocal(database, workspaceId, 'settlement', r.settlement_id);
     if (!settlement) continue;
-    await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, String(r.voided_at ?? r.created_at), {
+    await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, String(r.deleted_at ?? r.voided_at ?? r.created_at), {
       settlement_id: settlement.remote_id, amount_paise: r.amount_paise, payment_date: dateOnly(r.paid_at),
-      notes: r.note, created_at: r.created_at, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
-    });
+      notes: r.note, created_at: r.created_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
+    }, Number(r.local_sync_sequence ?? 0));
   }
 }
-
 async function pullUntilCaughtUp(
   database: Db, supabase: SupabaseClient<Database>, workspaceId: string,
 ): Promise<{ received: number; caughtUp: boolean }> {

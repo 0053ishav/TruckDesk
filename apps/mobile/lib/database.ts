@@ -629,17 +629,77 @@ export const DATABASE_MIGRATIONS: readonly DatabaseMigration[] = [
       DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
     `,
   },
+  {
+    version: 20,
+    name: 'recoverable deletion for trips and financial records',
+    sql: `
+      ALTER TABLE trips ADD COLUMN deleted_at TEXT;
+      ALTER TABLE trip_collections ADD COLUMN deleted_at TEXT;
+      ALTER TABLE trip_expenses ADD COLUMN deleted_at TEXT;
+      ALTER TABLE driver_settlements ADD COLUMN deleted_at TEXT;
+      ALTER TABLE driver_settlement_payments ADD COLUMN deleted_at TEXT;
+      CREATE INDEX idx_trips_deleted_at ON trips(deleted_at);
+      CREATE INDEX idx_collections_deleted_at ON trip_collections(deleted_at);
+      CREATE INDEX idx_expenses_deleted_at ON trip_expenses(deleted_at);
+      CREATE INDEX idx_settlements_deleted_at ON driver_settlements(deleted_at);
+      CREATE INDEX idx_settlement_payments_deleted_at ON driver_settlement_payments(deleted_at);
+      DROP INDEX IF EXISTS idx_driver_settlements_one_active_per_trip;
+      CREATE UNIQUE INDEX idx_driver_settlements_one_active_per_trip
+        ON driver_settlements(trip_id)
+        WHERE voided_at IS NULL AND deleted_at IS NULL;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trips_delete;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trip_collections_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trip_collections_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trip_collections_delete;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trip_expenses_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trip_expenses_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_trip_expenses_delete;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_driver_settlements_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_driver_settlements_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_driver_settlements_delete;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_driver_settlement_payments_insert;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_driver_settlement_payments_update;
+      DROP TRIGGER IF EXISTS trg_sync_outbox_driver_settlement_payments_delete;
+    `,
+  },
+  {
+    version: 21,
+    name: 'authoritative cloud versions and local sync checkpoints',
+    sql: `
+      ALTER TABLE sync_record_mappings ADD COLUMN last_remote_version INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE sync_record_mappings ADD COLUMN last_local_outbox_sequence INTEGER NOT NULL DEFAULT 0;
+      UPDATE sync_record_mappings
+         SET last_local_outbox_sequence = COALESCE((
+           SELECT MAX(o.sequence)
+             FROM sync_outbox o
+            WHERE o.record_id = sync_record_mappings.local_id
+              AND o.delivered_at IS NOT NULL
+              AND o.entity_type = CASE sync_record_mappings.entity_type
+                WHEN 'vehicle' THEN 'truck'
+                WHEN 'driver' THEN 'driver'
+                WHEN 'assignment' THEN 'truck_driver_assignment'
+                WHEN 'trip' THEN 'trip'
+                WHEN 'collection' THEN 'trip_collection'
+                WHEN 'expense' THEN 'trip_expense'
+                WHEN 'settlement' THEN 'driver_settlement'
+                WHEN 'payment' THEN 'driver_settlement_payment'
+              END
+         ), 0);
+    `,
+  },
 ] as const;
 
 const SYNC_OUTBOX_TABLES = [
   { table: 'trucks', entity: 'truck', columns: ['id', 'registration_number', 'nickname', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'drivers', entity: 'driver', columns: ['id', 'name', 'phone', 'notes', 'created_at', 'updated_at', 'is_active'] },
   { table: 'truck_driver_assignments', entity: 'truck_driver_assignment', columns: ['id', 'truck_id', 'driver_id', 'assigned_at', 'ended_at'] },
-  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'status_override', 'notes', 'completed_at', 'created_at', 'updated_at'] },
-  { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
-  { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
-  { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason'] },
-  { table: 'driver_settlement_payments', entity: 'driver_settlement_payment', columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason'] },
+  { table: 'trips', entity: 'trip', columns: ['id', 'truck_id', 'driver_id', 'origin', 'destination', 'trip_date', 'agreed_freight_paise', 'currency_code', 'status', 'status_override', 'notes', 'completed_at', 'created_at', 'updated_at', 'deleted_at'] },
+  { table: 'trip_collections', entity: 'trip_collection', columns: ['id', 'trip_id', 'amount_paise', 'collection_type', 'collected_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at'] },
+  { table: 'trip_expenses', entity: 'trip_expense', columns: ['id', 'trip_id', 'amount_paise', 'category', 'incurred_at', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at'] },
+  { table: 'driver_settlements', entity: 'driver_settlement', columns: ['id', 'trip_id', 'amount_due_paise', 'note', 'created_at', 'updated_at', 'voided_at', 'void_reason', 'deleted_at'] },
+  { table: 'driver_settlement_payments', entity: 'driver_settlement_payment', columns: ['id', 'settlement_id', 'amount_paise', 'paid_at', 'note', 'created_at', 'voided_at', 'void_reason', 'deleted_at'] },
 ] as const;
 
 async function installSyncOutboxTriggers(database: SQLiteDatabase): Promise<void> {
@@ -682,6 +742,36 @@ export interface PendingSyncChange {
   created_at: string;
   attempts: number;
   last_error: string | null;
+}
+
+export interface LocalSyncStatus {
+  pendingUploads: number;
+  pendingDownloads: number;
+  failedUploads: number;
+  failedDownloads: number;
+  lastSuccessfulSyncAt: string | null;
+}
+
+export async function getLocalSyncStatus(database: SQLiteDatabase): Promise<LocalSyncStatus> {
+  const row = await database.getFirstAsync<LocalSyncStatus>(`
+    SELECT
+      (SELECT COUNT(*) FROM sync_outbox WHERE delivered_at IS NULL) AS pendingUploads,
+      (SELECT COUNT(*) FROM sync_inbox
+        WHERE workspace_id = (SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1)
+          AND applied_at IS NULL) AS pendingDownloads,
+      (SELECT COUNT(*) FROM sync_outbox WHERE delivered_at IS NULL AND attempts > 0) AS failedUploads,
+      (SELECT COUNT(*) FROM sync_inbox
+        WHERE workspace_id = (SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1)
+          AND applied_at IS NULL AND last_error IS NOT NULL) AS failedDownloads,
+      (SELECT last_successful_sync_at FROM sync_runtime_state WHERE id = 1) AS lastSuccessfulSyncAt
+  `);
+  return {
+    pendingUploads: Number(row?.pendingUploads ?? 0),
+    pendingDownloads: Number(row?.pendingDownloads ?? 0),
+    failedUploads: Number(row?.failedUploads ?? 0),
+    failedDownloads: Number(row?.failedDownloads ?? 0),
+    lastSuccessfulSyncAt: row?.lastSuccessfulSyncAt ?? null,
+  };
 }
 
 export interface SyncConflictRecord {
@@ -1049,6 +1139,7 @@ export async function listTrips(
         t.*,
         ROW_NUMBER() OVER (ORDER BY t.created_at ASC, t.id ASC) AS sequenceNumber
       FROM trips t
+      WHERE t.deleted_at IS NULL
     )
     SELECT
       t.id,
@@ -1088,7 +1179,7 @@ export async function listTrips(
 
 export async function countCompletedTrips(database: SQLiteDatabase): Promise<number> {
   const result = await database.getFirstAsync<{ total: number }>(
-    "SELECT COUNT(*) AS total FROM trips WHERE status_override = 'completed'",
+    "SELECT COUNT(*) AS total FROM trips WHERE status_override = 'completed' AND deleted_at IS NULL",
   );
   return result?.total ?? 0;
 }
@@ -1183,7 +1274,7 @@ export async function updateTrip(
   }
 
   const existingTrip = await database.getFirstAsync<{ id: string; status_override: TripStatus; completed_at: string | null }>(
-    'SELECT id, status_override, completed_at FROM trips WHERE id = ?',
+    'SELECT id, status_override, completed_at FROM trips WHERE id = ? AND deleted_at IS NULL',
     tripId,
   );
   if (!existingTrip) throw new Error('Trip not found. Refresh the trip list and try again.');
@@ -1227,7 +1318,7 @@ export async function completeTrip(
   const result = await database.runAsync(
     `UPDATE trips
      SET status = 'completed', status_override = 'completed', completed_at = ?, updated_at = ?
-     WHERE id = ? AND status = 'in_progress'`,
+     WHERE id = ? AND status = 'in_progress' AND deleted_at IS NULL`,
     now,
     now,
     tripId,
@@ -1285,7 +1376,7 @@ export async function listTripCollections(
       created_at AS createdAt,
       updated_at AS updatedAt
     FROM trip_collections
-    ${hasVoids ? 'WHERE voided_at IS NULL' : ''}
+    WHERE deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}
     ORDER BY collected_at DESC, created_at DESC
   `);
 }
@@ -1307,7 +1398,7 @@ export async function createTripCollection(
   }
 
   const trip = await database.getFirstAsync<{ id: string }>(
-    'SELECT id FROM trips WHERE id = ?',
+    'SELECT id FROM trips WHERE id = ? AND deleted_at IS NULL',
     tripId,
   );
   if (!trip) throw new Error('Trip not found. Refresh the trip list and try again.');
@@ -1349,7 +1440,7 @@ export async function updateTripCollection(
   const result = await database.runAsync(
     `UPDATE trip_collections
      SET amount_paise = ?, collection_type = ?, collected_at = ?, note = ?, updated_at = ?
-     WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+     WHERE id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     input.amountPaise,
     input.collectionType,
     collectionDate,
@@ -1428,7 +1519,7 @@ export async function listTripExpenses(
       created_at AS createdAt,
       updated_at AS updatedAt
     FROM trip_expenses
-    ${hasVoids ? 'WHERE voided_at IS NULL' : 'WHERE 1 = 1'} ${tripId ? 'AND trip_id = ?' : ''}
+    WHERE deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''} ${tripId ? 'AND trip_id = ?' : ''}
     ORDER BY incurred_at DESC, created_at DESC
   `;
   return tripId
@@ -1438,7 +1529,7 @@ export async function listTripExpenses(
 
 async function assertTripExists(database: SQLiteDatabase, tripId: string): Promise<void> {
   const trip = await database.getFirstAsync<{ id: string }>(
-    'SELECT id FROM trips WHERE id = ?',
+    'SELECT id FROM trips WHERE id = ? AND deleted_at IS NULL',
     tripId,
   );
   if (!trip) throw new Error('Trip not found. Refresh the trip list and try again.');
@@ -1481,7 +1572,7 @@ export async function updateTripExpense(
   const result = await database.runAsync(
     `UPDATE trip_expenses
      SET amount_paise = ?, category = ?, incurred_at = ?, note = ?, updated_at = ?
-     WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+     WHERE id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     input.amountPaise,
     input.category,
     input.expenseDate.trim(),
@@ -1498,16 +1589,11 @@ export async function deleteTripExpense(
   database: SQLiteDatabase,
   expenseId: string,
 ): Promise<void> {
-  const hasVoids = await supportsFinancialVoidFields(database);
-  const result = hasVoids
-    ? await database.runAsync(
-        'UPDATE trip_expenses SET voided_at = ?, void_reason = ?, updated_at = ? WHERE id = ? AND voided_at IS NULL',
-        new Date().toISOString(),
-        'Removed on this device; retained for financial history.',
-        new Date().toISOString(),
-        expenseId,
-      )
-    : await database.runAsync('DELETE FROM trip_expenses WHERE id = ?', expenseId);
+  const now = new Date().toISOString();
+  const result = await database.runAsync(
+    'UPDATE trip_expenses SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND voided_at IS NULL',
+    now, now, expenseId,
+  );
   if (result.changes === 0) {
     throw new Error('Expense not found. Refresh the expense list and try again.');
   }
@@ -1560,8 +1646,8 @@ export async function listDriverSettlements(
       s.created_at AS createdAt,
       s.updated_at AS updatedAt
     FROM driver_settlements s
-    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id ${hasVoids ? 'AND p.voided_at IS NULL' : ''}
-    ${hasVoids ? 'WHERE s.voided_at IS NULL' : ''}
+    LEFT JOIN driver_settlement_payments p ON p.settlement_id = s.id AND p.deleted_at IS NULL ${hasVoids ? 'AND p.voided_at IS NULL' : ''}
+    WHERE s.deleted_at IS NULL ${hasVoids ? 'AND s.voided_at IS NULL' : ''}
     GROUP BY s.id
     ORDER BY s.created_at DESC
   `);
@@ -1581,7 +1667,7 @@ export async function listDriverSettlementPayments(
       note,
       created_at AS createdAt
     FROM driver_settlement_payments
-    ${hasVoids ? 'WHERE voided_at IS NULL' : 'WHERE 1 = 1'} ${settlementId ? 'AND settlement_id = ?' : ''}
+    WHERE deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''} ${settlementId ? 'AND settlement_id = ?' : ''}
     ORDER BY paid_at DESC, created_at DESC
   `;
   return settlementId
@@ -1600,7 +1686,7 @@ export async function saveDriverSettlement(
   await assertTripExists(database, tripId);
   const hasVoids = await supportsFinancialVoidFields(database);
   const existing = await database.getFirstAsync<{ id: string }>(
-    `SELECT id FROM driver_settlements WHERE trip_id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+    `SELECT id FROM driver_settlements WHERE trip_id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     tripId,
   );
   const now = new Date().toISOString();
@@ -1644,13 +1730,13 @@ export async function createDriverSettlementPayment(
   }
   const hasVoids = await supportsFinancialVoidFields(database);
   const settlement = await database.getFirstAsync<{ id: string; amountDuePaise: number }>(
-    `SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+    `SELECT id, amount_due_paise AS amountDuePaise FROM driver_settlements WHERE id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     settlementId,
   );
   if (!settlement) throw new Error('Driver settlement not found. Refresh the trip and try again.');
 
   const paid = await database.getFirstAsync<{ total: number }>(
-    `SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
+    `SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? AND deleted_at IS NULL ${hasVoids ? 'AND voided_at IS NULL' : ''}`,
     settlementId,
   );
   const outstanding = settlement.amountDuePaise - (paid?.total ?? 0);
@@ -1674,6 +1760,353 @@ export async function createDriverSettlementPayment(
   return id;
 }
 
+
+
+export type DeletedItemType = 'trip' | 'collection' | 'expense' | 'settlement' | 'payment';
+
+export interface DeletedItemRecord {
+  id: string;
+  type: DeletedItemType;
+  title: string;
+  subtitle: string;
+  deletedAt: string;
+  amountPaise: number | null;
+  currencyCode: CurrencyCode;
+  linkedCount: number;
+  tripNumber: number | null;
+}
+
+export async function listDeletedItems(database: SQLiteDatabase): Promise<DeletedItemRecord[]> {
+  return database.getAllAsync<DeletedItemRecord>(`
+    SELECT * FROM (
+      SELECT
+        t.id,
+        'trip' AS type,
+        t.origin || ' → ' || t.destination AS title,
+        'Trip and linked records' AS subtitle,
+        t.deleted_at AS deletedAt,
+        t.agreed_freight_paise AS amountPaise,
+        t.currency_code AS currencyCode,
+        (SELECT COUNT(*) + 1 FROM trips earlier WHERE earlier.created_at < t.created_at OR (earlier.created_at = t.created_at AND earlier.id < t.id)) AS tripNumber,
+        (SELECT COUNT(*) FROM trip_collections c WHERE c.trip_id = t.id AND c.deleted_at = t.deleted_at) +
+        (SELECT COUNT(*) FROM trip_expenses e WHERE e.trip_id = t.id AND e.deleted_at = t.deleted_at) +
+        (SELECT COUNT(*) FROM driver_settlements s WHERE s.trip_id = t.id AND s.deleted_at = t.deleted_at) +
+        (SELECT COUNT(*) FROM driver_settlement_payments p
+          JOIN driver_settlements s ON s.id = p.settlement_id
+          WHERE s.trip_id = t.id AND p.deleted_at = t.deleted_at) AS linkedCount
+      FROM trips t
+      WHERE t.deleted_at IS NOT NULL
+
+      UNION ALL
+
+      SELECT
+        c.id, 'collection', 'Freight collection',
+        t.origin || ' → ' || t.destination || ' · ' || c.collection_type,
+        c.deleted_at, c.amount_paise, t.currency_code, 0, NULL
+      FROM trip_collections c
+      JOIN trips t ON t.id = c.trip_id
+      WHERE c.deleted_at IS NOT NULL
+        AND (t.deleted_at IS NULL OR t.deleted_at != c.deleted_at)
+
+      UNION ALL
+
+      SELECT
+        e.id, 'expense', 'Expense · ' || replace(e.category, '_', ' '),
+        t.origin || ' → ' || t.destination || ' · ' || e.incurred_at,
+        e.deleted_at, e.amount_paise, t.currency_code, 0, NULL
+      FROM trip_expenses e
+      JOIN trips t ON t.id = e.trip_id
+      WHERE e.deleted_at IS NOT NULL
+        AND (t.deleted_at IS NULL OR t.deleted_at != e.deleted_at)
+
+      UNION ALL
+
+      SELECT
+        s.id, 'settlement', 'Driver settlement',
+        t.origin || ' → ' || t.destination,
+        s.deleted_at, s.amount_due_paise, t.currency_code,
+        0,
+        (SELECT COUNT(*) FROM driver_settlement_payments p
+          WHERE p.settlement_id = s.id AND p.deleted_at = s.deleted_at)
+      FROM driver_settlements s
+      JOIN trips t ON t.id = s.trip_id
+      WHERE s.deleted_at IS NOT NULL
+        AND (t.deleted_at IS NULL OR t.deleted_at != s.deleted_at)
+
+      UNION ALL
+
+      SELECT
+        p.id, 'payment', 'Driver payment',
+        t.origin || ' → ' || t.destination || ' · ' || p.paid_at,
+        p.deleted_at, p.amount_paise, t.currency_code, 0, NULL
+      FROM driver_settlement_payments p
+      JOIN driver_settlements s ON s.id = p.settlement_id
+      JOIN trips t ON t.id = s.trip_id
+      WHERE p.deleted_at IS NOT NULL
+        AND (s.deleted_at IS NULL OR s.deleted_at != p.deleted_at)
+        AND (t.deleted_at IS NULL OR t.deleted_at != p.deleted_at)
+    )
+    ORDER BY deletedAt DESC, type ASC, title COLLATE NOCASE ASC
+  `);
+}
+
+export async function softDeleteTrip(database: SQLiteDatabase, tripId: string): Promise<void> {
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    const trip = await transaction.getFirstAsync<{ id: string }>(
+      'SELECT id FROM trips WHERE id = ? AND deleted_at IS NULL',
+      tripId,
+    );
+    if (!trip) throw new Error('Trip not found or already deleted.');
+
+    const latestChildDeletion = await transaction.getFirstAsync<{ deleted_at: string | null }>(
+      `SELECT MAX(deleted_at) AS deleted_at FROM (
+         SELECT deleted_at FROM trip_collections WHERE trip_id = ? AND deleted_at IS NOT NULL
+         UNION ALL
+         SELECT deleted_at FROM trip_expenses WHERE trip_id = ? AND deleted_at IS NOT NULL
+         UNION ALL
+         SELECT deleted_at FROM driver_settlements WHERE trip_id = ? AND deleted_at IS NOT NULL
+         UNION ALL
+         SELECT p.deleted_at FROM driver_settlement_payments p
+         JOIN driver_settlements s ON s.id = p.settlement_id
+         WHERE s.trip_id = ? AND p.deleted_at IS NOT NULL
+       )`,
+      tripId, tripId, tripId, tripId,
+    );
+    const latestChildTime = latestChildDeletion?.deleted_at ? Date.parse(latestChildDeletion.deleted_at) : Number.NaN;
+    const now = new Date(Math.max(Date.now(), Number.isFinite(latestChildTime) ? latestChildTime + 1 : 0)).toISOString();
+
+    await transaction.runAsync(
+      'UPDATE trips SET deleted_at = ?, updated_at = ? WHERE id = ?',
+      now,
+      now,
+      tripId,
+    );
+    await transaction.runAsync(
+      'UPDATE trip_collections SET deleted_at = ?, updated_at = ? WHERE trip_id = ? AND deleted_at IS NULL',
+      now,
+      now,
+      tripId,
+    );
+    await transaction.runAsync(
+      'UPDATE trip_expenses SET deleted_at = ?, updated_at = ? WHERE trip_id = ? AND deleted_at IS NULL',
+      now,
+      now,
+      tripId,
+    );
+    await transaction.runAsync(
+      'UPDATE driver_settlements SET deleted_at = ?, updated_at = ? WHERE trip_id = ? AND deleted_at IS NULL',
+      now,
+      now,
+      tripId,
+    );
+    await transaction.runAsync(
+      `UPDATE driver_settlement_payments
+       SET deleted_at = ?
+       WHERE settlement_id IN (SELECT id FROM driver_settlements WHERE trip_id = ?)
+         AND deleted_at IS NULL`,
+      now,
+      tripId,
+    );
+  });
+}
+
+export async function softDeleteTripCollection(database: SQLiteDatabase, collectionId: string): Promise<void> {
+  const now = new Date().toISOString();
+  const result = await database.runAsync(
+    'UPDATE trip_collections SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND voided_at IS NULL',
+    now,
+    now,
+    collectionId,
+  );
+  if (result.changes === 0) throw new Error('Collection not found or already deleted.');
+}
+
+export async function softDeleteDriverSettlement(database: SQLiteDatabase, settlementId: string): Promise<void> {
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    const settlement = await transaction.getFirstAsync<{ id: string }>(
+      'SELECT id FROM driver_settlements WHERE id = ? AND deleted_at IS NULL AND voided_at IS NULL',
+      settlementId,
+    );
+    if (!settlement) throw new Error('Driver settlement not found or already deleted.');
+
+    const latestPaymentDeletion = await transaction.getFirstAsync<{ deleted_at: string | null }>(
+      'SELECT MAX(deleted_at) AS deleted_at FROM driver_settlement_payments WHERE settlement_id = ? AND deleted_at IS NOT NULL',
+      settlementId,
+    );
+    const latestPaymentTime = latestPaymentDeletion?.deleted_at ? Date.parse(latestPaymentDeletion.deleted_at) : Number.NaN;
+    const now = new Date(Math.max(Date.now(), Number.isFinite(latestPaymentTime) ? latestPaymentTime + 1 : 0)).toISOString();
+
+    await transaction.runAsync(
+      'UPDATE driver_settlements SET deleted_at = ?, updated_at = ? WHERE id = ?',
+      now,
+      now,
+      settlementId,
+    );
+    await transaction.runAsync(
+      'UPDATE driver_settlement_payments SET deleted_at = ? WHERE settlement_id = ? AND deleted_at IS NULL',
+      now,
+      settlementId,
+    );
+  });
+}
+
+export async function softDeleteDriverSettlementPayment(database: SQLiteDatabase, paymentId: string): Promise<void> {
+  const now = new Date().toISOString();
+  const result = await database.runAsync(
+    'UPDATE driver_settlement_payments SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL AND voided_at IS NULL',
+    now,
+    paymentId,
+  );
+  if (result.changes === 0) throw new Error('Driver payment not found or already deleted.');
+}
+
+export async function restoreDeletedItem(
+  database: SQLiteDatabase,
+  type: DeletedItemType,
+  id: string,
+): Promise<void> {
+  const now = new Date().toISOString();
+
+  await database.withExclusiveTransactionAsync(async (transaction) => {
+    if (type === 'trip') {
+      const trip = await transaction.getFirstAsync<{ deleted_at: string }>(
+        'SELECT deleted_at FROM trips WHERE id = ? AND deleted_at IS NOT NULL',
+        id,
+      );
+      if (!trip) throw new Error('Deleted trip not found.');
+
+      const activeSettlement = await transaction.getFirstAsync<{ id: string }>(
+        'SELECT id FROM driver_settlements WHERE trip_id = ? AND deleted_at IS NULL AND voided_at IS NULL LIMIT 1',
+        id,
+      );
+      const restoringSettlement = await transaction.getFirstAsync<{ id: string }>(
+        'SELECT id FROM driver_settlements WHERE trip_id = ? AND deleted_at = ? AND voided_at IS NULL LIMIT 1',
+        id,
+        trip.deleted_at,
+      );
+      if (activeSettlement && restoringSettlement) {
+        throw new Error('A different active driver settlement exists for this trip. Delete it before restoring the trip.');
+      }
+
+      await transaction.runAsync(
+        'UPDATE trips SET deleted_at = NULL, updated_at = ? WHERE id = ?',
+        now,
+        id,
+      );
+      await transaction.runAsync(
+        'UPDATE trip_collections SET deleted_at = NULL, updated_at = ? WHERE trip_id = ? AND deleted_at = ?',
+        now,
+        id,
+        trip.deleted_at,
+      );
+      await transaction.runAsync(
+        'UPDATE trip_expenses SET deleted_at = NULL, updated_at = ? WHERE trip_id = ? AND deleted_at = ?',
+        now,
+        id,
+        trip.deleted_at,
+      );
+      await transaction.runAsync(
+        'UPDATE driver_settlements SET deleted_at = NULL, updated_at = ? WHERE trip_id = ? AND deleted_at = ?',
+        now,
+        id,
+        trip.deleted_at,
+      );
+      await transaction.runAsync(
+        `UPDATE driver_settlement_payments SET deleted_at = NULL
+         WHERE settlement_id IN (SELECT id FROM driver_settlements WHERE trip_id = ?)
+           AND deleted_at = ?`,
+        id,
+        trip.deleted_at,
+      );
+      return;
+    }
+
+    if (type === 'settlement') {
+      const settlement = await transaction.getFirstAsync<{ deleted_at: string }>(
+        'SELECT deleted_at FROM driver_settlements WHERE id = ? AND deleted_at IS NOT NULL',
+        id,
+      );
+      if (!settlement) throw new Error('Deleted settlement not found.');
+
+      const parentTrip = await transaction.getFirstAsync<{ id: string }>(
+        'SELECT id FROM trips WHERE id = (SELECT trip_id FROM driver_settlements WHERE id = ?) AND deleted_at IS NULL',
+        id,
+      );
+      if (!parentTrip) throw new Error('Restore the trip before restoring this driver settlement.');
+
+      const conflict = await transaction.getFirstAsync<{ id: string }>(
+        `SELECT id FROM driver_settlements
+         WHERE trip_id = (SELECT trip_id FROM driver_settlements WHERE id = ?)
+           AND id != ? AND deleted_at IS NULL AND voided_at IS NULL
+         LIMIT 1`,
+        id,
+        id,
+      );
+      if (conflict) {
+        throw new Error('Another active driver settlement exists for this trip. Delete it before restoring this one.');
+      }
+
+      await transaction.runAsync(
+        'UPDATE driver_settlements SET deleted_at = NULL, updated_at = ? WHERE id = ?',
+        now,
+        id,
+      );
+      await transaction.runAsync(
+        'UPDATE driver_settlement_payments SET deleted_at = NULL WHERE settlement_id = ? AND deleted_at = ?',
+        id,
+        settlement.deleted_at,
+      );
+      return;
+    }
+
+    if (type === 'payment') {
+      const payment = await transaction.getFirstAsync<{ settlement_id: string; amount_paise: number }>(
+        'SELECT settlement_id, amount_paise FROM driver_settlement_payments WHERE id = ? AND deleted_at IS NOT NULL',
+        id,
+      );
+      if (!payment) throw new Error('Deleted driver payment not found.');
+
+      const settlement = await transaction.getFirstAsync<{ amount_due_paise: number }>(
+        `SELECT s.amount_due_paise
+         FROM driver_settlements s
+         JOIN trips t ON t.id = s.trip_id
+         WHERE s.id = ? AND s.deleted_at IS NULL AND s.voided_at IS NULL AND t.deleted_at IS NULL`,
+        payment.settlement_id,
+      );
+      if (!settlement) throw new Error('Restore the trip and driver settlement before restoring this payment.');
+
+      const paid = await transaction.getFirstAsync<{ total: number }>(
+        'SELECT COALESCE(SUM(amount_paise), 0) AS total FROM driver_settlement_payments WHERE settlement_id = ? AND deleted_at IS NULL AND voided_at IS NULL',
+        payment.settlement_id,
+      );
+      if ((paid?.total ?? 0) + payment.amount_paise > settlement.amount_due_paise) {
+        throw new Error('This payment is greater than the current settlement due. Increase the due amount before restoring it.');
+      }
+    } else {
+      const parentTrip = await transaction.getFirstAsync<{ id: string }>(
+        `SELECT id FROM trips WHERE id = (
+          SELECT trip_id FROM ${type === 'collection' ? 'trip_collections' : 'trip_expenses'} WHERE id = ?
+        ) AND deleted_at IS NULL`,
+        id,
+      );
+      if (!parentTrip) throw new Error('Restore the trip before restoring this financial record.');
+    }
+
+    const table = type === 'collection'
+      ? 'trip_collections'
+      : type === 'expense'
+        ? 'trip_expenses'
+        : 'driver_settlement_payments';
+    const hasUpdatedAt = type === 'collection' || type === 'expense';
+    const result = await transaction.runAsync(
+      `UPDATE ${table}
+       SET deleted_at = NULL ${hasUpdatedAt ? ', updated_at = ?' : ''}
+       WHERE id = ? AND deleted_at IS NOT NULL`,
+      ...(hasUpdatedAt ? [now, id] : [id]),
+    );
+    if (result.changes === 0) throw new Error('Deleted record not found.');
+  });
+}
 
 export type DashboardActivityType =
   | 'trip_created'
@@ -1727,7 +2160,7 @@ export async function getDashboardSummary(
 ): Promise<DashboardSummary> {
   const [profile, tripCountRow, currencyTotals, currentTrip, recentActivity] = await Promise.all([
     getTruckDriverProfile(database),
-    database.getFirstAsync<{ tripCount: number }>('SELECT COUNT(*) AS tripCount FROM trips'),
+    database.getFirstAsync<{ tripCount: number }>('SELECT COUNT(*) AS tripCount FROM trips WHERE deleted_at IS NULL'),
     database.getAllAsync<DashboardCurrencyTotal>(`
       SELECT
         t.currency_code AS currencyCode,
@@ -1741,15 +2174,16 @@ export async function getDashboardSummary(
           FROM trip_expenses e
           JOIN trips expense_trip ON expense_trip.id = e.trip_id
           WHERE expense_trip.currency_code = t.currency_code
-            AND e.voided_at IS NULL
+            AND e.voided_at IS NULL AND e.deleted_at IS NULL AND expense_trip.deleted_at IS NULL
         ), 0) AS expensesRecordedMinorUnits
       FROM trips t
       LEFT JOIN (
         SELECT trip_id, SUM(amount_paise) AS total_collected_paise
         FROM trip_collections
-        WHERE voided_at IS NULL
+        WHERE voided_at IS NULL AND deleted_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
+      WHERE t.deleted_at IS NULL
       GROUP BY t.currency_code
       ORDER BY t.currency_code
     `),
@@ -1776,10 +2210,10 @@ export async function getDashboardSummary(
       LEFT JOIN (
         SELECT trip_id, SUM(amount_paise) AS total_collected_paise
         FROM trip_collections
-        WHERE voided_at IS NULL
+        WHERE voided_at IS NULL AND deleted_at IS NULL
         GROUP BY trip_id
       ) c ON c.trip_id = t.id
-      WHERE t.status = 'in_progress' AND t.trip_date <= date('now', 'localtime')
+      WHERE t.deleted_at IS NULL AND t.status = 'in_progress' AND t.trip_date <= date('now', 'localtime')
       ORDER BY t.trip_date DESC, t.created_at DESC
       LIMIT 1
     `),
@@ -1796,6 +2230,7 @@ export async function getDashboardSummary(
           t.created_at AS recordedAt,
           t.id AS tripId
         FROM trips t
+        WHERE t.deleted_at IS NULL
 
         UNION ALL
 
@@ -1810,7 +2245,7 @@ export async function getDashboardSummary(
           t.completed_at AS recordedAt,
           t.id AS tripId
         FROM trips t
-        WHERE t.completed_at IS NOT NULL
+        WHERE t.completed_at IS NOT NULL AND t.deleted_at IS NULL
 
         UNION ALL
 
@@ -1829,7 +2264,7 @@ export async function getDashboardSummary(
           t.id AS tripId
         FROM trip_collections c
         JOIN trips t ON t.id = c.trip_id
-        WHERE c.voided_at IS NULL
+        WHERE c.voided_at IS NULL AND c.deleted_at IS NULL AND t.deleted_at IS NULL
 
         UNION ALL
 
@@ -1845,7 +2280,7 @@ export async function getDashboardSummary(
           t.id AS tripId
         FROM trip_expenses e
         JOIN trips t ON t.id = e.trip_id
-        WHERE e.voided_at IS NULL
+        WHERE e.voided_at IS NULL AND e.deleted_at IS NULL AND t.deleted_at IS NULL
 
         UNION ALL
 
@@ -1862,7 +2297,7 @@ export async function getDashboardSummary(
         FROM driver_settlement_payments p
         JOIN driver_settlements s ON s.id = p.settlement_id
         JOIN trips t ON t.id = s.trip_id
-        WHERE p.voided_at IS NULL AND s.voided_at IS NULL
+        WHERE p.voided_at IS NULL AND p.deleted_at IS NULL AND s.voided_at IS NULL AND s.deleted_at IS NULL AND t.deleted_at IS NULL
       )
       ORDER BY recordedAt DESC, id DESC
       LIMIT 8

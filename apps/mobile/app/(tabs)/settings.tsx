@@ -180,6 +180,18 @@ export default function TruckScreen() {
         <SettingsRow icon={{ ios: 'wrench.and.screwdriver', android: 'build', web: 'build' }} title="Maintenance" description="Service history, costs and next service reminders" value="PLANNED" darkMode={darkMode} />
       </View>
 
+      {isWorkspaceOwner ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/deleted-items')}
+          style={[styles.settingsGroup, { backgroundColor: theme.surface, borderColor: theme.line, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+          <View style={styles.rowIcon}><SymbolView name={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }} tintColor={theme.primary} size={20} /></View>
+          <View style={styles.rowContent}>
+            <Text style={[styles.rowTitle, darkMode && styles.darkText]}>Deleted Items</Text>
+            <Text style={[styles.rowDescription, darkMode && styles.darkMuted]}>Restore trips and financial records you deleted</Text>
+          </View>
+          <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.muted} size={17} />
+        </Pressable>
+      ) : null}
+
       <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
         <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>ACCOUNT</Text>
         <Text style={[styles.accountEmail, darkMode && styles.darkText]}>{session?.user.email ?? 'Signed-in owner'}</Text>

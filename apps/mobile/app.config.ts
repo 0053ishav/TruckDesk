@@ -42,6 +42,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       ),
       "expo-status-bar",
       "expo-secure-store",
+      "expo-background-task",
       ["@clerk/expo", { appleSignIn: false }],
       ["@clerk/expo-native-components", { theme: "./clerk-theme.json" }],
       "expo-sqlite",

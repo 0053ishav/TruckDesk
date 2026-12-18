@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
+  RefreshControl,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,9 +16,12 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useWorkspaceSync } from '@/lib/workspace-sync';
 import { formatMoney as formatCurrency } from '@truck-desk/domain';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { useAuth } from '@/lib/auth';
 import { useAppTheme } from '@/lib/theme';
 import {
   deleteTripExpense,
@@ -28,6 +32,8 @@ import {
   type TripExpenseRecord,
   type TripRecord,
 } from '@/lib/database';
+
+const EXPENSE_SCREEN_TABLES = ['trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
 
 const EXPENSE_CATEGORIES: TripExpenseCategory[] = ['diesel', 'toll', 'driver_allowance', 'food', 'loading_unloading', 'repair_maintenance', 'other'];
 
@@ -77,6 +83,7 @@ function formatGroupDate(value: string): string {
 export default function ExpensesScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
+  const { isWorkspaceOwner } = useAuth();
   const theme = useAppTheme();
   const styles = createStyles(theme);
   const [trips, setTrips] = useState<TripRecord[]>([]);
@@ -87,7 +94,9 @@ export default function ExpensesScreen() {
   const [showTripPicker, setShowTripPicker] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<TripExpenseCategory | 'all'>('all');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const syncNow = useWorkspaceSync();
 
   const refresh = useCallback(async () => {
     const [tripRecords, expenseRecords] = await Promise.all([
@@ -96,6 +105,7 @@ export default function ExpensesScreen() {
     ]);
     setTrips(tripRecords);
     setExpenses(expenseRecords);
+    setLoadError('');
     setSelectedTripId((current) =>
       current && tripRecords.some((trip) => trip.id === current)
         ? current
@@ -114,6 +124,21 @@ export default function ExpensesScreen() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [refresh]));
+  useDatabaseChangeRefresh(refresh, EXPENSE_SCREEN_TABLES);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await syncNow();
+      await refresh();
+      setLoadError('');
+    } catch {
+      await refresh().catch(() => undefined);
+      setLoadError('Could not check for cloud updates. Showing the latest saved expenses on this device.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh, syncNow]);
 
   const selectedTrip = trips.find((trip) => trip.id === selectedTripId) ?? null;
   const filteredTrips = trips.filter((trip) => {
@@ -139,14 +164,14 @@ export default function ExpensesScreen() {
   function confirmDelete(expense: TripExpenseRecord) {
     showAlert({
       title: 'Delete this expense?',
-      message: `${CATEGORY_LABELS[expense.category]} · ${formatMoney(expense.amountPaise, selectedTrip?.currencyCode ?? 'INR')} will be permanently deleted from this trip.`,
+      message: `${CATEGORY_LABELS[expense.category]} · ${formatMoney(expense.amountPaise, selectedTrip?.currencyCode ?? 'INR')} will be moved to Deleted Items. You can restore it later.`,
       actions: [
         { label: 'Keep expense', style: 'cancel' },
         {
           label: 'Delete',
           style: 'destructive',
           onPress: () => {
-            void deleteTripExpense(database, expense.id).then(refresh).catch((error: unknown) =>
+            void deleteTripExpense(database, expense.id).then(async () => { await refresh(); showAlert({ title: 'Expense moved to Deleted Items', message: 'You can restore it from Settings → Deleted Items.' }); }).catch((error: unknown) =>
               showAlert({
                 title: 'Could not delete expense',
                 message: error instanceof Error ? error.message : 'Please try again.',
@@ -161,7 +186,7 @@ export default function ExpensesScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}>
         <ScreenHeader eyebrow="TRIP COSTS" title="Expenses" subtitle="Every rupee recorded. Every trip accounted for."
           rightContent={<View style={[styles.headerIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} /></View>}
         />
@@ -436,7 +461,7 @@ export default function ExpensesScreen() {
                               >
                                 <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} tintColor={theme.primary} size={14} />
                               </Pressable>
-                              <Pressable
+                              {isWorkspaceOwner ? <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={`Delete ${CATEGORY_LABELS[expense.category]} expense`}
                                 onPress={() => confirmDelete(expense)}
@@ -444,7 +469,7 @@ export default function ExpensesScreen() {
                                 hitSlop={6}
                               >
                                 <SymbolView name={{ ios: 'trash', android: 'delete', web: 'delete' }} tintColor={theme.danger} size={14} />
-                              </Pressable>
+                              </Pressable> : null}
                             </View>
                           </View>
                         </View>

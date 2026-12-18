@@ -26,6 +26,7 @@ import {
   recordSyncChangeFailure,
   setSyncOutboxSuppressed,
   getDashboardSummary,
+  getLocalSyncStatus,
   createTripExpense,
   createDriverSettlementPayment,
   listDriverSettlementPayments,
@@ -33,6 +34,12 @@ import {
   saveDriverSettlement,
   updateTripExpense,
   deleteTripExpense,
+  softDeleteTrip,
+  softDeleteTripCollection,
+  softDeleteDriverSettlementPayment,
+  softDeleteDriverSettlement,
+  restoreDeletedItem,
+  listDeletedItems,
   listTripExpenses,
   completeTrip,
   createDriver,
@@ -129,7 +136,15 @@ class FakeSupabaseQuery {
 
   async maybeSingle() {
     const row = this.matchingRows()[0] ?? null;
-    if (row && this.pendingUpdate) Object.assign(row, this.pendingUpdate);
+    if (row && this.pendingUpdate && this.client.beforeUpdate) {
+      const beforeUpdate = this.client.beforeUpdate;
+      this.client.beforeUpdate = null;
+      await beforeUpdate(this.table);
+    }
+    if (row && this.pendingUpdate) {
+      Object.assign(row, this.pendingUpdate);
+      row.sync_version = Number(row.sync_version ?? 1) + 1;
+    }
     return { data: row, error: null };
   }
 
@@ -151,6 +166,7 @@ class FakeSupabaseQuery {
       id: this.pendingInsert.id ?? `remote-${prefix}-${this.client.tables[this.table].length + 1}`,
       created_at: createdAt,
       updated_at: this.pendingInsert.updated_at ?? createdAt,
+      sync_version: 1,
       voided_at: this.pendingInsert.voided_at ?? null,
       void_reason: this.pendingInsert.void_reason ?? null,
     });
@@ -164,7 +180,10 @@ class FakeSupabaseQuery {
     }
     this.persistInsert();
     const rows = this.matchingRows();
-    if (this.pendingUpdate) for (const row of rows) Object.assign(row, this.pendingUpdate);
+    if (this.pendingUpdate) for (const row of rows) {
+      Object.assign(row, this.pendingUpdate);
+      row.sync_version = Number(row.sync_version ?? 1) + 1;
+    }
     return Promise.resolve({ data: rows, error: null }).then(resolve, reject);
   }
 
@@ -175,7 +194,10 @@ class FakeSupabaseQuery {
       return { data: this.client.tables[this.table].at(-1), error: null };
     }
     const rows = this.matchingRows();
-    if (this.pendingUpdate) for (const row of rows) Object.assign(row, this.pendingUpdate);
+    if (this.pendingUpdate) for (const row of rows) {
+      Object.assign(row, this.pendingUpdate);
+      row.sync_version = Number(row.sync_version ?? 1) + 1;
+    }
     if (rows.length !== 1) {
       return { data: null, error: { message: rows.length ? 'Multiple rows returned' : 'No rows found' } };
     }
@@ -186,6 +208,7 @@ class FakeSupabaseQuery {
 class FakeSupabase {
   constructor(userId, workspaceId) {
     this.failNextInsertFor = new Set();
+    this.beforeUpdate = null;
     this.tables = {
       workspace_members: [{ user_id: userId, workspace_id: workspaceId, role: 'owner' }],
       vehicles: [],
@@ -220,6 +243,28 @@ async function seedTruckAndDriver(database) {
   });
 }
 
+
+test('local sync status distinguishes pending work from server-confirmed sync', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const pending = await getLocalSyncStatus(database);
+    assert.ok(pending.pendingUploads > 0);
+    assert.equal(pending.pendingDownloads, 0);
+    assert.equal(pending.failedUploads, 0);
+    assert.equal(pending.failedDownloads, 0);
+
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    const synced = await getLocalSyncStatus(database);
+    assert.equal(synced.pendingUploads, 0);
+    assert.equal(synced.pendingDownloads, 0);
+    assert.ok(synced.lastSuccessfulSyncAt);
+  } finally {
+    database.close();
+  }
+});
 
 test('automatic sync never rebinds another Clerk account local records', async () => {
   const database = new NodeSqliteAdapter();
@@ -346,12 +391,14 @@ test('automatic sync preserves both versions when the same record changed locall
     );
     remote.nickname = 'Cloud edit';
     remote.updated_at = remoteTime;
+    remote.sync_version = Number(remote.sync_version ?? 1) + 1;
     await database.runAsync(
       'UPDATE trip_collections SET note = ?, updated_at = ? WHERE id = ?',
       'Local collection correction', localTime, collectionId,
     );
     remoteCollection.notes = 'Cloud collection correction';
     remoteCollection.updated_at = remoteTime;
+    remoteCollection.sync_version = Number(remoteCollection.sync_version ?? 1) + 1;
 
     // The real sync order downloads before uploading. Feed those cloud edits
     // first so the test proves local changes are snapshotted before overwrite.
@@ -726,7 +773,7 @@ test('local sync outbox durably captures inserts, updates and financial voids', 
   const database = new NodeSqliteAdapter();
   try {
     await initializeDatabase(database);
-    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 19);
+    assert.equal(DATABASE_MIGRATIONS.at(-1).version, 21);
     await seedTruckAndDriver(database);
     const profile = await getTruckDriverProfile(database);
     assert.ok(profile);
@@ -764,7 +811,7 @@ test('local sync outbox durably captures inserts, updates and financial voids', 
     assert.equal(JSON.parse(expenseEvents[0].payload_json).amount_paise, 25000);
     assert.equal(JSON.parse(expenseEvents[1].payload_json).amount_paise, 30000);
     assert.equal(JSON.parse(expenseEvents[2].payload_json).id, expenseId);
-    assert.ok(JSON.parse(expenseEvents[2].payload_json).voided_at);
+    assert.ok(JSON.parse(expenseEvents[2].payload_json).deleted_at);
     assert.equal((await listTripExpenses(database, tripId)).length, 0);
 
     const firstEventId = pending[0].event_id;
@@ -1125,7 +1172,7 @@ test('local business export is versioned and includes every operational ledger',
     const exported = await exportLocalBusinessData(database);
     assert.equal(exported.format, 'truck-desk-local-export');
     assert.equal(exported.formatVersion, 3);
-    assert.equal(exported.databaseSchemaVersion, 19);
+    assert.equal(exported.databaseSchemaVersion, 21);
     assert.equal(exported.moneyUnit, 'currency-specific minor units');
     assert.equal(exported.source, 'local-device-sqlite');
     assert.equal(exported.sourceDeviceId, 'source-device-1');
@@ -1165,18 +1212,18 @@ test('local export validator rejects unsupported versions, unknown fields, dupli
     assert.doesNotThrow(() => validateTruckDeskLocalExport(valid));
 
     const unsupported = structuredClone(valid);
-    unsupported.databaseSchemaVersion = 20;
-    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17 through 19/);
+    unsupported.databaseSchemaVersion = 22;
+    assert.throws(() => validateTruckDeskLocalExport(unsupported), /schema version 17 through 21/);
 
     const legacy = structuredClone(valid);
     legacy.formatVersion = 1;
     legacy.databaseSchemaVersion = 11;
     legacy.moneyUnit = 'INR paise';
     delete legacy.sourceDeviceId;
-    for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; }
+    for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; delete row.deleted_at; }
     for (const row of legacy.data.trucks) delete row.is_active;
     for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
-      for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; }
+      for (const row of legacy.data[key]) { delete row.voided_at; delete row.void_reason; delete row.deleted_at; }
     }
     assert.doesNotThrow(() => validateTruckDeskLocalExport(legacy));
 
@@ -1232,6 +1279,7 @@ test('local export validator rejects unsafe money and driver payments above sett
       created_at: '2026-12-11T10:00:00.000Z',
       voided_at: null,
       void_reason: null,
+      deleted_at: null,
     });
     assert.throws(() => validateTruckDeskLocalExport(overpaid), /payments exceed the due amount/);
   } finally {
@@ -1288,7 +1336,7 @@ test('fresh database applies all migrations and persists operational records aft
   try {
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
-    assert.equal(version.user_version, 19);
+    assert.equal(version.user_version, 21);
 
     await seedTruckAndDriver(database);
 
@@ -1402,7 +1450,7 @@ test('upgrading a version 1 database preserves truck and driver data', async () 
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'trips'",
     );
 
-    assert.equal(version.user_version, 19);
+    assert.equal(version.user_version, 21);
     assert.equal(profile.registrationNumber, 'HR 00 AB 1234');
     assert.equal(profile.driverName, 'Existing Driver');
     assert.equal(tripsTable.name, 'trips');
@@ -1715,7 +1763,7 @@ test('version 5 to 10 migrations add account-bound backup metadata without chang
     );
     const profileAfter = await getTruckDriverProfile(database);
 
-    assert.equal(version.user_version, 19);
+    assert.equal(version.user_version, 21);
     assert.equal(stateTable.name, 'cloud_backup_state');
     assert.equal(recordsTable.name, 'cloud_backup_records');
     assert.equal(profileAfter.registrationNumber, profileBefore.registrationNumber);
@@ -1763,7 +1811,7 @@ test('version 6 to 10 migrations add trip and collection backup checkpoints with
       'SELECT user_id, workspace_id, device_id, last_backup_at, last_trip_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 19);
+    assert.equal(version.user_version, 21);
     assert.equal(checkpointTable.name, 'cloud_trip_backup_records');
     assert.equal(trip.origin, 'Panipat');
     assert.equal(trip.destination, 'Delhi');
@@ -1824,7 +1872,7 @@ test('version 7 to 10 migration adds collection backup checkpoints without chang
       'SELECT last_trip_backup_at, last_collection_backup_at FROM cloud_backup_state WHERE id = 1',
     );
 
-    assert.equal(version.user_version, 19);
+    assert.equal(version.user_version, 21);
     assert.equal(checkpointTable.name, 'cloud_trip_collection_backup_records');
     assert.equal(collection.trip_id, 'trip-collection-backup');
     assert.equal(collection.amount_paise, 25000);
@@ -2089,15 +2137,16 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       tripId, truck.id, driver.id, 'Panipat', 'Delhi', '2026-12-07',
       125000, '2026-12-07T10:00:00.000Z', '2026-12-07T10:00:00.000Z',
     );
-    const settlementId = await saveDriverSettlement(database, tripId, {
-      amountDuePaise: 800000,
-      note: 'Agreed driver payment',
-    });
-    await createDriverSettlementPayment(database, settlementId, {
-      amountPaise: 300000,
-      paidDate: '2026-12-07',
-      note: 'First partial payment',
-    });
+    await database.runAsync(
+      "INSERT INTO driver_settlements (id, trip_id, amount_due_paise, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+      'migration-settlement', tripId, 800000, 'Agreed driver payment',
+      '2026-12-07T10:05:00.000Z', '2026-12-07T10:05:00.000Z',
+    );
+    await database.runAsync(
+      "INSERT INTO driver_settlement_payments (id, settlement_id, amount_paise, paid_at, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+      'migration-payment', 'migration-settlement', 300000, '2026-12-07', 'First partial payment',
+      '2026-12-07T10:10:00.000Z',
+    );
     await database.runAsync(
       `INSERT INTO cloud_backup_state (
         id, user_id, workspace_id, device_id, last_backup_at
@@ -2111,11 +2160,11 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       'SELECT last_expense_backup_at, last_driver_settlement_backup_at FROM cloud_backup_state WHERE id = 1',
     );
     const settlement = await database.getFirstAsync(
-      'SELECT amount_due_paise, note FROM driver_settlements WHERE id = ?', settlementId,
+      'SELECT amount_due_paise, note FROM driver_settlements WHERE id = ?', 'migration-settlement',
     );
     const payment = await database.getFirstAsync(
       'SELECT amount_paise, paid_at, note FROM driver_settlement_payments WHERE settlement_id = ?',
-      settlementId,
+      'migration-settlement',
     );
     const settlementCheckpoints = await database.getFirstAsync(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_backup_records'",
@@ -2124,7 +2173,7 @@ test('version 8 to 10 migrations preserve driver settlements and payments and ad
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'cloud_driver_settlement_payment_backup_records'",
     );
 
-    assert.equal(version.user_version, 19);
+    assert.equal(version.user_version, 21);
     assert.equal(state.last_expense_backup_at, null);
     assert.equal(state.last_driver_settlement_backup_at, null);
     assert.equal(settlement.amount_due_paise, 800000);
@@ -2693,7 +2742,7 @@ test('version 2 to 5 migrations preserve existing expense records and install in
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [expense] = await listTripExpenses(database, 'legacy-trip');
-    assert.equal(version.user_version, 19);
+    assert.equal(version.user_version, 21);
     assert.equal(expense.id, 'legacy-expense');
     assert.equal(expense.amountPaise, 25000);
     await assert.rejects(
@@ -2922,7 +2971,7 @@ test('settlement and driver archive migrations preserve existing records and gua
     await initializeDatabase(database);
     const version = await database.getFirstAsync('PRAGMA user_version');
     const [settlement] = await listDriverSettlements(database);
-    assert.equal(version.user_version, 19);
+    assert.equal(version.user_version, 21);
     assert.equal(settlement.totalPaidPaise, 20000);
     await assert.rejects(
       database.runAsync('UPDATE driver_settlement_payments SET amount_paise = 1.5 WHERE id = ?', 'legacy-payment'),
@@ -3096,6 +3145,39 @@ async function createCompleteRestoreFixture() {
   return { source, payload: await exportLocalBusinessData(source), tripId };
 }
 
+test('local export and restore preserve trip-group deletion tombstones', async () => {
+  const { source, tripId } = await createCompleteRestoreFixture();
+  const target = new NodeSqliteAdapter();
+  try {
+    await softDeleteTrip(source, tripId);
+    const exported = await exportLocalBusinessData(source);
+    assert.equal(exported.databaseSchemaVersion, 21);
+    assert.doesNotThrow(() => validateTruckDeskLocalExport(exported));
+    assert.ok(exported.data.trips[0].deleted_at);
+    assert.ok(exported.data.tripCollections[0].deleted_at);
+    assert.ok(exported.data.tripExpenses[0].deleted_at);
+    assert.ok(exported.data.driverSettlements[0].deleted_at);
+    assert.ok(exported.data.driverSettlementPayments[0].deleted_at);
+
+    await initializeDatabase(target);
+    await restoreLocalBusinessData(target, exported);
+    for (const table of [
+      'trips', 'trip_collections', 'trip_expenses',
+      'driver_settlements', 'driver_settlement_payments',
+    ]) {
+      const row = await target.getFirstAsync(`SELECT deleted_at FROM ${table} LIMIT 1`);
+      assert.ok(row?.deleted_at, `Expected deleted_at to survive restore for ${table}`);
+    }
+    const deletedItems = await listDeletedItems(target);
+    assert.equal(deletedItems.length, 1);
+    assert.equal(deletedItems[0].type, 'trip');
+    assert.equal(deletedItems[0].linkedCount, 4);
+  } finally {
+    source.close();
+    target.close();
+  }
+});
+
 test('atomic restore preserves operational records and pauses cloud backup in the same commit', async () => {
   const { source, payload, tripId } = await createCompleteRestoreFixture();
   payload.data.trucks[0].is_active = 0;
@@ -3105,7 +3187,7 @@ test('atomic restore preserves operational records and pauses cloud backup in th
     const targetBeforeRestore = await getLocalRestoreTargetStatus(target);
     assert.deepEqual(targetBeforeRestore, { canRestore: true, reason: null });
     const preview = inspectLocalBusinessExport(payload);
-    assert.equal(preview.databaseSchemaVersion, 19);
+    assert.equal(preview.databaseSchemaVersion, 21);
     assert.equal(preview.counts.trips, 1);
     assert.deepEqual(preview.totalsByCurrency, [{
       currencyCode: 'USD',
@@ -3181,12 +3263,13 @@ test('legacy schema-v11 exports restore locally but cannot auto-reconcile withou
   legacy.databaseSchemaVersion = 11;
   legacy.moneyUnit = 'INR paise';
   delete legacy.sourceDeviceId;
-  for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; }
+  for (const row of legacy.data.trips) { delete row.currency_code; delete row.status_override; delete row.deleted_at; }
   for (const row of legacy.data.trucks) delete row.is_active;
   for (const key of ['tripCollections', 'tripExpenses', 'driverSettlements', 'driverSettlementPayments']) {
     for (const row of legacy.data[key]) {
       delete row.voided_at;
       delete row.void_reason;
+      delete row.deleted_at;
     }
   }
   const target = new NodeSqliteAdapter();
@@ -3374,6 +3457,409 @@ test('cloud vehicle archive and restore state is mirrored locally and included i
     );
     assert.equal(truck.is_active, 0);
     assert.equal(truck.updated_at, deleted.updated_at);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('recoverable trip deletion restores linked financial records as a group', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await saveTruckDriverProfile(database, { registrationNumber: 'HR01AB1234', nickname: '', truckNotes: '', driverName: 'Test Driver', driverPhone: '', driverNotes: '' });
+    const tripId = await createTrip(database, { origin: 'Delhi', destination: 'Jaipur', tripDate: '2026-12-16', agreedFreightPaise: 100000, currencyCode: 'INR', notes: '' });
+    const collectionId = await createTripCollection(database, tripId, { amountPaise: 25000, collectionType: 'advance', collectionDate: '2026-12-16', note: '' });
+    const expenseId = await createTripExpense(database, tripId, { amountPaise: 5000, category: 'diesel', expenseDate: '2026-12-16', note: '' });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 20000, note: '' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, { amountPaise: 5000, paidDate: '2026-12-16', note: '' });
+    await softDeleteTrip(database, tripId);
+    assert.equal((await listTrips(database)).some((r) => r.id === tripId), false);
+    assert.equal((await listTripCollections(database)).some((r) => r.id === collectionId), false);
+    assert.equal((await listTripExpenses(database)).some((r) => r.id === expenseId), false);
+    assert.equal((await listDriverSettlements(database)).some((r) => r.id === settlementId), false);
+    assert.equal((await listDriverSettlementPayments(database)).some((r) => r.id === paymentId), false);
+    const deleted = await listDeletedItems(database);
+    assert.equal(deleted.length, 1);
+    assert.equal(deleted[0].type, 'trip');
+    assert.equal(deleted[0].linkedCount, 4);
+    await restoreDeletedItem(database, 'trip', tripId);
+    assert.equal((await listTrips(database)).some((r) => r.id === tripId), true);
+    assert.equal((await listTripCollections(database)).some((r) => r.id === collectionId), true);
+    assert.equal((await listTripExpenses(database)).some((r) => r.id === expenseId), true);
+    assert.equal((await listDriverSettlements(database)).some((r) => r.id === settlementId), true);
+    assert.equal((await listDriverSettlementPayments(database)).some((r) => r.id === paymentId), true);
+    assert.equal((await listDeletedItems(database)).length, 0);
+  } finally { database.close(); }
+});
+
+
+test('restoring a trip does not restore children deleted independently before the trip', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Delhi',
+      tripDate: '2026-12-16', agreedFreightPaise: 900000, notes: 'Independent child deletion test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 100000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 20000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 300000, note: '' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+
+    await softDeleteTripCollection(database, collectionId);
+    await softDeleteDriverSettlementPayment(database, paymentId);
+    await softDeleteTrip(database, tripId);
+    await restoreDeletedItem(database, 'trip', tripId);
+
+    assert.equal((await listTripCollections(database)).some((row) => row.id === collectionId), false);
+    assert.equal((await listTripExpenses(database)).some((row) => row.id === expenseId), true);
+    assert.equal((await listDriverSettlements(database)).some((row) => row.id === settlementId), true);
+    assert.equal((await listDriverSettlementPayments(database)).some((row) => row.id === paymentId), false);
+
+    const deleted = await listDeletedItems(database);
+    assert.deepEqual(new Set(deleted.map((row) => row.id)), new Set([collectionId, paymentId]));
+  } finally {
+    database.close();
+  }
+});
+
+test('deleting a settlement keeps its recorded payment history recoverable', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await saveTruckDriverProfile(database, { registrationNumber: 'HR02CD5678', nickname: '', truckNotes: '', driverName: 'Test Driver', driverPhone: '', driverNotes: '' });
+    const tripId = await createTrip(database, { origin: 'Panipat', destination: 'Delhi', tripDate: '2026-12-16', agreedFreightPaise: 90000, currencyCode: 'INR', notes: '' });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 30000, note: '' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, { amountPaise: 10000, paidDate: '2026-12-16', note: 'Cash' });
+    await softDeleteDriverSettlement(database, settlementId);
+    assert.equal((await listDriverSettlements(database)).length, 0);
+    assert.equal((await listDriverSettlementPayments(database)).length, 0);
+    const deleted = await listDeletedItems(database);
+    assert.equal(deleted.length, 1);
+    assert.equal(deleted[0].type, 'settlement');
+    assert.equal(deleted[0].linkedCount, 1);
+    await restoreDeletedItem(database, 'settlement', settlementId);
+    assert.equal((await listDriverSettlements(database)).length, 1);
+    assert.equal((await listDriverSettlementPayments(database)).some((r) => r.id === paymentId), true);
+  } finally { database.close(); }
+});
+
+
+test('automatic sync applies cloud deletion and restoration timestamps to local trip groups', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId, origin: 'Panipat', destination: 'Delhi',
+      tripDate: '2026-12-16', agreedFreightPaise: 1000000, notes: 'Incoming deletion test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, { amountDuePaise: 200000, note: '' });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    const rows = [
+      ['trips', 'trip', tripId],
+      ['trip_collections', 'collection', collectionId],
+      ['expenses', 'expense', expenseId],
+      ['driver_settlements', 'settlement', settlementId],
+      ['driver_settlement_payments', 'payment', paymentId],
+    ];
+    const deletedAt = '2026-12-17T08:00:00.000Z';
+    for (const [table, entity, localId] of rows) {
+      const mapping = await database.getFirstAsync(
+        'SELECT remote_id FROM sync_record_mappings WHERE workspace_id = ? AND entity_type = ? AND local_id = ?',
+        'workspace-1', entity, localId,
+      );
+      assert.ok(mapping, `Expected mapping for ${entity}`);
+      const remote = supabase.tables[table].find((row) => row.id === mapping.remote_id);
+      assert.ok(remote, `Expected cloud row for ${entity}`);
+      remote.deleted_at = deletedAt;
+      remote.sync_version = Number(remote.sync_version ?? 1) + 1;
+      if (table !== 'driver_settlement_payments') remote.updated_at = deletedAt;
+      await applyCloudChange(database, 'workspace-1', {
+        workspace_id: 'workspace-1',
+        revision: '1',
+        table_name: table,
+        record_id: remote.id,
+        operation: 'UPDATE',
+        payload_json: JSON.stringify(remote),
+      });
+    }
+
+    for (const [table, _entity, localId] of rows) {
+      const localTable = table === 'expenses' ? 'trip_expenses' : table;
+      const row = await database.getFirstAsync(`SELECT deleted_at FROM ${localTable} WHERE id = ?`, localId);
+      assert.equal(row.deleted_at, deletedAt, `Expected cloud deletion to apply to ${table}`);
+    }
+
+    const restoredAt = null;
+    for (const [table, entity, localId] of rows) {
+      const mapping = await database.getFirstAsync(
+        'SELECT remote_id FROM sync_record_mappings WHERE workspace_id = ? AND entity_type = ? AND local_id = ?',
+        'workspace-1', entity, localId,
+      );
+      const remote = supabase.tables[table].find((row) => row.id === mapping.remote_id);
+      remote.deleted_at = restoredAt;
+      remote.sync_version = Number(remote.sync_version ?? 1) + 1;
+      if (table !== 'driver_settlement_payments') remote.updated_at = '2026-12-17T09:00:00.000Z';
+      await applyCloudChange(database, 'workspace-1', {
+        workspace_id: 'workspace-1',
+        revision: '2',
+        table_name: table,
+        record_id: remote.id,
+        operation: 'UPDATE',
+        payload_json: JSON.stringify(remote),
+      });
+    }
+
+    for (const [table, _entity, localId] of rows) {
+      const localTable = table === 'expenses' ? 'trip_expenses' : table;
+      const row = await database.getFirstAsync(`SELECT deleted_at FROM ${localTable} WHERE id = ?`, localId);
+      assert.equal(row.deleted_at, null, `Expected cloud restoration to apply to ${table}`);
+    }
+  } finally {
+    database.close();
+  }
+});
+
+test('automatic sync leaves a newer local mutation pending when an older snapshot is uploading', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-16',
+      agreedFreightPaise: 500000,
+      notes: 'Initial trip',
+    });
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    await database.runAsync('UPDATE trips SET notes = ? WHERE id = ?', 'Earlier edit snapshot', tripId);
+    supabase.beforeUpdate = async (table) => {
+      if (table === 'trips') {
+        await softDeleteTrip(database, tripId);
+      }
+    };
+
+    const firstSync = await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    const remoteTrip = supabase.tables.trips[0];
+    assert.equal(remoteTrip.deleted_at ?? null, null,
+      'the first upload should contain only the row snapshot captured before the later delete');
+    const localTripAfterFirstSync = await database.getFirstAsync('SELECT deleted_at FROM trips WHERE id = ?', tripId);
+    assert.ok(localTripAfterFirstSync.deleted_at,
+      'the cloud echo must not overwrite the newer local deletion');
+    assert.ok(firstSync.pendingUploads > 0,
+      'the later delete event must remain pending instead of being acknowledged with the older snapshot');
+
+    const secondSync = await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    assert.ok(remoteTrip.deleted_at, 'the later sync should upload the retained deletion');
+    assert.equal(secondSync.pendingUploads, 0);
+  } finally {
+    database.close();
+  }
+});
+
+
+test('trip-group soft deletion rolls back every row and outbox event after an injected failure', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-16',
+      agreedFreightPaise: 1000000,
+      notes: 'Delete rollback test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 200000, note: '',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+    const beforeOutbox = await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    const originalRunAsync = database.runAsync.bind(database);
+    database.runAsync = async (sql, ...params) => {
+      if (sql.includes('UPDATE trip_expenses SET deleted_at = ?, updated_at = ?')) {
+        throw new Error('Injected trip deletion failure');
+      }
+      return originalRunAsync(sql, ...params);
+    };
+
+    await assert.rejects(softDeleteTrip(database, tripId), /Injected trip deletion failure/);
+    database.runAsync = originalRunAsync;
+
+    for (const [table, id] of [
+      ['trips', tripId],
+      ['trip_collections', collectionId],
+      ['trip_expenses', expenseId],
+      ['driver_settlements', settlementId],
+      ['driver_settlement_payments', paymentId],
+    ]) {
+      const row = await database.getFirstAsync(`SELECT deleted_at FROM ${table} WHERE id = ?`, id);
+      assert.equal(row.deleted_at, null, `Expected ${table} deletion to roll back`);
+    }
+    const afterOutbox = await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    assert.equal(afterOutbox.count, beforeOutbox.count, 'Outbox writes from the failed transaction must roll back too');
+  } finally {
+    database.close();
+  }
+});
+
+test('trip-group restore rolls back every row and outbox event after an injected failure', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-16',
+      agreedFreightPaise: 1000000,
+      notes: 'Restore rollback test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 200000, note: '',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+    await softDeleteTrip(database, tripId);
+    const beforeOutbox = await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    const originalRunAsync = database.runAsync.bind(database);
+    database.runAsync = async (sql, ...params) => {
+      if (sql.includes('UPDATE trip_expenses SET deleted_at = NULL')) {
+        throw new Error('Injected trip restore failure');
+      }
+      return originalRunAsync(sql, ...params);
+    };
+
+    await assert.rejects(restoreDeletedItem(database, 'trip', tripId), /Injected trip restore failure/);
+    database.runAsync = originalRunAsync;
+
+    for (const [table, id] of [
+      ['trips', tripId],
+      ['trip_collections', collectionId],
+      ['trip_expenses', expenseId],
+      ['driver_settlements', settlementId],
+      ['driver_settlement_payments', paymentId],
+    ]) {
+      const row = await database.getFirstAsync(`SELECT deleted_at FROM ${table} WHERE id = ?`, id);
+      assert.ok(row.deleted_at, `Expected ${table} restoration to roll back`);
+    }
+    const afterOutbox = await database.getFirstAsync('SELECT COUNT(*) AS count FROM sync_outbox');
+    assert.equal(afterOutbox.count, beforeOutbox.count, 'Outbox writes from the failed transaction must roll back too');
+  } finally {
+    database.close();
+  }
+});
+
+test('automatic sync uploads and restores recoverable deletion state for a complete trip group', async () => {
+  const database = new NodeSqliteAdapter();
+  try {
+    await initializeDatabase(database);
+    await seedTruckAndDriver(database);
+    const profile = await getTruckDriverProfile(database);
+    const tripId = await createTrip(database, {
+      driverId: profile.driverId,
+      origin: 'Panipat',
+      destination: 'Delhi',
+      tripDate: '2026-12-16',
+      agreedFreightPaise: 1000000,
+      notes: 'Recoverable deletion sync test',
+    });
+    const collectionId = await createTripCollection(database, tripId, {
+      amountPaise: 250000, collectionType: 'advance', collectionDate: '2026-12-16', note: '',
+    });
+    const expenseId = await createTripExpense(database, tripId, {
+      amountPaise: 50000, category: 'diesel', expenseDate: '2026-12-16', note: '',
+    });
+    const settlementId = await saveDriverSettlement(database, tripId, {
+      amountDuePaise: 200000, note: '',
+    });
+    const paymentId = await createDriverSettlementPayment(database, settlementId, {
+      amountPaise: 50000, paidDate: '2026-12-16', note: '',
+    });
+    const supabase = new FakeSupabase('owner-1', 'workspace-1');
+
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    assert.equal(supabase.tables.trips.length, 1);
+    assert.equal(supabase.tables.trip_collections.length, 1);
+    assert.equal(supabase.tables.expenses.length, 1);
+    assert.equal(supabase.tables.driver_settlements.length, 1);
+    assert.equal(supabase.tables.driver_settlement_payments.length, 1);
+
+    await softDeleteTrip(database, tripId);
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    for (const [table, id] of [
+      ['trips', tripId],
+      ['trip_collections', collectionId],
+      ['expenses', expenseId],
+      ['driver_settlements', settlementId],
+      ['driver_settlement_payments', paymentId],
+    ]) {
+      const remote = supabase.tables[table].find((row) => row.id ===
+        (table === 'trips' ? supabase.tables.trips[0].id :
+          table === 'trip_collections' ? supabase.tables.trip_collections[0].id :
+          table === 'expenses' ? supabase.tables.expenses[0].id :
+          table === 'driver_settlements' ? supabase.tables.driver_settlements[0].id :
+          supabase.tables.driver_settlement_payments[0].id));
+      assert.ok(remote, `Expected cloud row for ${table} (${id})`);
+      assert.ok(remote.deleted_at, `Expected ${table} deletion timestamp to sync`);
+    }
+
+    await restoreDeletedItem(database, 'trip', tripId);
+    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+
+    for (const table of [
+      'trips', 'trip_collections', 'expenses', 'driver_settlements', 'driver_settlement_payments',
+    ]) {
+      assert.equal(supabase.tables[table][0].deleted_at ?? null, null,
+        `Expected ${table} restoration to sync`);
+    }
   } finally {
     database.close();
   }

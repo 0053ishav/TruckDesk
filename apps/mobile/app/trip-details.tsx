@@ -1,15 +1,21 @@
 import { useCallback, useMemo, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useWorkspaceSync } from '@/lib/workspace-sync';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAppTheme } from '@/lib/theme';
 import { TripCard } from './(tabs)/trips';
 import {
   completeTrip,
+  softDeleteTrip,
+  softDeleteTripCollection,
+  softDeleteDriverSettlement,
+  softDeleteDriverSettlementPayment,
   createDriverSettlementPayment,
   createTripCollection,
   updateTripCollection,
@@ -27,6 +33,8 @@ import {
   type TripRecord,
 } from '@/lib/database';
 
+const TRIP_DETAILS_TABLES = ['trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
+
 export default function TripDetailsScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
@@ -40,7 +48,9 @@ export default function TripDetailsScreen() {
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
   const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const syncNow = useWorkspaceSync();
 
   const refreshTrip = useCallback(async () => {
     const [tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
@@ -55,37 +65,33 @@ export default function TripDetailsScreen() {
     setExpenses(expenseRecords);
     setSettlements(settlementRecords);
     setSettlementPayments(paymentRecords);
+    setLoadError('');
   }, [database]);
 
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      setLoading(true);
-      Promise.all([
-        listTrips(database),
-        listTripCollections(database),
-        listTripExpenses(database),
-        listDriverSettlements(database),
-        listDriverSettlementPayments(database),
-      ])
-        .then(([tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords]) => {
-          if (!active) return;
-          setTrips(tripRecords);
-          setCollections(collectionRecords);
-          setExpenses(expenseRecords);
-          setSettlements(settlementRecords);
-          setSettlementPayments(paymentRecords);
-          setLoadError('');
-        })
-        .catch(() => {
-          if (active) setLoadError('Could not load trip details. Please go back and try again.');
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-      return () => { active = false; };
-    }, [database]),
-  );
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true);
+    refreshTrip()
+      .then(() => { if (active) setLoadError(''); })
+      .catch(() => { if (active) setLoadError('Could not load trip details. Please go back and try again.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [refreshTrip]));
+  useDatabaseChangeRefresh(refreshTrip, TRIP_DETAILS_TABLES);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await syncNow();
+      await refreshTrip();
+      setLoadError('');
+    } catch {
+      await refreshTrip().catch(() => undefined);
+      setLoadError('Could not check for cloud updates. Showing the latest saved trip details on this device.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshTrip, syncNow]);
 
   const trip = trips.find((item) => item.id === tripId);
   const tripNumber = useMemo(() => {
@@ -112,6 +118,35 @@ export default function TripDetailsScreen() {
   async function handleAddSettlementPayment(settlementId: string, amountPaise: number, paidDate: string, note: string) {
     await createDriverSettlementPayment(database, settlementId, { amountPaise, paidDate, note });
     await refreshTrip();
+  }
+
+  function confirmDeleteTrip(item: TripRecord) {
+    showAlert({ title: 'Delete this trip?', message: 'The trip and its linked financial records will move to Deleted Items together.',
+      actions: [{ label: 'Cancel', style: 'cancel' }, { label: 'Move to Deleted Items', style: 'destructive', onPress: () => {
+        void softDeleteTrip(database, item.id).then(() => router.replace('/(tabs)/trips'))
+          .catch((error: unknown) => showAlert({ title: 'Could not delete trip', message: error instanceof Error ? error.message : 'Please try again.' }));
+      }}] });
+  }
+  function confirmDeleteCollection(item: TripCollectionRecord) {
+    showAlert({ title: 'Delete collection?', message: 'This entry will be removed from active totals and moved to Deleted Items.',
+      actions: [{ label: 'Cancel', style: 'cancel' }, { label: 'Delete', style: 'destructive', onPress: () => {
+        void softDeleteTripCollection(database, item.id).then(refreshTrip)
+          .catch((error: unknown) => showAlert({ title: 'Could not delete collection', message: error instanceof Error ? error.message : 'Please try again.' }));
+      }}] });
+  }
+  function confirmDeleteSettlement(item: DriverSettlementRecord) {
+    showAlert({ title: 'Delete driver settlement?', message: 'The agreement and its actual payment history will move to Deleted Items together.',
+      actions: [{ label: 'Cancel', style: 'cancel' }, { label: 'Delete settlement', style: 'destructive', onPress: () => {
+        void softDeleteDriverSettlement(database, item.id).then(refreshTrip)
+          .catch((error: unknown) => showAlert({ title: 'Could not delete settlement', message: error instanceof Error ? error.message : 'Please try again.' }));
+      }}] });
+  }
+  function confirmDeletePayment(item: DriverSettlementPaymentRecord) {
+    showAlert({ title: 'Delete driver payment?', message: 'This payment will be removed from active totals and can be restored from Deleted Items.',
+      actions: [{ label: 'Cancel', style: 'cancel' }, { label: 'Delete payment', style: 'destructive', onPress: () => {
+        void softDeleteDriverSettlementPayment(database, item.id).then(refreshTrip)
+          .catch((error: unknown) => showAlert({ title: 'Could not delete payment', message: error instanceof Error ? error.message : 'Please try again.' }));
+      }}] });
   }
 
   function confirmComplete(selectedTrip: TripRecord) {
@@ -141,7 +176,7 @@ export default function TripDetailsScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}>
         <ScreenHeader backHref="/(tabs)/trips" backLabel="Trips" eyebrow="OPERATIONS" title="Trip details" />
         {loading ? (
           <View style={styles.loading}>
@@ -171,6 +206,10 @@ export default function TripDetailsScreen() {
             onUpdateCollection={handleUpdateCollection}
             onSaveSettlement={handleSaveSettlement}
             onAddSettlementPayment={handleAddSettlementPayment}
+            onDeleteTrip={confirmDeleteTrip}
+            onDeleteCollection={confirmDeleteCollection}
+            onDeleteSettlement={confirmDeleteSettlement}
+            onDeleteSettlementPayment={confirmDeletePayment}
           />
           </>
         )}
