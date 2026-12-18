@@ -27,6 +27,8 @@ export { ErrorBoundary } from "expo-router";
 export const unstable_settings = { anchor: "index" };
 SplashScreen.preventAutoHideAsync();
 
+const FOREGROUND_SYNC_INTERVAL_MS = 30_000;
+
 type DatabaseSelection = {
   identity: string;
   databaseName: string;
@@ -234,7 +236,7 @@ function RootLayoutNav() {
     // SQLite change listeners then refresh the visible screen after the pull applies locally.
     const foregroundPoll = setInterval(() => {
       if (AppState.currentState === "active") void runSync();
-    }, 30_000);
+    }, FOREGROUND_SYNC_INTERVAL_MS);
     return () => {
       clearTimeout(initialSync);
       clearInterval(foregroundPoll);
