@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useWorkspaceSync } from '@/lib/workspace-sync';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAppTheme } from '@/lib/theme';
@@ -31,6 +33,8 @@ import {
   type TripRecord,
 } from '@/lib/database';
 
+const TRIP_DETAILS_TABLES = ['trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
+
 export default function TripDetailsScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
@@ -44,7 +48,9 @@ export default function TripDetailsScreen() {
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
   const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const syncNow = useWorkspaceSync();
 
   const refreshTrip = useCallback(async () => {
     const [tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
@@ -61,35 +67,30 @@ export default function TripDetailsScreen() {
     setSettlementPayments(paymentRecords);
   }, [database]);
 
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      setLoading(true);
-      Promise.all([
-        listTrips(database),
-        listTripCollections(database),
-        listTripExpenses(database),
-        listDriverSettlements(database),
-        listDriverSettlementPayments(database),
-      ])
-        .then(([tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords]) => {
-          if (!active) return;
-          setTrips(tripRecords);
-          setCollections(collectionRecords);
-          setExpenses(expenseRecords);
-          setSettlements(settlementRecords);
-          setSettlementPayments(paymentRecords);
-          setLoadError('');
-        })
-        .catch(() => {
-          if (active) setLoadError('Could not load trip details. Please go back and try again.');
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-      return () => { active = false; };
-    }, [database]),
-  );
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true);
+    refreshTrip()
+      .then(() => { if (active) setLoadError(''); })
+      .catch(() => { if (active) setLoadError('Could not load trip details. Please go back and try again.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [refreshTrip]));
+  useDatabaseChangeRefresh(refreshTrip, TRIP_DETAILS_TABLES);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await syncNow();
+      await refreshTrip();
+      setLoadError('');
+    } catch {
+      await refreshTrip().catch(() => undefined);
+      setLoadError('Could not check for cloud updates. Showing the latest saved trip details on this device.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refreshTrip, syncNow]);
 
   const trip = trips.find((item) => item.id === tripId);
   const tripNumber = useMemo(() => {
@@ -174,7 +175,7 @@ export default function TripDetailsScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}>
         <ScreenHeader backHref="/(tabs)/trips" backLabel="Trips" eyebrow="OPERATIONS" title="Trip details" />
         {loading ? (
           <View style={styles.loading}>

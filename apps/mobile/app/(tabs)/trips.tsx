@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
+  RefreshControl,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,6 +16,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useWorkspaceSync } from '@/lib/workspace-sync';
 import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 
 import { DateField } from '@/components/DateField';
@@ -37,6 +40,8 @@ import {
   type TripExpenseRecord,
   type TripRecord,
 } from '@/lib/database';
+
+const TRIP_SCREEN_TABLES = ['trucks', 'drivers', 'trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
 
 const TRIP_HISTORY_PAGE_SIZE = 10;
 const ACTIVE_TRIP_PREVIEW_COUNT = 3;
@@ -709,41 +714,52 @@ export default function TripsScreen() {
   const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
   const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const [completedTripCount, setCompletedTripCount] = useState(0);
+  const syncNow = useWorkspaceSync();
   const [loadingMore, setLoadingMore] = useState(false);
   const [showAllActiveTrips, setShowAllActiveTrips] = useState(false);
   const [showTripHistory, setShowTripHistory] = useState(false);
 
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      setLoading(true);
-      Promise.all([
-        listTrips(database, TRIP_HISTORY_PAGE_SIZE, 0),
-        countCompletedTrips(database),
-        listTripCollections(database),
-        listTripExpenses(database),
-        listDriverSettlements(database),
-      ])
-        .then(([tripRecords, completedCount, collectionRecords, expenseRecords, settlementRecords]) => {
-          if (!active) return;
-          setTrips(tripRecords);
-          setCompletedTripCount(completedCount);
-          setCollections(collectionRecords);
-          setExpenses(expenseRecords);
-          setSettlements(settlementRecords);
-          setLoadError('');
-        })
-        .catch(() => {
-          if (active) setLoadError('Could not load trips. Please restart the app and try again.');
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-      return () => { active = false; };
-    }, [database]),
-  );
+  const refresh = useCallback(async () => {
+    const [tripRecords, completedCount, collectionRecords, expenseRecords, settlementRecords] = await Promise.all([
+      listTrips(database, TRIP_HISTORY_PAGE_SIZE, 0),
+      countCompletedTrips(database),
+      listTripCollections(database),
+      listTripExpenses(database),
+      listDriverSettlements(database),
+    ]);
+    setTrips(tripRecords);
+    setCompletedTripCount(completedCount);
+    setCollections(collectionRecords);
+    setExpenses(expenseRecords);
+    setSettlements(settlementRecords);
+    setLoadError('');
+  }, [database]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    setLoading(true);
+    refresh()
+      .catch(() => { if (active) setLoadError('Could not load trips. Please try again.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [refresh]));
+  useDatabaseChangeRefresh(refresh, TRIP_SCREEN_TABLES);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await syncNow();
+      await refresh();
+    } catch {
+      await refresh().catch(() => undefined);
+      setLoadError('Could not check for cloud updates. Showing the latest saved trips on this device.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh, syncNow]);
 
   const activeTrips = trips.filter((trip) => trip.status === 'in_progress');
   const scheduledTrips = trips.filter((trip) => trip.status === 'scheduled');
@@ -816,7 +832,7 @@ export default function TripsScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}>
         <ScreenHeader eyebrow="OPERATIONS" title="Trips" subtitle="Your active journeys and completed trip history."
           rightContent={<Pressable accessibilityRole="button" accessibilityLabel="Create a new trip" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}><Text numberOfLines={1} style={[styles.newTripButtonText, { color: theme.primaryText }]}>+ New trip</Text></Pressable>}
         />

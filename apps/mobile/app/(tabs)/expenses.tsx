@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { router, useFocusEffect } from 'expo-router';
 import {
   ActivityIndicator,
+  RefreshControl,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -15,6 +16,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useWorkspaceSync } from '@/lib/workspace-sync';
 import { formatMoney as formatCurrency } from '@truck-desk/domain';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
@@ -29,6 +32,8 @@ import {
   type TripExpenseRecord,
   type TripRecord,
 } from '@/lib/database';
+
+const EXPENSE_SCREEN_TABLES = ['trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
 
 const EXPENSE_CATEGORIES: TripExpenseCategory[] = ['diesel', 'toll', 'driver_allowance', 'food', 'loading_unloading', 'repair_maintenance', 'other'];
 
@@ -89,7 +94,9 @@ export default function ExpensesScreen() {
   const [showTripPicker, setShowTripPicker] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<TripExpenseCategory | 'all'>('all');
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const syncNow = useWorkspaceSync();
 
   const refresh = useCallback(async () => {
     const [tripRecords, expenseRecords] = await Promise.all([
@@ -116,6 +123,21 @@ export default function ExpensesScreen() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [refresh]));
+  useDatabaseChangeRefresh(refresh, EXPENSE_SCREEN_TABLES);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await syncNow();
+      await refresh();
+      setLoadError('');
+    } catch {
+      await refresh().catch(() => undefined);
+      setLoadError('Could not check for cloud updates. Showing the latest saved expenses on this device.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh, syncNow]);
 
   const selectedTrip = trips.find((trip) => trip.id === selectedTripId) ?? null;
   const filteredTrips = trips.filter((trip) => {
@@ -163,7 +185,7 @@ export default function ExpensesScreen() {
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
+        <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}>
         <ScreenHeader eyebrow="TRIP COSTS" title="Expenses" subtitle="Every rupee recorded. Every trip accounted for."
           rightContent={<View style={[styles.headerIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} /></View>}
         />

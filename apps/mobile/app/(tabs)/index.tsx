@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { RefreshControl } from 'react-native';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Link, useFocusEffect } from 'expo-router';
@@ -7,6 +8,8 @@ import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/do
 import { useAppTheme } from '@/lib/theme';
 import { TruckDeskMark } from '@/components/brand/TruckDeskMark';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useWorkspaceSync } from '@/lib/workspace-sync';
 
 import {
   getDashboardSummary,
@@ -14,6 +17,8 @@ import {
   type DashboardSummary,
   type DashboardCurrencyTotal,
 } from '@/lib/database';
+
+const DASHBOARD_TABLES = ['trucks', 'drivers', 'trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
 
 function formatMoney(amountMinorUnits: number, currency: CurrencyCode): string {
   return formatCurrency(amountMinorUnits, currency);
@@ -91,30 +96,42 @@ export default function HomeScreen() {
   const styles = createStyles(theme);
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const syncNow = useWorkspaceSync();
+
+  const refresh = useCallback(async () => {
+    const result = await getDashboardSummary(database);
+    setSummary(result);
+    setLoadError('');
+  }, [database]);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       setLoading(true);
-      getDashboardSummary(database)
-        .then((result) => {
-          if (!active) return;
-          setSummary(result);
-          setLoadError('');
-        })
+      refresh()
         .catch((error: unknown) => {
-          if (!active) return;
-          setLoadError(error instanceof Error ? error.message : 'Could not load dashboard records.');
+          if (active) setLoadError(error instanceof Error ? error.message : 'Could not load dashboard records.');
         })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-      return () => {
-        active = false;
-      };
-    }, [database]),
+        .finally(() => { if (active) setLoading(false); });
+      return () => { active = false; };
+    }, [refresh]),
   );
+  useDatabaseChangeRefresh(refresh, DASHBOARD_TABLES);
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await syncNow();
+      await refresh();
+    } catch {
+      await refresh().catch(() => undefined);
+      setLoadError('Could not check for cloud updates. Showing the latest saved information on this device.');
+    } finally {
+      setRefreshing(false);
+    }
+  }, [refresh, syncNow]);
 
   const profile = summary?.profile;
   const currentTrip = summary?.currentTrip;
@@ -147,6 +164,7 @@ export default function HomeScreen() {
         style={styles.scrollView}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
       >
       <ScreenHeader eyebrow="TRUCK DESK" title="Home" subtitle="OWNER WORKSPACE"
         rightContent={<Link href="/truck-profile" asChild><Pressable accessibilityRole="button" accessibilityLabel="Open truck profile" hitSlop={10}><TruckDeskMark size={42} /></Pressable></Link>}

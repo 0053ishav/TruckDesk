@@ -18,7 +18,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { PreferencesProvider } from "@/lib/preferences";
 import { getSupabaseClient } from "@/lib/supabase";
-import { runAutomaticWorkspaceSync } from "@/lib/automatic-sync";
+import { runWorkspaceSync } from "@/lib/workspace-sync";
 import { configureBackgroundSync, clearBackgroundSync } from "@/lib/background-sync";
 import { WorkspaceBindingConflictError } from "@/lib/sync-inbox";
 
@@ -136,6 +136,7 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
     <SQLiteProvider
       key={selection.databaseName}
       databaseName={selection.databaseName}
+      options={{ enableChangeListener: true }}
       onInit={initializeDatabase}
     >
       {children}
@@ -189,7 +190,7 @@ function RootLayoutNav() {
       retryTimer.current = null;
     }
     try {
-      const result = await runAutomaticWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
+      const result = await runWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
       if (result.pendingUploads > 0) {
         if (AppState.currentState === "active") {
           const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
@@ -229,8 +230,14 @@ function RootLayoutNav() {
     const subscription = AppState.addEventListener("change", state => {
       if (state === "active") void runSync();
     });
+    // Keep an open screen current when another device changes cloud records.
+    // SQLite change listeners then refresh the visible screen after the pull applies locally.
+    const foregroundPoll = setInterval(() => {
+      if (AppState.currentState === "active") void runSync();
+    }, 30_000);
     return () => {
       clearTimeout(initialSync);
+      clearInterval(foregroundPoll);
       if (retryTimer.current) {
         clearTimeout(retryTimer.current);
         retryTimer.current = null;
