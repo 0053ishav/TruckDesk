@@ -3,10 +3,15 @@ import { useAuth } from "@/lib/auth";
 
 export default function AuthLayout() {
   const pathname = usePathname();
-  const { isSignedIn, session, hasWorkspace } = useAuth();
+  const { isSignedIn, session, workspaceStatus } = useAuth();
 
-  // Signed-in users without a workspace should continue to owner setup.
-  if (isSignedIn && session && hasWorkspace === false && (pathname === "/login" || pathname === "/sign-up")) {
+  // A confirmed missing workspace always takes priority over the auth screens.
+  if (
+    isSignedIn &&
+    session &&
+    workspaceStatus === "missing" &&
+    (pathname === "/login" || pathname === "/sign-up")
+  ) {
     return <Redirect href="/onboarding" />;
   }
 
