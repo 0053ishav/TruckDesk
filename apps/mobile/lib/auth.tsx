@@ -12,8 +12,11 @@ type AppSession = { user: { id: string; email?: string } };
 type WorkspaceCheck = {
   userId: string; hasWorkspace: boolean; workspaceId: string | null; role: string | null;
 };
+export type WorkspaceStatus = "signed-out" | "loading" | "missing" | "ready" | "error";
+
 type AuthContextValue = {
   session: AppSession | null; isSignedIn: boolean; isLoading: boolean; hasWorkspace: boolean | null;
+  workspaceStatus: WorkspaceStatus;
   workspaceId: string | null; isWorkspaceOwner: boolean | null; isConfigured: boolean;
   workspaceError: string | null; refreshWorkspace: () => Promise<void>; signOut: () => Promise<void>;
 };
@@ -131,10 +134,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
     ? workspaceErrorState.message
     : null;
   const isWorkspaceOwner = current ? current.hasWorkspace && current.role === "owner" : null;
+  const workspaceStatus: WorkspaceStatus = !session
+    ? "signed-out"
+    : current?.hasWorkspace
+      ? "ready"
+      : current && !current.hasWorkspace
+        ? "missing"
+        : workspaceError
+          ? "error"
+          : "loading";
   const value = useMemo(() => ({
-    session, isSignedIn, isLoading, hasWorkspace, workspaceId, isWorkspaceOwner,
+    session, isSignedIn, isLoading, hasWorkspace, workspaceStatus, workspaceId, isWorkspaceOwner,
     isConfigured, workspaceError, refreshWorkspace, signOut,
-  }), [session, isSignedIn, isLoading, hasWorkspace, workspaceId, isWorkspaceOwner,
+  }), [session, isSignedIn, isLoading, hasWorkspace, workspaceStatus, workspaceId, isWorkspaceOwner,
     isConfigured, workspaceError, refreshWorkspace, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
