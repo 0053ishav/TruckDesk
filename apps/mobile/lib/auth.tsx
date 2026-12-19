@@ -103,6 +103,8 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (!isLoaded || (clerkIsSignedIn && !userId)) return;
     if (!clerkIsSignedIn) {
       workspaceRequest.current += 1;
+      setWorkspaceCheck(null);
+      setWorkspaceErrorState(null);
       return;
     }
 
