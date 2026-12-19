@@ -154,6 +154,7 @@ function RootLayoutNav() {
     isSignedIn,
     isLoading,
     hasWorkspace,
+    workspaceStatus,
     isConfigured,
     workspaceId,
   } = useAuth();
@@ -249,9 +250,14 @@ function RootLayoutNav() {
   }, [runSync, pathname]);
 
   const authLoading = !isConfigured || isLoading;
-  // A signed-in user with a confirmed missing workspace can still open owner onboarding.
-  const canAccessAuth = !authLoading && (!isSignedIn || (!!session && hasWorkspace === false));
-  const canAccessApp = !authLoading && isSignedIn && !!session;
+  const workspaceLoading = isSignedIn && workspaceStatus === "loading";
+  // Keep the loading route available until both Clerk and workspace checks finish.
+  const canAccessLoading = authLoading || workspaceLoading;
+  // Only users with a confirmed missing workspace may enter owner onboarding.
+  const canAccessAuth = !authLoading && (!isSignedIn || (!!session && workspaceStatus === "missing"));
+  // Operational screens require a confirmed workspace and its resolved ID.
+  const canAccessApp = !authLoading && isSignedIn && !!session
+    && workspaceStatus === "ready" && hasWorkspace === true && !!workspaceId;
 
   return (
     <SafeAreaProvider>
@@ -260,7 +266,7 @@ function RootLayoutNav() {
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           <Stack>
             <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Protected guard={authLoading}>
+            <Stack.Protected guard={canAccessLoading}>
               <Stack.Screen name="loading" options={{ headerShown: false }} />
             </Stack.Protected>
             <Stack.Protected guard={canAccessAuth}>
