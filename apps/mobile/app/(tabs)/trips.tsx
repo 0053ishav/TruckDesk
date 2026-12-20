@@ -513,50 +513,60 @@ export function TripCard({
       ) : null}
       {financialResult.valid ? (
         <View style={[styles.tripEconomicsCard, themed.tripEconomicsCard]}>
-          <Text style={[styles.tripEconomicsHeading, themed.tripEconomicsHeading]}>TRIP FINANCIAL RECONCILIATION</Text>
+          <Text style={[styles.tripEconomicsHeading, themed.tripEconomicsHeading]}>TRIP MONEY SUMMARY</Text>
+          <Text style={[styles.tripEconomicsIntro, themed.tripEconomicsNote]}>A simple breakdown of the freight, money received, trip costs and driver obligation.</Text>
+
+          <Text style={[styles.tripEconomicsSubheading, themed.tripEconomicsHeading]}>1. FREIGHT</Text>
           <View style={styles.tripEconomicsRow}>
             <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Agreed freight</Text>
             <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(trip.agreedFreightPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Collections received</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Money received</Text>
             <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(financialResult.summary.totalCollectedPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Balance to collect</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Still to collect</Text>
             <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(financialResult.summary.remainingFreightPaise, trip.currencyCode)}</Text>
           </View>
+
           <View style={[styles.tripEconomicsDivider, themed.tripEconomicsDivider]} />
+          <Text style={[styles.tripEconomicsSubheading, themed.tripEconomicsHeading]}>2. TRIP COSTS</Text>
           <View style={styles.tripEconomicsRow}>
             <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Operating expenses</Text>
             <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(financialResult.summary.totalOperatingExpensesPaise, trip.currencyCode)}</Text>
           </View>
+
+          <View style={[styles.tripEconomicsDivider, themed.tripEconomicsDivider]} />
+          <Text style={[styles.tripEconomicsSubheading, themed.tripEconomicsHeading]}>3. DRIVER PAYMENT</Text>
           <View style={styles.tripEconomicsRow}>
-            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Driver payment due</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Agreed driver payment</Text>
             <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{settlement ? formatMoney(financialResult.summary.driverPaymentDuePaise, trip.currencyCode) : 'Not recorded'}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Driver payments made</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Actually paid</Text>
             <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{formatMoney(financialResult.summary.totalDriverPaidPaise, trip.currencyCode)}</Text>
           </View>
           <View style={styles.tripEconomicsRow}>
-            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Driver balance due</Text>
+            <Text style={[styles.tripEconomicsLabel, themed.tripEconomicsLabel]}>Still payable</Text>
             <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>{settlement ? formatMoney(financialResult.summary.remainingDriverPaymentPaise, trip.currencyCode) : 'Not recorded'}</Text>
           </View>
+
           <View style={[styles.tripEconomicsDivider, themed.tripEconomicsDivider]} />
+          <Text style={[styles.tripEconomicsSubheading, themed.tripEconomicsHeading]}>4. RESULT</Text>
           <View style={styles.tripEconomicsRow}>
             <Text style={[styles.tripEconomicsContributionLabel, themed.tripEconomicsContributionLabel]}>Estimated trip contribution</Text>
             {settlement ? (
               <Text style={[styles.tripEconomicsContributionValue, themed.tripEconomicsContributionValue]}>{formatMoney(financialResult.summary.tripContributionPaise, trip.currencyCode)}</Text>
             ) : (
-              <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>Set driver payment due</Text>
+              <Text style={[styles.tripEconomicsValue, themed.tripEconomicsValue]}>Driver payment needed</Text>
             )}
           </View>
           <View style={styles.tripEconomicsRow}>
             <Text style={[styles.tripEconomicsContributionLabel, themed.tripEconomicsContributionLabel]}>Recorded cash position</Text>
             <Text style={[styles.tripEconomicsContributionValue, financialResult.summary.recordedCashPositionPaise < 0 && styles.financialErrorValue]}>{formatMoney(financialResult.summary.recordedCashPositionPaise, trip.currencyCode)}</Text>
           </View>
-          <Text style={[styles.tripEconomicsNote, themed.tripEconomicsNote]}>Contribution is shown only after the agreed driver payment due is recorded. It uses agreed freight minus operating expenses and the full driver obligation. Recorded cash position uses collections received minus recorded expenses and actual driver payments. Neither figure is net business profit.</Text>
+          <Text style={[styles.tripEconomicsNote, themed.tripEconomicsNote]}>Contribution = agreed freight − operating expenses − full agreed driver payment. Cash position = collections received − expenses recorded − driver payments actually made. These are different measures, and neither is net business profit.</Text>
         </View>
       ) : (
         <Text style={[styles.financialError, themed.financialError]}>Trip financial summary unavailable: {financialResult.errors.join(' ')}</Text>
@@ -1027,6 +1037,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   settledNote: { color: theme.success, fontSize: 10, fontWeight: '800' },
   tripEconomicsCard: { backgroundColor: theme.subtle, borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 9 },
   tripEconomicsHeading: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  tripEconomicsSubheading: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.7, marginTop: 3 },
+  tripEconomicsIntro: { color: theme.muted, fontSize: 10, lineHeight: 15 },
   tripEconomicsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   tripEconomicsLabel: { color: theme.muted, fontSize: 10, fontWeight: '700' },
   tripEconomicsValue: { color: theme.text, fontSize: 11, fontWeight: '800' },
