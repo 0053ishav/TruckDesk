@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import {
   ActivityIndicator,
@@ -96,7 +96,7 @@ export default function ExpensesScreen() {
     error: financeQueryError,
     refresh: refreshFinance,
   } = useTripFinanceQuery();
-  const trips = tripsData ?? [];
+  const trips = useMemo(() => tripsData ?? [], [tripsData]);
   const expenses = financeData?.expenses ?? [];
   const loading = tripsLoading || financeLoading;
   const queryError = tripsQueryError || financeQueryError;
@@ -104,7 +104,10 @@ export default function ExpensesScreen() {
     const [tripResult, financeResult] = await Promise.all([refreshTrips(), refreshFinance()]);
     return tripResult && financeResult ? true : null;
   }, [refreshTrips, refreshFinance]);
-  const [selectedTripId, setSelectedTripId] = useState('');
+  const [selectedTripIdState, setSelectedTripId] = useState('');
+  const selectedTripId = trips.some((trip) => trip.id === selectedTripIdState)
+    ? selectedTripIdState
+    : trips[0]?.id ?? '';
   const [tripSearch, setTripSearch] = useState('');
   const [tripStatusFilter, setTripStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
   const [showTripPicker, setShowTripPicker] = useState(false);
@@ -112,12 +115,6 @@ export default function ExpensesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const syncNow = useWorkspaceSync();
-
-  useEffect(() => {
-    if (selectedTripId && trips.some((trip) => trip.id === selectedTripId)) return;
-    setSelectedTripId(trips[0]?.id ?? '');
-  }, [selectedTripId, trips]);
-
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
