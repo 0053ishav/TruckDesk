@@ -40,7 +40,7 @@ function isCurrencyCode(value: string): value is CurrencyCode {
 }
 
 export function WorkspaceProvider({ children }: PropsWithChildren) {
-  const { session, workspaceId } = useAuth();
+  const { session, workspaceId, isWorkspaceOwner } = useAuth();
   const userId = session?.user.id ?? null;
   const requestId = useRef(0);
   const [workspace, setWorkspace] = useState<WorkspaceDetails | null>(null);
@@ -106,6 +106,9 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
     if (!userId || !workspaceId) {
       throw new Error("Workspace details are not available for this account.");
     }
+    if (!isWorkspaceOwner) {
+      throw new Error("Only the workspace owner can update workspace details.");
+    }
 
     const payload: {
       name?: string;
@@ -159,18 +162,20 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
 
     if (requestId.current === currentRequest) {
       setWorkspace(nextWorkspace);
+      setIsLoading(false);
     }
     return nextWorkspace;
-  }, [userId, workspaceId, workspace]);
+  }, [userId, workspaceId, workspace, isWorkspaceOwner]);
 
+  const currentWorkspace = workspace?.id === workspaceId ? workspace : null;
   const value = useMemo<WorkspaceContextValue>(() => ({
-    workspace,
-    businessCurrency: workspace?.businessCurrency ?? DEFAULT_WORKSPACE_PREFERENCES.businessCurrency,
+    workspace: currentWorkspace,
+    businessCurrency: currentWorkspace?.businessCurrency ?? DEFAULT_WORKSPACE_PREFERENCES.businessCurrency,
     isLoading,
     error,
     refreshWorkspace,
     updateWorkspace,
-  }), [workspace, isLoading, error, refreshWorkspace, updateWorkspace]);
+  }), [currentWorkspace, isLoading, error, refreshWorkspace, updateWorkspace]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
