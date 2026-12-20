@@ -40,6 +40,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [workspaceCheck, setWorkspaceCheck] = useState<WorkspaceCheck | null>(null);
   const [workspaceErrorState, setWorkspaceErrorState] = useState<{ userId: string; message: string } | null>(null);
   const workspaceRequest = useRef(0);
+  // Clerk may replace its user object while hydrating the signed-in session.
+  // Keep the latest profile details without changing refreshWorkspace identity.
+  const clerkUserRef = useRef(clerkUser);
+  clerkUserRef.current = clerkUser;
 
   useEffect(() => {
     setSupabaseAccessTokenProvider(() => getToken());
@@ -105,9 +109,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
       // Every authenticated account gets its own owner workspace automatically.
       // Use the verified Clerk profile for sensible defaults; owners can edit them later.
       if (!data) {
-        const email = clerkUser?.primaryEmailAddress?.emailAddress?.trim() ?? "";
-        const inferredName = clerkUser?.fullName?.trim()
-          || [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(" ").trim()
+        const currentClerkUser = clerkUserRef.current;
+        const email = currentClerkUser?.primaryEmailAddress?.emailAddress?.trim() ?? "";
+        const inferredName = currentClerkUser?.fullName?.trim()
+          || [currentClerkUser?.firstName, currentClerkUser?.lastName].filter(Boolean).join(" ").trim()
           || email.split("@")[0]?.replace(/[._-]+/g, " ").trim()
           || "Truck Desk Owner";
         const displayName = inferredName.slice(0, 120);
@@ -152,7 +157,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       });
       return "error";
     }
-  }, [clerkIsSignedIn, userId, clerkUser]);
+  }, [clerkIsSignedIn, userId]);
 
   useEffect(() => {
     if (!isLoaded || (clerkIsSignedIn && !userId)) return;
