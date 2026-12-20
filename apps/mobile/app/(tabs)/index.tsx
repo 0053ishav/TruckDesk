@@ -132,12 +132,16 @@ export default function HomeScreen() {
         .select('name')
         .eq('id', workspaceId)
         .maybeSingle()
-        .then(({ data, error }) => {
-          if (active && !error) setWorkspaceName(data?.name?.trim() ?? '');
-        })
-        .catch(() => {
-          // Keep the neutral Home title if the workspace name cannot be loaded.
-        });
+        .then(
+          ({ data, error }) => {
+            if (active && !error) {
+              setWorkspaceName(data?.name?.trim() ?? '');
+            }
+          },
+          () => {
+            // Keep the neutral fallback if the request fails.
+          },
+        );
 
       return () => { active = false; };
     }, [workspaceId]),
