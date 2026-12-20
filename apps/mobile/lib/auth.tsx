@@ -46,6 +46,24 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => setSupabaseAccessTokenProvider(null);
   }, [getToken]);
 
+  // A stalled network/function request must never leave the owner on the
+  // "Securing your Truck Desk session" screen indefinitely.
+  useEffect(() => {
+    if (!isLoaded || !clerkIsSignedIn || !userId) return;
+    if (workspaceCheck?.userId === userId || workspaceErrorState?.userId === userId) return;
+
+    const pendingUserId = userId;
+    const timeout = setTimeout(() => {
+      workspaceRequest.current += 1;
+      setWorkspaceErrorState({
+        userId: pendingUserId,
+        message: "Truck Desk couldn't finish checking your workspace. Check your internet connection and tap Try again. Your account is still signed in.",
+      });
+    }, 30_000);
+
+    return () => clearTimeout(timeout);
+  }, [isLoaded, clerkIsSignedIn, userId, workspaceCheck, workspaceErrorState]);
+
   const refreshWorkspace = useCallback(async (): Promise<WorkspaceRefreshResult> => {
     if (!clerkIsSignedIn || !userId) {
       workspaceRequest.current += 1;
