@@ -12,10 +12,14 @@ type AppSession = { user: { id: string; email?: string } };
 type WorkspaceCheck = {
   userId: string; hasWorkspace: boolean; workspaceId: string | null; role: string | null;
 };
+export type WorkspaceStatus = "signed-out" | "loading" | "missing" | "ready" | "error";
+export type WorkspaceRefreshResult = "signed-out" | "missing" | "ready" | "error" | "stale";
+
 type AuthContextValue = {
   session: AppSession | null; isSignedIn: boolean; isLoading: boolean; hasWorkspace: boolean | null;
+  workspaceStatus: WorkspaceStatus;
   workspaceId: string | null; isWorkspaceOwner: boolean | null; isConfigured: boolean;
-  workspaceError: string | null; refreshWorkspace: () => Promise<void>; signOut: () => Promise<void>;
+  workspaceError: string | null; refreshWorkspace: () => Promise<WorkspaceRefreshResult>; signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -36,16 +40,33 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [workspaceCheck, setWorkspaceCheck] = useState<WorkspaceCheck | null>(null);
   const [workspaceErrorState, setWorkspaceErrorState] = useState<{ userId: string; message: string } | null>(null);
   const workspaceRequest = useRef(0);
-
   useEffect(() => {
     setSupabaseAccessTokenProvider(() => getToken());
     return () => setSupabaseAccessTokenProvider(null);
   }, [getToken]);
 
-  const refreshWorkspace = useCallback(async () => {
+  // A stalled network/function request must never leave the owner on the
+  // "Securing your Truck Desk session" screen indefinitely.
+  useEffect(() => {
+    if (!isLoaded || !clerkIsSignedIn || !userId) return;
+    if (workspaceCheck?.userId === userId || workspaceErrorState?.userId === userId) return;
+
+    const pendingUserId = userId;
+    const timeout = setTimeout(() => {
+      workspaceRequest.current += 1;
+      setWorkspaceErrorState({
+        userId: pendingUserId,
+        message: "Truck Desk couldn't finish checking your workspace. Check your internet connection and tap Try again. Your account is still signed in.",
+      });
+    }, 30_000);
+
+    return () => clearTimeout(timeout);
+  }, [isLoaded, clerkIsSignedIn, userId, workspaceCheck, workspaceErrorState]);
+
+  const refreshWorkspace = useCallback(async (): Promise<WorkspaceRefreshResult> => {
     if (!clerkIsSignedIn || !userId) {
       workspaceRequest.current += 1;
-      return;
+      return "signed-out";
     }
 
     const clerkUserId = userId;
@@ -74,18 +95,34 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }
       }
 
-      const { data, error } = await getSupabaseClient().from("workspace_members")
+      let { data, error } = await getSupabaseClient().from("workspace_members")
         .select("workspace_id, role").eq("user_id", clerkUserId).limit(1).maybeSingle();
       if (error) throw error;
 
-      if (workspaceRequest.current !== requestId) return;
+      if (workspaceRequest.current !== requestId) return "stale";
+
+      // Authentication and profile sync do not create a workspace.
+      // A missing workspace is a valid onboarding state; creation happens only
+      // after the owner submits the onboarding form.
+      if (!data) {
+        setWorkspaceCheck({
+          userId: clerkUserId,
+          hasWorkspace: false,
+          workspaceId: null,
+          role: null,
+        });
+        return "missing";
+      }
+
+      if (workspaceRequest.current !== requestId) return "stale";
       setWorkspaceCheck({
-        userId: clerkUserId, hasWorkspace: Boolean(data),
-        workspaceId: data?.workspace_id ?? null, role: data?.role ?? null,
+        userId: clerkUserId, hasWorkspace: true,
+        workspaceId: data.workspace_id, role: data.role,
       });
+      return "ready";
     } catch (cause) {
       // A Supabase/workspace failure must not erase a valid Clerk session.
-      if (workspaceRequest.current !== requestId) return;
+      if (workspaceRequest.current !== requestId) return "stale";
       setWorkspaceCheck(null);
       setWorkspaceErrorState({
         userId: clerkUserId,
@@ -93,6 +130,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           ? cause.message
           : "Could not check your workspace. Cloud features may be unavailable until this is resolved.",
       });
+      return "error";
     }
   }, [clerkIsSignedIn, userId]);
 
@@ -115,6 +153,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [isLoaded, clerkIsSignedIn, userId, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
+    // Clear account-scoped workspace state as part of the explicit sign-out action.
+    setWorkspaceCheck(null);
+    setWorkspaceErrorState(null);
+    workspaceRequest.current += 1;
     // Remove the persisted worker identity before ending the Clerk session.
     // Even if Android wakes the worker immediately afterwards, it has no
     // account/workspace context to sync.
@@ -131,10 +173,19 @@ export function AuthProvider({ children }: PropsWithChildren) {
     ? workspaceErrorState.message
     : null;
   const isWorkspaceOwner = current ? current.hasWorkspace && current.role === "owner" : null;
+  const workspaceStatus: WorkspaceStatus = !session
+    ? "signed-out"
+    : current?.hasWorkspace
+      ? "ready"
+      : current && !current.hasWorkspace
+        ? "missing"
+        : workspaceError
+          ? "error"
+          : "loading";
   const value = useMemo(() => ({
-    session, isSignedIn, isLoading, hasWorkspace, workspaceId, isWorkspaceOwner,
+    session, isSignedIn, isLoading, hasWorkspace, workspaceStatus, workspaceId, isWorkspaceOwner,
     isConfigured, workspaceError, refreshWorkspace, signOut,
-  }), [session, isSignedIn, isLoading, hasWorkspace, workspaceId, isWorkspaceOwner,
+  }), [session, isSignedIn, isLoading, hasWorkspace, workspaceStatus, workspaceId, isWorkspaceOwner,
     isConfigured, workspaceError, refreshWorkspace, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

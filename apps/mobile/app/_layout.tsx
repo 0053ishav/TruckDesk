@@ -7,7 +7,7 @@ import * as SplashScreen from "expo-splash-screen";
 import * as SQLite from "expo-sqlite";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { ActivityIndicator, AppState, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
 import "react-native-reanimated";
 import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
@@ -98,13 +98,11 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
       <AuthProvider>
-        <AccountDatabaseGate>
-          <PreferencesProvider>
-            <AppAlertProvider>
-              <RootLayoutNav />
-            </AppAlertProvider>
-          </PreferencesProvider>
-        </AccountDatabaseGate>
+        <PreferencesProvider>
+          <AppAlertProvider>
+            <RootLayoutNav />
+          </AppAlertProvider>
+        </PreferencesProvider>
       </AuthProvider>
     </ClerkProvider>
   );
@@ -114,16 +112,58 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
   const { session, isLoading } = useAuth();
   const identity = isLoading ? "auth-loading" : session?.user.id ?? "signed-out";
   const [selection, setSelection] = useState<DatabaseSelection | null>(null);
+  const [selectionError, setSelectionError] = useState<{ identity: string } | null>(null);
+  const [selectionAttempt, setSelectionAttempt] = useState(0);
+  const [databaseInitError, setDatabaseInitError] = useState<{ databaseName: string } | null>(null);
+  const [databaseInitAttempt, setDatabaseInitAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     if (isLoading) return () => { active = false; };
 
-    void selectAccountDatabase(session?.user.id ?? null, identity).then((next) => {
-      if (active) setSelection(next);
-    });
+    void selectAccountDatabase(session?.user.id ?? null, identity)
+      .then((next) => {
+        if (active) {
+          setSelectionError(null);
+          setSelection(next);
+        }
+      })
+      .catch((cause: unknown) => {
+        console.error("Truck Desk could not select the local account database:", cause);
+        if (active) {
+          setSelectionError({ identity });
+        }
+      });
     return () => { active = false; };
-  }, [identity, isLoading, session?.user.id]);
+  }, [identity, isLoading, session?.user.id, selectionAttempt]);
+
+  const selectedDatabaseName = selection?.identity === identity ? selection.databaseName : null;
+  const initializeSelectedDatabase = useCallback(async (database: SQLite.SQLiteDatabase) => {
+    if (!selectedDatabaseName) return;
+    try {
+      await initializeDatabase(database);
+      setDatabaseInitError(null);
+    } catch (cause) {
+      console.error("Truck Desk local database initialization failed:", cause);
+      setDatabaseInitError({ databaseName: selectedDatabaseName });
+      // Resolve onInit so SQLiteProvider can expose its context; the gate below
+      // keeps application screens hidden until the user retries successfully.
+    }
+  }, [selectedDatabaseName]);
+
+  if (selectionError?.identity === identity) {
+    return (
+      <StartupRecoveryScreen
+        title="Couldn’t prepare local storage."
+        message="Truck Desk could not select the local database for this account."
+        onRetry={() => {
+          setSelectionError(null);
+          setSelection(null);
+          setSelectionAttempt((attempt) => attempt + 1);
+        }}
+      />
+    );
+  }
 
   // Do not render the previous account's screens/database during an account switch.
   if (!selection || selection.identity !== identity) {
@@ -136,17 +176,104 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
 
   return (
     <SQLiteProvider
-      key={selection.databaseName}
+      key={`${selection.databaseName}:${databaseInitAttempt}`}
       databaseName={selection.databaseName}
       options={{ enableChangeListener: true }}
-      onInit={initializeDatabase}
+      onInit={initializeSelectedDatabase}
     >
-      {children}
+      {databaseInitError?.databaseName === selection.databaseName ? (
+        <StartupRecoveryScreen
+          title="Truck Desk couldn’t prepare its local database."
+          message="Your account is still signed in. Retry the local database setup; your existing data has not been intentionally deleted."
+          onRetry={() => {
+            setDatabaseInitError(null);
+            setDatabaseInitAttempt((attempt) => attempt + 1);
+          }}
+        />
+      ) : children}
     </SQLiteProvider>
   );
 }
 
+function StartupRecoveryScreen({
+  title,
+  message,
+  onRetry,
+}: {
+  title: string;
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <View style={{ flex: 1, justifyContent: "center", padding: 28, backgroundColor: "#F4F7FA" }}>
+      <Text style={{ color: "#173B5E", fontSize: 20, fontWeight: "800", textAlign: "center" }}>
+        {title}
+      </Text>
+      <Text style={{ color: "#647588", fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 12 }}>
+        {message}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onRetry}
+        style={{ alignSelf: "center", marginTop: 22, paddingHorizontal: 22, paddingVertical: 13, borderRadius: 10, backgroundColor: "#173B5E" }}
+      >
+        <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "800" }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 function RootLayoutNav() {
+  const {
+    isSignedIn,
+    hasWorkspace,
+    workspaceStatus,
+    workspaceId,
+    session,
+  } = useAuth();
+  const canOpenOperationalApp = isSignedIn && !!session
+    && workspaceStatus === "ready" && hasWorkspace === true && !!workspaceId;
+
+  // Clerk and workspace routing must work without opening any local database.
+  // The account database is mounted only after the workspace is confirmed.
+  if (canOpenOperationalApp) {
+    return (
+      <AccountDatabaseGate>
+        <OperationalRootLayoutNav />
+      </AccountDatabaseGate>
+    );
+  }
+
+  return <AuthRootLayoutNav />;
+}
+
+function AuthRootLayoutNav() {
+  const colorScheme = useColorScheme();
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+        <View style={{ flex: 1 }}>
+          <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+          <Stack>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="loading" options={{ headerShown: false }} />
+            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+            {/* Never mount operational routes from the auth navigator: they require the account SQLiteProvider. */}
+            <Stack.Protected guard={false}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="truck-profile" options={{ headerShown: false }} />
+              <Stack.Screen name="trip-create" options={{ headerShown: false }} />
+              <Stack.Screen name="trip-details" options={{ headerShown: false }} />
+              <Stack.Screen name="modal" options={{ presentation: "modal" }} />
+            </Stack.Protected>
+          </Stack>
+        </View>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function OperationalRootLayoutNav() {
   const colorScheme = useColorScheme();
   const pathname = usePathname();
   const {
@@ -154,6 +281,7 @@ function RootLayoutNav() {
     isSignedIn,
     isLoading,
     hasWorkspace,
+    workspaceStatus,
     isConfigured,
     workspaceId,
   } = useAuth();
@@ -249,9 +377,14 @@ function RootLayoutNav() {
   }, [runSync, pathname]);
 
   const authLoading = !isConfigured || isLoading;
-  // A signed-in user with a confirmed missing workspace can still open owner onboarding.
-  const canAccessAuth = !authLoading && (!isSignedIn || (!!session && hasWorkspace === false));
-  const canAccessApp = !authLoading && isSignedIn && !!session;
+  const workspaceLoading = isSignedIn && workspaceStatus === "loading";
+  // Keep the loading route available until both Clerk and workspace checks finish.
+  const canAccessLoading = authLoading || workspaceLoading;
+  // Only users with a confirmed missing workspace may enter owner onboarding.
+  const canAccessAuth = !authLoading && (!isSignedIn || (!!session && workspaceStatus === "missing"));
+  // Operational screens require a confirmed workspace and its resolved ID.
+  const canAccessApp = !authLoading && isSignedIn && !!session
+    && workspaceStatus === "ready" && hasWorkspace === true && !!workspaceId;
 
   return (
     <SafeAreaProvider>
@@ -260,7 +393,7 @@ function RootLayoutNav() {
           <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
           <Stack>
             <Stack.Screen name="index" options={{ headerShown: false }} />
-            <Stack.Protected guard={authLoading}>
+            <Stack.Protected guard={canAccessLoading}>
               <Stack.Screen name="loading" options={{ headerShown: false }} />
             </Stack.Protected>
             <Stack.Protected guard={canAccessAuth}>
