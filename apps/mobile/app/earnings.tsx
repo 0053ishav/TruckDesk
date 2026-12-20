@@ -139,7 +139,7 @@ export default function EarningsScreen() {
           <>
             {data.map((item) => <CurrencyEarningsCard key={item.currencyCode} item={item} />)}
             <Text style={[styles.disclaimer, { color: theme.faint }]}>
-              Estimated contribution is agreed freight minus recorded trip operating expenses and the full agreed driver payment. It is shown only for trips with driver payment details. Recorded cash position uses money actually collected and paid. Neither figure is net business profit: vehicle-level costs, overheads, taxes and other business expenses are not included.
+              Estimated contribution is agreed freight minus recorded trip operating expenses and the full agreed driver payment. It is shown only for trips with driver payment details. Recorded cash position uses money actually collected and paid. Driver allowance expenses are separate from the agreed trip payment; avoid recording the same amount in both places. Neither figure is net business profit: vehicle-level costs, overheads, taxes and other business expenses are not included.
             </Text>
           </>
         ) : (
