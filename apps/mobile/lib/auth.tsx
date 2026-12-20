@@ -13,12 +13,13 @@ type WorkspaceCheck = {
   userId: string; hasWorkspace: boolean; workspaceId: string | null; role: string | null;
 };
 export type WorkspaceStatus = "signed-out" | "loading" | "missing" | "ready" | "error";
+export type WorkspaceRefreshResult = "signed-out" | "missing" | "ready" | "error" | "stale";
 
 type AuthContextValue = {
   session: AppSession | null; isSignedIn: boolean; isLoading: boolean; hasWorkspace: boolean | null;
   workspaceStatus: WorkspaceStatus;
   workspaceId: string | null; isWorkspaceOwner: boolean | null; isConfigured: boolean;
-  workspaceError: string | null; refreshWorkspace: () => Promise<void>; signOut: () => Promise<void>;
+  workspaceError: string | null; refreshWorkspace: () => Promise<WorkspaceRefreshResult>; signOut: () => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -45,10 +46,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
     return () => setSupabaseAccessTokenProvider(null);
   }, [getToken]);
 
-  const refreshWorkspace = useCallback(async () => {
+  const refreshWorkspace = useCallback(async (): Promise<WorkspaceRefreshResult> => {
     if (!clerkIsSignedIn || !userId) {
       workspaceRequest.current += 1;
-      return;
+      return "signed-out";
     }
 
     const clerkUserId = userId;
@@ -81,14 +82,16 @@ export function AuthProvider({ children }: PropsWithChildren) {
         .select("workspace_id, role").eq("user_id", clerkUserId).limit(1).maybeSingle();
       if (error) throw error;
 
-      if (workspaceRequest.current !== requestId) return;
+      if (workspaceRequest.current !== requestId) return "stale";
+      const hasWorkspace = Boolean(data);
       setWorkspaceCheck({
-        userId: clerkUserId, hasWorkspace: Boolean(data),
+        userId: clerkUserId, hasWorkspace,
         workspaceId: data?.workspace_id ?? null, role: data?.role ?? null,
       });
+      return hasWorkspace ? "ready" : "missing";
     } catch (cause) {
       // A Supabase/workspace failure must not erase a valid Clerk session.
-      if (workspaceRequest.current !== requestId) return;
+      if (workspaceRequest.current !== requestId) return "stale";
       setWorkspaceCheck(null);
       setWorkspaceErrorState({
         userId: clerkUserId,
@@ -96,6 +99,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
           ? cause.message
           : "Could not check your workspace. Cloud features may be unavailable until this is resolved.",
       });
+      return "error";
     }
   }, [clerkIsSignedIn, userId]);
 
