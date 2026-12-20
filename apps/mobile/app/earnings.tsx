@@ -248,12 +248,12 @@ export default function EarningsScreen() {
                 symbol={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }}
                 onPress={() => setActivePicker('truck')}
               />
-              <IconAction
+              <CompactActionButton
                 label="Choose time period"
                 symbol={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }}
                 onPress={() => setActivePicker('period')}
               />
-              <IconAction
+              <CompactActionButton
                 label="Refresh earnings"
                 symbol={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
                 onPress={() => void onRefresh()}
