@@ -130,7 +130,7 @@ function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
 
       <View style={[styles.cashPanel, { backgroundColor: theme.subtle }]}>
         <SummaryRow label="Recorded cash position" value={formatMoney(item.recordedCashPositionPaise, item.currencyCode)} emphasis tone={item.recordedCashPositionPaise < 0 ? 'cost' : 'default'} />
-        <Text style={[styles.heroHint, { color: theme.muted }]}>Collections received − expenses recorded − driver payments made.</Text>
+        <Text style={[styles.heroHint, { color: theme.muted }]}>Collections received − expenses recorded − driver payments made for these trips.</Text>
       </View>
 
       {item.tripsMissingDriverPayment > 0 ? (
@@ -253,7 +253,7 @@ export default function EarningsScreen() {
             <FilterChip label="This month" selected={period === 'month'} onPress={() => setPeriod('month')} />
             <FilterChip label="This year" selected={period === 'year'} onPress={() => setPeriod('year')} />
           </View>
-          <Text style={[styles.filterContext, { color: theme.muted }]}>Showing {truckLabel.toLowerCase()} · {period === 'all' ? 'all recorded history' : period === 'month' ? 'month to date' : 'year to date'}</Text>
+          <Text style={[styles.filterContext, { color: theme.muted }]}>Showing {truckLabel.toLowerCase()} · {period === 'all' ? 'all recorded history' : period === 'month' ? 'month to date' : 'year to date'} · period follows trip date</Text>
         </View>
 
         {syncError ? <Text style={[styles.errorText, { color: theme.warning }]}>{syncError}</Text> : null}
