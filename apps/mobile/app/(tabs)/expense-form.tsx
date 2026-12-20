@@ -221,44 +221,57 @@ export default function ExpenseFormScreen() {
 
               <View style={styles.field}>
                 <Text style={[styles.fieldLabel, { color: theme.muted }]}>ATTACH TO TRIP</Text>
-                <TextInput
-                  accessibilityLabel="Search trips by origin or destination"
-                  value={tripSearch}
-                  onChangeText={setTripSearch}
-                  placeholder="Search origin or destination"
-                  placeholderTextColor={theme.faint}
-                  returnKeyType="search"
-                  style={[styles.tripSearchInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]}
-                />
-                <View style={styles.tripFilters}>
-                  {([
-                    { value: 'all', label: 'All' },
-                    { value: 'in_progress', label: 'Active' },
-                    { value: 'completed', label: 'Completed' },
-                  ] as const).map((filter) => (
-                    <Pressable key={filter.value} accessibilityRole="button" accessibilityState={{ selected: tripStatusFilter === filter.value }}
-                      onPress={() => setTripStatusFilter(filter.value)}
-                      style={[styles.tripFilter, { backgroundColor: tripStatusFilter === filter.value ? theme.primary : theme.subtle, borderColor: tripStatusFilter === filter.value ? theme.primary : theme.line }]}>
-                      <Text style={[styles.tripFilterText, { color: tripStatusFilter === filter.value ? theme.primaryText : theme.muted }]}>{filter.label}</Text>
-                    </Pressable>
-                  ))}
-                  <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{filteredTrips.length} shown</Text>
-                </View>
-                <View style={styles.tripChoices}>
-                  {filteredTrips.map((trip) => (
-                    <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: tripId === trip.id }}
-                      onPress={() => setTripId(trip.id)}
-                      style={[styles.tripChoice, { backgroundColor: tripId === trip.id ? theme.subtle : theme.input, borderColor: tripId === trip.id ? theme.primary : theme.line }]}>
-                      <View style={styles.tripChoiceHeading}>
-                        <Text style={[styles.tripChoiceNumber, { color: tripId === trip.id ? theme.primary : theme.muted }]}>TRIP {formatTripNumber(trip.sequenceNumber)}</Text>
-                        {tripId === trip.id ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={17} /> : null}
-                      </View>
-                      <Text style={[styles.tripChoiceTitle, { color: tripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
-                      <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
-                    </Pressable>
-                  ))}
-                  {filteredTrips.length === 0 ? <Text style={[styles.noTripsFound, { color: theme.muted }]}>No trips match your search or filter.</Text> : null}
-                </View>
+                {params.returnTo === 'trip-details' && selectedTrip ? (
+                  <View style={[styles.tripChoice, { backgroundColor: theme.subtle, borderColor: theme.primary }]}>
+                    <View style={styles.tripChoiceHeading}>
+                      <Text style={[styles.tripChoiceNumber, { color: theme.primary }]}>TRIP {formatTripNumber(selectedTrip.sequenceNumber)}</Text>
+                      <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={17} />
+                    </View>
+                    <Text style={[styles.tripChoiceTitle, { color: theme.primary }]}>{selectedTrip.origin} → {selectedTrip.destination}</Text>
+                    <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{selectedTrip.tripDate.slice(0, 10)} · {selectedTrip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+                  </View>
+                ) : (
+                  <>
+                    <TextInput
+                      accessibilityLabel="Search trips by origin or destination"
+                      value={tripSearch}
+                      onChangeText={setTripSearch}
+                      placeholder="Search origin or destination"
+                      placeholderTextColor={theme.faint}
+                      returnKeyType="search"
+                      style={[styles.tripSearchInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]}
+                    />
+                    <View style={styles.tripFilters}>
+                      {([
+                        { value: 'all', label: 'All' },
+                        { value: 'in_progress', label: 'Active' },
+                        { value: 'completed', label: 'Completed' },
+                      ] as const).map((filter) => (
+                        <Pressable key={filter.value} accessibilityRole="button" accessibilityState={{ selected: tripStatusFilter === filter.value }}
+                          onPress={() => setTripStatusFilter(filter.value)}
+                          style={[styles.tripFilter, { backgroundColor: tripStatusFilter === filter.value ? theme.primary : theme.subtle, borderColor: tripStatusFilter === filter.value ? theme.primary : theme.line }]}>
+                          <Text style={[styles.tripFilterText, { color: tripStatusFilter === filter.value ? theme.primaryText : theme.muted }]}>{filter.label}</Text>
+                        </Pressable>
+                      ))}
+                      <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{filteredTrips.length} shown</Text>
+                    </View>
+                    <View style={styles.tripChoices}>
+                      {filteredTrips.map((trip) => (
+                        <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: tripId === trip.id }}
+                          onPress={() => setTripId(trip.id)}
+                          style={[styles.tripChoice, { backgroundColor: tripId === trip.id ? theme.subtle : theme.input, borderColor: tripId === trip.id ? theme.primary : theme.line }]}>
+                          <View style={styles.tripChoiceHeading}>
+                            <Text style={[styles.tripChoiceNumber, { color: tripId === trip.id ? theme.primary : theme.muted }]}>TRIP {formatTripNumber(trip.sequenceNumber)}</Text>
+                            {tripId === trip.id ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={17} /> : null}
+                          </View>
+                          <Text style={[styles.tripChoiceTitle, { color: tripId === trip.id ? theme.primary : theme.text }]} numberOfLines={1}>{trip.origin} → {trip.destination}</Text>
+                          <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{trip.tripDate.slice(0, 10)} · {trip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+                        </Pressable>
+                      ))}
+                      {filteredTrips.length === 0 ? <Text style={[styles.noTripsFound, { color: theme.muted }]}>No trips match your search or filter.</Text> : null}
+                    </View>
+                  </>
+                )}
               </View>
 
               <DateField label="EXPENSE DATE" value={expenseDate} onChange={setExpenseDate} />
