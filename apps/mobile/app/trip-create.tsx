@@ -20,7 +20,7 @@ import { DateField } from '@/components/DateField';
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { createTrip, listDrivers, listTrips, updateTrip, type CreateTripInput, type DriverRecord, type TripStatus } from '@/lib/database';
 import { CURRENCY_LABELS, SUPPORTED_CURRENCIES, parseMoneyToMinorUnits, type CurrencyCode } from '@truck-desk/domain';
-import { usePreferences } from '@/lib/preferences';
+import { useWorkspace } from '@/lib/workspace';
 import { useAppTheme } from '@/lib/theme';
 
 function localDateString(): string {
@@ -91,7 +91,7 @@ export default function TripCreateScreen() {
   const tripId = Array.isArray(params.tripId) ? params.tripId[0] : params.tripId;
   const isEditing = Boolean(tripId);
   const { showAlert } = useAppAlert();
-  const { businessCurrency } = usePreferences();
+  const { businessCurrency } = useWorkspace();
   const theme = useAppTheme();
   const styles = createStyles(theme);
   const [drivers, setDrivers] = useState<DriverRecord[]>([]);
