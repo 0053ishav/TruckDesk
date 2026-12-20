@@ -188,39 +188,6 @@ export default function ExpenseFormScreen() {
           ) : (
             <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
               <Text style={[styles.sectionTitle, { color: theme.text }]}>Expense details</Text>
-              <View style={styles.amountSection}>
-                <Text style={[styles.fieldLabel, { color: theme.muted }]}>HOW MUCH DID YOU SPEND?</Text>
-                <View style={[styles.amountCard, { backgroundColor: theme.input, borderColor: theme.line }]}>
-                  <Text style={[styles.currencyPrefix, { color: theme.muted }]}>{selectedTrip?.currencyCode ?? 'INR'}</Text>
-                  <TextInput accessibilityLabel={`Expense amount in ${selectedTrip?.currencyCode ?? 'INR'}`}
-                    value={amount} onChangeText={setAmount}
-                    placeholder={selectedTrip?.currencyCode === 'JPY' ? '0' : selectedTrip?.currencyCode === 'BHD' || selectedTrip?.currencyCode === 'KWD' ? '0.000' : '0.00'}
-                    placeholderTextColor={theme.faint} keyboardType="decimal-pad" returnKeyType="done"
-                    style={[styles.amountInput, { color: theme.heading }]} />
-                </View>
-                <Text style={[styles.amountHint, { color: theme.faint }]}>Enter the amount from your bill or receipt.</Text>
-              </View>
-
-              <View style={styles.field}>
-                <Text style={[styles.fieldLabel, { color: theme.muted }]}>EXPENSE CATEGORY</Text>
-                <View style={styles.categoryChoices}>
-                  {CATEGORIES.map((item) => {
-                    const selected = category === item;
-                    return (
-                      <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected }}
-                        onPress={() => setCategory(item)}
-                        style={[styles.categoryChoice, { backgroundColor: selected ? theme.subtle : theme.input, borderColor: selected ? theme.primary : theme.line }]}>
-                        <View style={[styles.categoryIcon, { backgroundColor: selected ? theme.primary : theme.subtle }]}>
-                          <SymbolView name={CATEGORY_ICONS[item]} tintColor={selected ? theme.primaryText : theme.muted} size={17} />
-                        </View>
-                        <Text style={[styles.categoryChoiceText, { color: selected ? theme.primary : theme.text }]}>{CATEGORY_LABELS[item]}</Text>
-                        {selected ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={16} /> : null}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
               <View style={styles.field}>
                 <Text style={[styles.fieldLabel, { color: theme.muted }]}>ATTACH TO TRIP</Text>
                 {params.returnTo === 'trip-details' && selectedTrip ? (
@@ -284,7 +251,43 @@ export default function ExpenseFormScreen() {
                       {filteredTrips.length === 0 ? <Text style={[styles.noTripsFound, { color: theme.muted }]}>No trips match your search or filter.</Text> : null}
                     </View>
                   </>
-                )}              </View>
+                )}
+              </View>
+              <View style={styles.amountSection}>
+                <Text style={[styles.fieldLabel, { color: theme.muted }]}>HOW MUCH DID YOU SPEND?</Text>
+                <View style={[styles.amountCard, { backgroundColor: theme.input, borderColor: theme.line }]}>
+                  <Text style={[styles.currencyPrefix, { color: theme.muted }]}>{selectedTrip?.currencyCode ?? 'INR'}</Text>
+                  <TextInput accessibilityLabel={`Expense amount in ${selectedTrip?.currencyCode ?? 'INR'}`}
+                    editable={Boolean(selectedTrip)}
+                    value={amount} onChangeText={setAmount}
+                    placeholder={!selectedTrip ? 'Select a trip first' : selectedTrip.currencyCode === 'JPY' ? '0' : selectedTrip.currencyCode === 'BHD' || selectedTrip.currencyCode === 'KWD' ? '0.000' : '0.00'}
+                    placeholderTextColor={theme.faint} keyboardType="decimal-pad" returnKeyType="done"
+                    style={[styles.amountInput, { color: theme.heading }]} />
+                </View>
+                <Text style={[styles.amountHint, { color: theme.faint }]}>Enter the amount from your bill or receipt.</Text>
+              </View>
+
+              <View style={styles.field}>
+                <Text style={[styles.fieldLabel, { color: theme.muted }]}>EXPENSE CATEGORY</Text>
+                <View style={styles.categoryChoices}>
+                  {CATEGORIES.map((item) => {
+                    const selected = category === item;
+                    return (
+                      <Pressable key={item} accessibilityRole="button" accessibilityState={{ selected }}
+                        onPress={() => setCategory(item)}
+                        style={[styles.categoryChoice, { backgroundColor: selected ? theme.subtle : theme.input, borderColor: selected ? theme.primary : theme.line }]}>
+                        <View style={[styles.categoryIcon, { backgroundColor: selected ? theme.primary : theme.subtle }]}>
+                          <SymbolView name={CATEGORY_ICONS[item]} tintColor={selected ? theme.primaryText : theme.muted} size={17} />
+                        </View>
+                        <Text style={[styles.categoryChoiceText, { color: selected ? theme.primary : theme.text }]}>{CATEGORY_LABELS[item]}</Text>
+                        {selected ? <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} tintColor={theme.primary} size={16} /> : null}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+
 
               <DateField label="EXPENSE DATE" value={expenseDate} onChange={setExpenseDate} />
 
