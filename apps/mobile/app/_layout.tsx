@@ -7,7 +7,7 @@ import * as SplashScreen from "expo-splash-screen";
 import * as SQLite from "expo-sqlite";
 import { SQLiteProvider, useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useRef, useState, type PropsWithChildren } from "react";
-import { ActivityIndicator, AppState, Text, View } from "react-native";
+import { ActivityIndicator, AppState, Pressable, Text, View } from "react-native";
 import "react-native-reanimated";
 import { env } from "@/config/env";
 import { initializeDatabase } from "@/lib/database";
@@ -114,16 +114,59 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
   const { session, isLoading } = useAuth();
   const identity = isLoading ? "auth-loading" : session?.user.id ?? "signed-out";
   const [selection, setSelection] = useState<DatabaseSelection | null>(null);
+  const [selectionError, setSelectionError] = useState<{ identity: string; message: string } | null>(null);
+  const [selectionAttempt, setSelectionAttempt] = useState(0);
+  const [databaseInitError, setDatabaseInitError] = useState<{ databaseName: string } | null>(null);
+  const [databaseInitAttempt, setDatabaseInitAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
     if (isLoading) return () => { active = false; };
 
-    void selectAccountDatabase(session?.user.id ?? null, identity).then((next) => {
-      if (active) setSelection(next);
-    });
+    setSelectionError(null);
+    void selectAccountDatabase(session?.user.id ?? null, identity)
+      .then((next) => {
+        if (active) setSelection(next);
+      })
+      .catch((cause: unknown) => {
+        console.error("Truck Desk could not select the local account database:", cause);
+        if (active) {
+          setSelectionError({
+            identity,
+            message: cause instanceof Error ? cause.message : "An unexpected local-storage error occurred.",
+          });
+        }
+      });
     return () => { active = false; };
-  }, [identity, isLoading, session?.user.id]);
+  }, [identity, isLoading, session?.user.id, selectionAttempt]);
+
+  const selectedDatabaseName = selection?.identity === identity ? selection.databaseName : null;
+  const initializeSelectedDatabase = useCallback(async (database: SQLite.SQLiteDatabase) => {
+    if (!selectedDatabaseName) return;
+    try {
+      await initializeDatabase(database);
+      setDatabaseInitError(null);
+    } catch (cause) {
+      console.error("Truck Desk local database initialization failed:", cause);
+      setDatabaseInitError({ databaseName: selectedDatabaseName });
+      // Resolve onInit so SQLiteProvider can expose its context; the gate below
+      // keeps application screens hidden until the user retries successfully.
+    }
+  }, [selectedDatabaseName]);
+
+  if (selectionError?.identity === identity) {
+    return (
+      <StartupRecoveryScreen
+        title="Couldn’t prepare local storage."
+        message="Truck Desk could not select the local database for this account."
+        onRetry={() => {
+          setSelectionError(null);
+          setSelection(null);
+          setSelectionAttempt((attempt) => attempt + 1);
+        }}
+      />
+    );
+  }
 
   // Do not render the previous account's screens/database during an account switch.
   if (!selection || selection.identity !== identity) {
@@ -136,13 +179,50 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
 
   return (
     <SQLiteProvider
-      key={selection.databaseName}
+      key={`${selection.databaseName}:${databaseInitAttempt}`}
       databaseName={selection.databaseName}
       options={{ enableChangeListener: true }}
-      onInit={initializeDatabase}
+      onInit={initializeSelectedDatabase}
     >
-      {children}
+      {databaseInitError?.databaseName === selection.databaseName ? (
+        <StartupRecoveryScreen
+          title="Truck Desk couldn’t prepare its local database."
+          message="Your account is still signed in. Retry the local database setup; your existing data has not been intentionally deleted."
+          onRetry={() => {
+            setDatabaseInitError(null);
+            setDatabaseInitAttempt((attempt) => attempt + 1);
+          }}
+        />
+      ) : children}
     </SQLiteProvider>
+  );
+}
+
+function StartupRecoveryScreen({
+  title,
+  message,
+  onRetry,
+}: {
+  title: string;
+  message: string;
+  onRetry: () => void;
+}) {
+  return (
+    <View style={{ flex: 1, justifyContent: "center", padding: 28, backgroundColor: "#F4F7FA" }}>
+      <Text style={{ color: "#173B5E", fontSize: 20, fontWeight: "800", textAlign: "center" }}>
+        {title}
+      </Text>
+      <Text style={{ color: "#647588", fontSize: 13, lineHeight: 20, textAlign: "center", marginTop: 12 }}>
+        {message}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        onPress={onRetry}
+        style={{ alignSelf: "center", marginTop: 22, paddingHorizontal: 22, paddingVertical: 13, borderRadius: 10, backgroundColor: "#173B5E" }}
+      >
+        <Text style={{ color: "#FFFFFF", fontSize: 13, fontWeight: "800" }}>Try again</Text>
+      </Pressable>
+    </View>
   );
 }
 
