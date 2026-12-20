@@ -351,6 +351,8 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
     smallButtonText: { color: theme.primaryText, fontSize: 10, fontWeight: '900' },
     aboutNote: { color: theme.muted, fontSize: 10, lineHeight: 16, paddingTop: 8 },
     statusTag: { borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5, backgroundColor: theme.subtle },
+    savedTag: { borderWidth: 1, borderColor: theme.success },
+    setupTag: { borderWidth: 1, borderColor: theme.warning },
     statusTagText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
     savedTagText: { color: theme.success },
     setupTagText: { color: theme.warning },
