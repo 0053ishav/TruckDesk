@@ -48,7 +48,7 @@ function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
 
       <View style={[styles.contributionPanel, { backgroundColor: theme.subtle }]}>
         <Text style={[styles.heroLabel, { color: theme.muted }]}>ESTIMATED CONTRIBUTION</Text>
-        <Text style={[styles.heroValue, { color: hasContribution ? theme.success : theme.muted }]}>
+        <Text style={[styles.heroValue, { color: !hasContribution ? theme.muted : item.estimatedContributionPaise < 0 ? theme.danger : theme.success }]}>
           {hasContribution ? formatMoney(item.estimatedContributionPaise, item.currencyCode) : 'Not available yet'}
         </Text>
         <Text style={[styles.heroHint, { color: theme.muted }]}>
