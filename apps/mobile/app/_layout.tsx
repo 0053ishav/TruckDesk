@@ -258,6 +258,14 @@ function AuthRootLayoutNav() {
             <Stack.Screen name="index" options={{ headerShown: false }} />
             <Stack.Screen name="loading" options={{ headerShown: false }} />
             <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+            {/* Never mount operational routes from the auth navigator: they require the account SQLiteProvider. */}
+            <Stack.Protected guard={false}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              <Stack.Screen name="truck-profile" options={{ headerShown: false }} />
+              <Stack.Screen name="trip-create" options={{ headerShown: false }} />
+              <Stack.Screen name="trip-details" options={{ headerShown: false }} />
+              <Stack.Screen name="modal" options={{ presentation: "modal" }} />
+            </Stack.Protected>
           </Stack>
         </View>
       </ThemeProvider>
