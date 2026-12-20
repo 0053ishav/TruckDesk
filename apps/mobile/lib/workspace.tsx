@@ -96,8 +96,13 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
   }, [userId, workspaceId]);
 
   useEffect(() => {
-    void refreshWorkspace();
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return refreshWorkspace();
+      return null;
+    });
     return () => {
+      active = false;
       requestId.current += 1;
     };
   }, [refreshWorkspace]);
