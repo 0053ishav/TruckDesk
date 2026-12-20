@@ -1,10 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useSQLiteQuery } from '@/lib/sqlite-query';
+import { useTripFinanceQuery } from '@/lib/trip-finance-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
@@ -19,21 +20,14 @@ import {
   createDriverSettlementPayment,
   createTripCollection,
   updateTripCollection,
-  listDriverSettlementPayments,
-  listDriverSettlements,
-  listTripCollections,
-  listTripExpenses,
   listTrips,
   saveDriverSettlement,
   type CreateTripCollectionInput,
   type DriverSettlementPaymentRecord,
   type DriverSettlementRecord,
   type TripCollectionRecord,
-  type TripExpenseRecord,
   type TripRecord,
 } from '@/lib/database';
-
-const TRIP_DETAILS_TABLES = ['trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
 
 export default function TripDetailsScreen() {
   const database = useSQLiteContext();
@@ -42,42 +36,35 @@ export default function TripDetailsScreen() {
   const styles = createStyles(theme);
   const params = useLocalSearchParams<{ tripId: string }>();
   const tripId = Array.isArray(params.tripId) ? params.tripId[0] : params.tripId;
-  const [trips, setTrips] = useState<TripRecord[]>([]);
-  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
-  const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
-  const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
-  const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const syncNow = useWorkspaceSync();
 
+  const tripsQuery = useCallback((db: Parameters<typeof listTrips>[0]) => listTrips(db), []);
+  const {
+    data: tripsData,
+    loading: tripsLoading,
+    error: tripsQueryError,
+    refresh: refreshTrips,
+  } = useSQLiteQuery(tripsQuery, ['trips', 'drivers']);
+  const {
+    data: financeData,
+    loading: financeLoading,
+    error: financeQueryError,
+    refresh: refreshFinance,
+  } = useTripFinanceQuery();
+  const trips = tripsData ?? [];
+  const collections = financeData?.collections ?? [];
+  const expenses = financeData?.expenses ?? [];
+  const settlements = financeData?.settlements ?? [];
+  const settlementPayments = financeData?.settlementPayments ?? [];
+  const loading = tripsLoading || financeLoading;
+  const queryError = tripsQueryError || financeQueryError;
   const refreshTrip = useCallback(async () => {
-    const [tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
-      listTrips(database),
-      listTripCollections(database),
-      listTripExpenses(database),
-      listDriverSettlements(database),
-      listDriverSettlementPayments(database),
-    ]);
-    setTrips(tripRecords);
-    setCollections(collectionRecords);
-    setExpenses(expenseRecords);
-    setSettlements(settlementRecords);
-    setSettlementPayments(paymentRecords);
-    setLoadError('');
-  }, [database]);
-
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true);
-    refreshTrip()
-      .then(() => { if (active) setLoadError(''); })
-      .catch(() => { if (active) setLoadError('Could not load trip details. Please go back and try again.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [refreshTrip]));
-  useDatabaseChangeRefresh(refreshTrip, TRIP_DETAILS_TABLES);
+    const [tripResult, financeResult] = await Promise.all([refreshTrips(), refreshFinance()]);
+    return tripResult && financeResult ? true : null;
+  }, [refreshTrips, refreshFinance]);
+  const visibleLoadError = loadError || queryError || '';
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -183,8 +170,8 @@ export default function TripDetailsScreen() {
             <ActivityIndicator color={theme.primary} />
             <Text style={styles.loadingText}>Loading trip details…</Text>
           </View>
-        ) : loadError ? (
-          <Text style={styles.errorText}>{loadError}</Text>
+        ) : visibleLoadError ? (
+          <Text style={styles.errorText}>{visibleLoadError}</Text>
         ) : !trip ? (
           <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>Trip not found</Text>

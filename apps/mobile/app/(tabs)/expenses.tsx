@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { router } from 'expo-router';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -16,7 +16,8 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useSQLiteQuery } from '@/lib/sqlite-query';
+import { useTripFinanceQuery } from '@/lib/trip-finance-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
 import { formatMoney as formatCurrency } from '@truck-desk/domain';
 
@@ -26,14 +27,10 @@ import { useAppTheme } from '@/lib/theme';
 import {
   deleteTripExpense,
   formatTripNumber,
-  listTripExpenses,
   listTrips,
   type TripExpenseCategory,
   type TripExpenseRecord,
-  type TripRecord,
 } from '@/lib/database';
-
-const EXPENSE_SCREEN_TABLES = ['trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
 
 const EXPENSE_CATEGORIES: TripExpenseCategory[] = ['diesel', 'toll', 'driver_allowance', 'food', 'loading_unloading', 'repair_maintenance', 'other'];
 
@@ -86,45 +83,38 @@ export default function ExpensesScreen() {
   const { isWorkspaceOwner } = useAuth();
   const theme = useAppTheme();
   const styles = createStyles(theme);
-  const [trips, setTrips] = useState<TripRecord[]>([]);
-  const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
-  const [selectedTripId, setSelectedTripId] = useState('');
+  const tripsQuery = useCallback((db: Parameters<typeof listTrips>[0]) => listTrips(db), []);
+  const {
+    data: tripsData,
+    loading: tripsLoading,
+    error: tripsQueryError,
+    refresh: refreshTrips,
+  } = useSQLiteQuery(tripsQuery, ['trips', 'drivers']);
+  const {
+    data: financeData,
+    loading: financeLoading,
+    error: financeQueryError,
+    refresh: refreshFinance,
+  } = useTripFinanceQuery();
+  const trips = useMemo(() => tripsData ?? [], [tripsData]);
+  const expenses = financeData?.expenses ?? [];
+  const loading = tripsLoading || financeLoading;
+  const queryError = tripsQueryError || financeQueryError;
+  const refresh = useCallback(async () => {
+    const [tripResult, financeResult] = await Promise.all([refreshTrips(), refreshFinance()]);
+    return tripResult && financeResult ? true : null;
+  }, [refreshTrips, refreshFinance]);
+  const [selectedTripIdState, setSelectedTripId] = useState('');
+  const selectedTripId = trips.some((trip) => trip.id === selectedTripIdState)
+    ? selectedTripIdState
+    : trips[0]?.id ?? '';
   const [tripSearch, setTripSearch] = useState('');
   const [tripStatusFilter, setTripStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
   const [showTripPicker, setShowTripPicker] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<TripExpenseCategory | 'all'>('all');
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const syncNow = useWorkspaceSync();
-
-  const refresh = useCallback(async () => {
-    const [tripRecords, expenseRecords] = await Promise.all([
-      listTrips(database),
-      listTripExpenses(database),
-    ]);
-    setTrips(tripRecords);
-    setExpenses(expenseRecords);
-    setLoadError('');
-    setSelectedTripId((current) =>
-      current && tripRecords.some((trip) => trip.id === current)
-        ? current
-        : tripRecords[0]?.id ?? '',
-    );
-  }, [database]);
-
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true);
-    refresh()
-      .then(() => { if (active) setLoadError(''); })
-      .catch((error: unknown) => {
-        if (active) setLoadError(error instanceof Error ? error.message : 'Could not load trip expenses.');
-      })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [refresh]));
-  useDatabaseChangeRefresh(refresh, EXPENSE_SCREEN_TABLES);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -141,6 +131,7 @@ export default function ExpensesScreen() {
   }, [refresh, syncNow]);
 
   const selectedTrip = trips.find((trip) => trip.id === selectedTripId) ?? null;
+  const visibleLoadError = loadError || queryError || '';
   const filteredTrips = trips.filter((trip) => {
     const query = tripSearch.trim().toLocaleLowerCase();
     const matchesSearch = !query || `${trip.origin} ${trip.destination}`.toLocaleLowerCase().includes(query);
@@ -171,7 +162,7 @@ export default function ExpensesScreen() {
           label: 'Delete',
           style: 'destructive',
           onPress: () => {
-            void deleteTripExpense(database, expense.id).then(async () => { await refresh(); showAlert({ title: 'Expense moved to Deleted Items', message: 'You can restore it from Settings → Deleted Items.' }); }).catch((error: unknown) =>
+            void deleteTripExpense(database, expense.id).then(async () => { await refreshFinance(); showAlert({ title: 'Expense moved to Deleted Items', message: 'You can restore it from Settings → Deleted Items.' }); }).catch((error: unknown) =>
               showAlert({
                 title: 'Could not delete expense',
                 message: error instanceof Error ? error.message : 'Please try again.',

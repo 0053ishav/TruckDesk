@@ -1,16 +1,14 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Link, useFocusEffect } from 'expo-router';
-import { useSQLiteContext } from 'expo-sqlite';
+import { Link } from 'expo-router';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { useAppTheme } from '@/lib/theme';
 import { TruckDeskMark } from '@/components/brand/TruckDeskMark';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
-import { useAuth } from '@/lib/auth';
-import { getSupabaseClient } from '@/lib/supabase';
+import { useWorkspace } from '@/lib/workspace';
+import { useSQLiteQuery } from '@/lib/sqlite-query';
 
 import {
   getDashboardSummary,
@@ -92,70 +90,32 @@ function MetricCard({
 }
 
 export default function HomeScreen() {
-  const database = useSQLiteContext();
   const theme = useAppTheme();
   const styles = createStyles(theme);
-  const [summary, setSummary] = useState<DashboardSummary | null>(null);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState('');
+  const [syncError, setSyncError] = useState('');
   const syncNow = useWorkspaceSync();
-  const { workspaceId } = useAuth();
-  const [workspaceName, setWorkspaceName] = useState('');
-
-  const refresh = useCallback(async () => {
-    const result = await getDashboardSummary(database);
-    setSummary(result);
-    setLoadError('');
-  }, [database]);
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      setLoading(true);
-      refresh()
-        .catch((error: unknown) => {
-          if (active) setLoadError(error instanceof Error ? error.message : 'Could not load dashboard records.');
-        })
-        .finally(() => { if (active) setLoading(false); });
-      return () => { active = false; };
-    }, [refresh]),
-  );
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      setWorkspaceName('');
-      if (!workspaceId) return () => { active = false; };
-
-      void getSupabaseClient()
-        .from('workspaces')
-        .select('name')
-        .eq('id', workspaceId)
-        .maybeSingle()
-        .then(
-          ({ data, error }) => {
-            if (active && !error) {
-              setWorkspaceName(data?.name?.trim() ?? '');
-            }
-          },
-          () => {
-            // Keep the neutral fallback if the request fails.
-          },
-        );
-
-      return () => { active = false; };
-    }, [workspaceId]),
-  );
-  useDatabaseChangeRefresh(refresh, DASHBOARD_TABLES);
+  const { workspace } = useWorkspace();
+  const dashboardQuery = useCallback((database: Parameters<typeof getDashboardSummary>[0]) => (
+    getDashboardSummary(database)
+  ), []);
+  const {
+    data: summary,
+    loading,
+    error: queryError,
+    refresh,
+  } = useSQLiteQuery<DashboardSummary>(dashboardQuery, DASHBOARD_TABLES);
+  const loadError = queryError || syncError;
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
       await syncNow();
       await refresh();
+      setSyncError('');
     } catch {
-      await refresh().catch(() => undefined);
-      setLoadError('Could not check for cloud updates. Showing the latest saved information on this device.');
+      await refresh();
+      setSyncError('Could not check for cloud updates. Showing the latest saved information on this device.');
     } finally {
       setRefreshing(false);
     }
@@ -194,7 +154,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
       >
-      <ScreenHeader eyebrow="TRUCK DESK" title="Home" subtitle={workspaceName || "OWNER WORKSPACE"}
+      <ScreenHeader eyebrow="TRUCK DESK" title="Home" subtitle={workspace?.name || "OWNER WORKSPACE"}
         rightContent={<Link href="/truck-profile" asChild><Pressable accessibilityRole="button" accessibilityLabel="Open truck profile" hitSlop={10}><TruckDeskMark size={42} /></Pressable></Link>}
       />
 

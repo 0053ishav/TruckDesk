@@ -1,13 +1,14 @@
 import { useCallback, useState, type ComponentProps } from 'react';
-import { useFocusEffect, router } from 'expo-router';
+import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { useSQLiteContext } from 'expo-sqlite';
 import { getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
 import { usePreferences } from '@/lib/preferences';
+import { useWorkspace } from '@/lib/workspace';
+import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useAppTheme } from '@/lib/theme';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
 
@@ -76,39 +77,26 @@ function PreferenceChoices({ title, description, selected, options, onSelect, da
 }
 
 export default function TruckScreen() {
-  const database = useSQLiteContext();
   const { session, signOut, isWorkspaceOwner } = useAuth();
   const preferences = usePreferences();
+  const workspace = useWorkspace();
   const theme = useAppTheme();
   const darkMode = theme.isDark;
   const styles = createStyles(theme);
   const [signOutError, setSignOutError] = useState('');
-  const [profile, setProfile] = useState<ProfileSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      setLoading(true);
-      getTruckDriverProfile(database)
-        .then((record) => {
-          if (!active) return;
-          setProfile(record ? {
-            registrationNumber: record.registrationNumber,
-            nickname: record.nickname,
-            driverName: record.driverName,
-            driverPhone: record.driverPhone,
-          } : null);
-        })
-        .catch((error: unknown) => {
-          if (active) console.warn('Could not load the saved truck profile:', error);
-        })
-        .finally(() => {
-          if (active) setLoading(false);
-        });
-      return () => { active = false; };
-    }, [database]),
+  const profileQuery = useCallback((database: Parameters<typeof getTruckDriverProfile>[0]) => (
+    getTruckDriverProfile(database)
+  ), []);
+  const { data: savedProfile, loading } = useSQLiteQuery(
+    profileQuery,
+    ['trucks', 'drivers', 'truck_driver_assignments'],
   );
+  const profile: ProfileSummary | null = savedProfile ? {
+    registrationNumber: savedProfile.registrationNumber,
+    nickname: savedProfile.nickname,
+    driverName: savedProfile.driverName,
+    driverPhone: savedProfile.driverPhone,
+  } : null;
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
@@ -168,9 +156,9 @@ export default function TruckScreen() {
         <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme} darkMode={darkMode}
           options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
           onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => console.warn('Could not save appearance preference:', error)); }} />
-        <PreferenceChoices title="Default currency for new trips" description={isWorkspaceOwner ? "New trips start with this currency. You can choose another currency on each trip." : "Only the workspace owner can change this default."} selected={preferences.businessCurrency} darkMode={darkMode}
+        <PreferenceChoices title="Default currency for new trips" description={isWorkspaceOwner ? "New trips start with this currency. You can choose another currency on each trip." : "Only the workspace owner can change this default."} selected={workspace.businessCurrency} darkMode={darkMode}
           options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
-          onSelect={(value) => { if (isWorkspaceOwner) void preferences.setBusinessCurrency(value as CurrencyCode).catch((error: unknown) => console.warn('Could not save business currency:', error)); }} />
+          onSelect={(value) => { if (isWorkspaceOwner) void workspace.updateWorkspace({ businessCurrency: value as CurrencyCode }).catch((error: unknown) => console.warn('Could not save business currency:', error)); }} />
         <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Each trip keeps its own currency. Freight, collections, expenses and driver settlement entries use that trip currency. Truck Desk does not convert or combine different currencies.</Text>
       </View>
 
