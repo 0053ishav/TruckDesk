@@ -1,8 +1,9 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
 import { useAppTheme } from '@/lib/theme';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
@@ -39,6 +40,7 @@ function SummaryRow({ label, value, emphasis = false, negative = false }: {
 function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
   const theme = useAppTheme();
   const styles = createStyles(theme);
+  const { showAlert } = useAppAlert();
   const hasContribution = item.tripsWithDriverPaymentRecorded > 0;
   return (
     <View style={[styles.currencyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -48,7 +50,14 @@ function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
       </View>
 
       <View style={[styles.contributionPanel, { backgroundColor: theme.subtle }]}>
-        <Text style={[styles.heroLabel, { color: theme.muted }]}>ESTIMATED CONTRIBUTION</Text>
+        <View style={styles.infoHeadingRow}>
+          <Text style={[styles.heroLabel, { color: theme.muted }]}>ESTIMATED CONTRIBUTION</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel="How earnings are calculated" hitSlop={8}
+            onPress={() => showAlert({ title: 'How earnings are calculated', message: 'Estimated contribution = agreed freight − recorded operating expenses − the full agreed driver payment. It is shown only for trips with driver payment details recorded. Recorded cash position = freight collections actually received − operating expenses recorded − driver payments actually made. These are operational estimates, not net business profit; vehicle-level costs, overheads and taxes are not included. Record driver allowance expenses separately from the agreed driver payment, and do not enter the same payment twice.' })}
+            style={[styles.infoButton, { borderColor: theme.line, backgroundColor: theme.surface }]}>
+            <Text style={[styles.infoButtonText, { color: theme.primary }]}>i</Text>
+          </Pressable>
+        </View>
         <Text style={[styles.heroValue, { color: !hasContribution ? theme.muted : item.estimatedContributionPaise < 0 ? theme.danger : theme.success }]}>
           {hasContribution ? formatMoney(item.estimatedContributionPaise, item.currencyCode) : 'Not available yet'}
         </Text>
@@ -147,9 +156,6 @@ export default function EarningsScreen() {
         ) : data?.length ? (
           <>
             {data.map((item) => <CurrencyEarningsCard key={item.currencyCode} item={item} />)}
-            <Text style={[styles.disclaimer, { color: theme.faint }]}>
-              Estimated contribution is agreed freight minus recorded trip operating expenses and the full agreed driver payment. It is shown only for trips with driver payment details. Recorded cash position uses money actually collected and paid. Driver allowance expenses are separate from the agreed trip payment; avoid recording the same amount in both places. Neither figure is net business profit: vehicle-level costs, overheads, taxes and other business expenses are not included.
-            </Text>
           </>
         ) : (
           <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -174,6 +180,9 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   tripCount: { fontSize: 10, fontWeight: '700' },
   contributionPanel: { borderRadius: 13, padding: 13, gap: 5 },
   heroLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  infoHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  infoButton: { width: 23, height: 23, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  infoButtonText: { fontSize: 13, fontWeight: '900' },
   heroValue: { fontSize: 25, fontWeight: '900', letterSpacing: -0.5 },
   heroHint: { fontSize: 10, lineHeight: 15 },
   sectionLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8, marginTop: 3 },
@@ -190,5 +199,4 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   stateText: { fontSize: 11, lineHeight: 17, textAlign: 'center' },
   errorText: { fontSize: 12, lineHeight: 18, textAlign: 'center' },
   emptyTitle: { fontSize: 14, fontWeight: '900' },
-  disclaimer: { fontSize: 10, lineHeight: 16, textAlign: 'center', paddingHorizontal: 4 },
 }); }
