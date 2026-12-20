@@ -243,7 +243,7 @@ export default function HomeScreen() {
         </View>
       ) : summary?.earningsTotals.length ? (
         <Link href="/earnings" asChild>
-          <Pressable accessibilityRole="button" style={[styles.earningsCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Pressable accessibilityRole="button" style={StyleSheet.flatten([styles.earningsCard, { backgroundColor: theme.surface, borderColor: theme.line }])}>
             {summary.earningsTotals.map((item) => (
               <View key={item.currencyCode} style={styles.earningsCurrency}>
                 <View style={styles.earningsTopRow}>
