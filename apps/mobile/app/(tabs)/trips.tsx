@@ -817,8 +817,9 @@ export default function TripsScreen() {
         onDeleteTrip={(item) => showAlert({ title: 'Delete this trip?', message: 'The trip and its linked collections, expenses, driver settlement and payments will move to Deleted Items together.', actions: [
           { label: 'Cancel', style: 'cancel' },
           { label: 'Move to Deleted Items', style: 'destructive', onPress: () => {
-            void softDeleteTrip(database, item.id).then(() => {
-              setTrips((current) => current.filter((trip) => trip.id !== item.id));
+            void softDeleteTrip(database, item.id).then(async () => {
+              setAdditionalCompletedTrips((current) => current.filter((trip) => trip.id !== item.id));
+              await refreshTrips();
               showAlert({ title: 'Trip moved to Deleted Items', message: 'You can restore it from Settings → Deleted Items.' });
             }).catch((error: unknown) => showAlert({ title: 'Could not delete trip', message: error instanceof Error ? error.message : 'Please try again.' }));
           }},
