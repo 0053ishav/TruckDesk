@@ -2432,8 +2432,15 @@ export async function exportLocalBusinessData(
  * Contribution is included only for trips with a recorded driver-payment obligation;
  * cash position uses actual collections, expenses, and driver payments.
  */
+export type EarningsSummaryFilters = {
+  truckId?: string | null;
+  fromDate?: string | null;
+  toDate?: string | null;
+};
+
 export async function getEarningsSummary(
   database: SQLiteDatabase,
+  filters: EarningsSummaryFilters = {},
 ): Promise<EarningsCurrencyTotal[]> {
   return database.getAllAsync<EarningsCurrencyTotal>(`
     WITH collection_totals AS (
@@ -2477,6 +2484,9 @@ export async function getEarningsSummary(
       WHERE t.deleted_at IS NULL
         AND t.status != 'cancelled'
         AND t.trip_date <= date('now', 'localtime')
+        AND (? IS NULL OR t.truck_id = ?)
+        AND (? IS NULL OR t.trip_date >= ?)
+        AND (? IS NULL OR t.trip_date <= ?)
     )
     SELECT
       currency_code AS currencyCode,
@@ -2501,5 +2511,12 @@ export async function getEarningsSummary(
     FROM trip_financials
     GROUP BY currency_code
     ORDER BY currency_code
-  `);
+  `,
+    filters.truckId ?? null,
+    filters.truckId ?? null,
+    filters.fromDate ?? null,
+    filters.fromDate ?? null,
+    filters.toDate ?? null,
+    filters.toDate ?? null,
+  );
 }
