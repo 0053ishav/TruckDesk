@@ -26,11 +26,8 @@ import {
   type DriverSettlementPaymentRecord,
   type DriverSettlementRecord,
   type TripCollectionRecord,
-  type TripExpenseRecord,
   type TripRecord,
 } from '@/lib/database';
-
-const TRIP_DETAILS_TABLES = ['trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
 
 export default function TripDetailsScreen() {
   const database = useSQLiteContext();
