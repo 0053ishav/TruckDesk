@@ -1,9 +1,35 @@
 import { ActivityIndicator, StyleSheet, Text } from "react-native";
+import { Redirect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "@/lib/auth";
 
 export default function LoadingScreen() {
-  const { isConfigured } = useAuth();
+  const {
+    isConfigured,
+    isLoading,
+    isSignedIn,
+    session,
+    workspaceStatus,
+  } = useAuth();
+
+  // The root index redirects here while Clerk/workspace checks are pending.
+  // Once that check completes, this route must leave the loading screen;
+  // otherwise it remains mounted and the index's ready/error routes never run.
+  if (isConfigured && !isLoading) {
+    if (!isSignedIn || !session) {
+      return <Redirect href="/login" />;
+    }
+    if (workspaceStatus === "ready") {
+      return <Redirect href="/(tabs)" />;
+    }
+    if (workspaceStatus === "missing") {
+      return <Redirect href="/onboarding" />;
+    }
+    if (workspaceStatus === "error") {
+      return <Redirect href="/" />;
+    }
+  }
+
   return (
     <SafeAreaView style={styles.screen}>
       <Text style={styles.brand}>TRUCK DESK</Text>
