@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -65,6 +65,7 @@ export default function ExpenseFormScreen() {
   const returnHref = params.returnTo === 'trip-details' && params.returnTripId
     ? `/trip-details?tripId=${encodeURIComponent(params.returnTripId)}`
     : '/(tabs)/expenses';
+  const navigateToOrigin = () => router.replace(returnHref as Href);
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [tripId, setTripId] = useState(params.tripId ?? '');
   const [tripSearch, setTripSearch] = useState('');
@@ -147,7 +148,7 @@ export default function ExpenseFormScreen() {
       showAlert({
         title: 'Expense saved',
         message: 'The trip expense has been recorded.',
-        actions: [{ label: 'Okay', onPress: () => router.replace(returnHref as never) }],
+        actions: [{ label: 'Okay', onPress: navigateToOrigin }],
       });
     } catch {
       showAlert({ title: 'Could not save expense', message: 'We couldn’t save this expense. Please try again.' });
@@ -160,7 +161,7 @@ export default function ExpenseFormScreen() {
     <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.page }]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
-          <ScreenHeader backHref={returnHref as never} backLabel={params.returnTo === 'trip-details' ? 'Trip details' : 'Expenses'} eyebrow={params.expenseId ? 'UPDATE RECORD' : 'TRIP OPERATIONS'} title={params.expenseId ? 'Edit expense' : 'Add trip expense'} />
+          <ScreenHeader backHref={returnHref as Href} backBehavior="replace" backLabel={params.returnTo === 'trip-details' ? 'Trip details' : 'Expenses'} eyebrow={params.expenseId ? 'UPDATE RECORD' : 'TRIP OPERATIONS'} title={params.expenseId ? 'Edit expense' : 'Add trip expense'} />
 
           <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <View style={[styles.introIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={22} /></View>
@@ -178,7 +179,7 @@ export default function ExpenseFormScreen() {
             <View style={styles.stateCard}>
               <Text style={[styles.emptyTitle, { color: theme.text }]}>No trips available</Text>
               <Text style={[styles.stateText, { color: theme.muted }]}>Create a trip before adding an expense.</Text>
-              <Pressable onPress={() => router.back()} style={[styles.secondaryAction, { backgroundColor: theme.subtle }]}><Text style={[styles.secondaryActionText, { color: theme.primary }]}>Go back</Text></Pressable>
+              <Pressable onPress={navigateToOrigin} style={[styles.secondaryAction, { backgroundColor: theme.subtle }]}><Text style={[styles.secondaryActionText, { color: theme.primary }]}>Go back</Text></Pressable>
             </View>
           ) : (
             <View style={[styles.formCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -279,7 +280,7 @@ export default function ExpenseFormScreen() {
                 style={[styles.saveButton, (saving || !selectedTrip) && styles.disabledButton]}>
                 <Text style={styles.saveButtonText}>{saving ? 'Saving…' : params.expenseId ? 'Save changes' : 'Save expense'}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" disabled={saving} onPress={() => router.back()} style={styles.cancelButton}>
+              <Pressable accessibilityRole="button" disabled={saving} onPress={navigateToOrigin} style={styles.cancelButton}>
                 <Text style={[styles.cancelButtonText, { color: theme.muted }]}>Cancel</Text>
               </Pressable>
             </View>
