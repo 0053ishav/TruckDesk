@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { router } from 'expo-router';
 import {
   ActivityIndicator,
   RefreshControl,
@@ -16,7 +16,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
 import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 
@@ -710,43 +710,44 @@ export default function TripsScreen() {
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
   const [trips, setTrips] = useState<TripRecord[]>([]);
-  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
-  const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
-  const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
-  const [completedTripCount, setCompletedTripCount] = useState(0);
   const syncNow = useWorkspaceSync();
   const [loadingMore, setLoadingMore] = useState(false);
   const [showAllActiveTrips, setShowAllActiveTrips] = useState(false);
   const [showTripHistory, setShowTripHistory] = useState(false);
 
-  const refresh = useCallback(async () => {
+  const tripDataQuery = useCallback(async (db: Parameters<typeof listTrips>[0]) => {
     const [tripRecords, completedCount, collectionRecords, expenseRecords, settlementRecords] = await Promise.all([
-      listTrips(database, TRIP_HISTORY_PAGE_SIZE, 0),
-      countCompletedTrips(database),
-      listTripCollections(database),
-      listTripExpenses(database),
-      listDriverSettlements(database),
+      listTrips(db, TRIP_HISTORY_PAGE_SIZE, 0),
+      countCompletedTrips(db),
+      listTripCollections(db),
+      listTripExpenses(db),
+      listDriverSettlements(db),
     ]);
-    setTrips(tripRecords);
-    setCompletedTripCount(completedCount);
-    setCollections(collectionRecords);
-    setExpenses(expenseRecords);
-    setSettlements(settlementRecords);
-    setLoadError('');
-  }, [database]);
+    return {
+      trips: tripRecords,
+      completedTripCount: completedCount,
+      collections: collectionRecords,
+      expenses: expenseRecords,
+      settlements: settlementRecords,
+    };
+  }, []);
+  const {
+    data: tripData,
+    loading,
+    error: queryError,
+    refresh,
+  } = useSQLiteQuery(tripDataQuery, TRIP_SCREEN_TABLES);
+  const collections = tripData?.collections ?? [];
+  const expenses = tripData?.expenses ?? [];
+  const settlements = tripData?.settlements ?? [];
+  const completedTripCount = tripData?.completedTripCount ?? 0;
+  const visibleLoadError = loadError || queryError || '';
 
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true);
-    refresh()
-      .catch(() => { if (active) setLoadError('Could not load trips. Please try again.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [refresh]));
-  useDatabaseChangeRefresh(refresh, TRIP_SCREEN_TABLES);
+  useEffect(() => {
+    if (tripData) setTrips(tripData.trips);
+  }, [tripData]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -785,7 +786,7 @@ export default function TripsScreen() {
         );
         return [...active, ...existingCompleted, ...additionalCompleted];
       });
-      setCompletedTripCount(nextCount);
+      if (nextCount !== completedTripCount) await refresh();
       setLoadError('');
     } catch {
       setLoadError('Could not load more trip history. Please try again.');
@@ -817,7 +818,6 @@ export default function TripsScreen() {
           { label: 'Move to Deleted Items', style: 'destructive', onPress: () => {
             void softDeleteTrip(database, item.id).then(() => {
               setTrips((current) => current.filter((trip) => trip.id !== item.id));
-              if (item.status === 'completed') setCompletedTripCount((count) => Math.max(0, count - 1));
               showAlert({ title: 'Trip moved to Deleted Items', message: 'You can restore it from Settings → Deleted Items.' });
             }).catch((error: unknown) => showAlert({ title: 'Could not delete trip', message: error instanceof Error ? error.message : 'Please try again.' }));
           }},
@@ -837,7 +837,7 @@ export default function TripsScreen() {
           rightContent={<Pressable accessibilityRole="button" accessibilityLabel="Create a new trip" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}><Text numberOfLines={1} style={[styles.newTripButtonText, { color: theme.primaryText }]}>+ New trip</Text></Pressable>}
         />
 
-        {loadError ? <Text style={[styles.errorText, themed.errorText]}>{loadError}</Text> : null}
+        {visibleLoadError ? <Text style={[styles.errorText, themed.errorText]}>{visibleLoadError}</Text> : null}
         {loading ? (
           <View style={styles.loading}>
             <ActivityIndicator color={theme.primary} />
