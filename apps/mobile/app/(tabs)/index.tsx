@@ -235,7 +235,7 @@ export default function HomeScreen() {
         </View>
       )}
 
-      <SectionHeading title="Earnings" detail="Started & completed trips" />
+      <SectionHeading title="Earnings" detail="Since first trip recorded" />
       {loading && !summary ? (
         <View style={[styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
           <ActivityIndicator color={theme.primary} />
