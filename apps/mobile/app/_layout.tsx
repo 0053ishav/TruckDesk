@@ -267,6 +267,7 @@ function AuthRootLayoutNav() {
               <Stack.Screen name="truck-profile" options={{ headerShown: false }} />
               <Stack.Screen name="trip-create" options={{ headerShown: false }} />
               <Stack.Screen name="trip-details" options={{ headerShown: false }} />
+              <Stack.Screen name="earnings" options={{ headerShown: false }} />
               <Stack.Screen name="modal" options={{ presentation: "modal" }} />
             </Stack.Protected>
           </Stack>
@@ -407,6 +408,7 @@ function OperationalRootLayoutNav() {
               <Stack.Screen name="truck-profile" options={{ headerShown: false }} />
               <Stack.Screen name="trip-create" options={{ headerShown: false }} />
               <Stack.Screen name="trip-details" options={{ headerShown: false }} />
+              <Stack.Screen name="earnings" options={{ headerShown: false }} />
               <Stack.Screen name="modal" options={{ presentation: "modal" }} />
             </Stack.Protected>
           </Stack>
