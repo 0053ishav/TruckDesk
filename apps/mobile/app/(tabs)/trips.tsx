@@ -269,7 +269,6 @@ export function TripCard({
       setCollectionDate(localDateString());
       setCollectionType('advance');
       setShowCollectionForm(false);
-      // The updated trip summary provides immediate success feedback without a blocking alert.
     } catch (error) {
       showAlert({ title: 'Could not save collection', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
@@ -286,7 +285,6 @@ export function TripCard({
     try {
       await onSaveSettlement(trip.id, amountDuePaise, settlementNote);
       setShowSettlementForm(false);
-      // The updated trip summary provides immediate success feedback without a blocking alert.
     } catch (error) {
       showAlert({ title: 'Could not save driver payment due', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
@@ -308,7 +306,6 @@ export function TripCard({
       setPaymentDate(localDateString());
       setPaymentNote('');
       setShowPaymentForm(false);
-      // The updated trip summary provides immediate success feedback without a blocking alert.
     } catch (error) {
       showAlert({ title: 'Could not record driver payment', message: error instanceof Error ? error.message : 'Please try again.' });
     } finally {
