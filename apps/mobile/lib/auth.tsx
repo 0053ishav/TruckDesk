@@ -78,17 +78,50 @@ export function AuthProvider({ children }: PropsWithChildren) {
         }
       }
 
-      const { data, error } = await getSupabaseClient().from("workspace_members")
+      let { data, error } = await getSupabaseClient().from("workspace_members")
         .select("workspace_id, role").eq("user_id", clerkUserId).limit(1).maybeSingle();
       if (error) throw error;
 
       if (workspaceRequest.current !== requestId) return "stale";
-      const hasWorkspace = Boolean(data);
+
+      // Every authenticated account gets its own owner workspace automatically.
+      // Use the verified Clerk profile for sensible defaults; owners can edit them later.
+      if (!data) {
+        const email = clerkUser?.primaryEmailAddress?.emailAddress?.trim() ?? "";
+        const inferredName = clerkUser?.fullName?.trim()
+          || [clerkUser?.firstName, clerkUser?.lastName].filter(Boolean).join(" ").trim()
+          || email.split("@")[0]?.replace(/[._-]+/g, " ").trim()
+          || "Truck Desk Owner";
+        const displayName = inferredName.slice(0, 120);
+        const workspaceName = `${displayName}'s Transport`.slice(0, 120);
+
+        const { error: bootstrapError } = await supabase.functions.invoke("bootstrap-owner", {
+          body: { displayName, workspaceName },
+        });
+        if (bootstrapError) {
+          throw new Error(await getSupabaseFunctionErrorMessage(
+            bootstrapError,
+            "Truck Desk couldn't create your workspace. Check your connection and try again.",
+          ));
+        }
+
+        if (workspaceRequest.current !== requestId) return "stale";
+        const membership = await supabase.from("workspace_members")
+          .select("workspace_id, role").eq("user_id", clerkUserId).limit(1).maybeSingle();
+        data = membership.data;
+        error = membership.error;
+        if (error) throw error;
+        if (!data) {
+          throw new Error("Your workspace was created, but its owner membership could not be confirmed. Please retry.");
+        }
+      }
+
+      if (workspaceRequest.current !== requestId) return "stale";
       setWorkspaceCheck({
-        userId: clerkUserId, hasWorkspace,
-        workspaceId: data?.workspace_id ?? null, role: data?.role ?? null,
+        userId: clerkUserId, hasWorkspace: true,
+        workspaceId: data.workspace_id, role: data.role,
       });
-      return hasWorkspace ? "ready" : "missing";
+      return "ready";
     } catch (cause) {
       // A Supabase/workspace failure must not erase a valid Clerk session.
       if (workspaceRequest.current !== requestId) return "stale";
@@ -101,7 +134,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       });
       return "error";
     }
-  }, [clerkIsSignedIn, userId]);
+  }, [clerkIsSignedIn, userId, clerkUser]);
 
   useEffect(() => {
     if (!isLoaded || (clerkIsSignedIn && !userId)) return;
