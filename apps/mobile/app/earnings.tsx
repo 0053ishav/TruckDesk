@@ -1,7 +1,6 @@
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useSQLiteContext } from 'expo-sqlite';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useAppTheme } from '@/lib/theme';
@@ -97,11 +96,10 @@ function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
 }
 
 export default function EarningsScreen() {
-  const database = useSQLiteContext();
   const theme = useAppTheme();
   const styles = createStyles(theme);
   const [refreshing, setRefreshing] = useState(false);
-  const query = useCallback(() => getEarningsSummary(database), [database]);
+  const query = useCallback((database: Parameters<typeof getEarningsSummary>[0]) => getEarningsSummary(database), []);
   const { data, loading, error, refresh } = useSQLiteQuery<EarningsCurrencyTotal[]>(query, EARNINGS_TABLES);
 
   const onRefresh = useCallback(async () => {
