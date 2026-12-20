@@ -2139,10 +2139,27 @@ export interface DashboardCurrencyTotal {
   outstandingFreightMinorUnits: number;
 }
 
+export interface EarningsCurrencyTotal {
+  currencyCode: CurrencyCode;
+  tripCount: number;
+  freightRecordedPaise: number;
+  freightCollectedPaise: number;
+  outstandingFreightPaise: number;
+  operatingExpensesPaise: number;
+  driverPaymentDuePaise: number;
+  driverPaidPaise: number;
+  outstandingDriverPaymentPaise: number;
+  estimatedContributionPaise: number;
+  recordedCashPositionPaise: number;
+  tripsWithDriverPaymentRecorded: number;
+  tripsMissingDriverPayment: number;
+}
+
 export interface DashboardSummary {
   profile: TruckDriverProfile | null;
   tripCount: number;
   currencyTotals: DashboardCurrencyTotal[];
+  earningsTotals: EarningsCurrencyTotal[];
   freightRecordedPaise: number;
   expensesRecordedPaise: number;
   outstandingFreightPaise: number;
@@ -2158,7 +2175,7 @@ export interface DashboardSummary {
 export async function getDashboardSummary(
   database: SQLiteDatabase,
 ): Promise<DashboardSummary> {
-  const [profile, tripCountRow, currencyTotals, currentTrip, recentActivity] = await Promise.all([
+  const [profile, tripCountRow, currencyTotals, earningsTotals, currentTrip, recentActivity] = await Promise.all([
     getTruckDriverProfile(database),
     database.getFirstAsync<{ tripCount: number }>('SELECT COUNT(*) AS tripCount FROM trips WHERE deleted_at IS NULL'),
     database.getAllAsync<DashboardCurrencyTotal>(`
@@ -2187,6 +2204,7 @@ export async function getDashboardSummary(
       GROUP BY t.currency_code
       ORDER BY t.currency_code
     `),
+    getEarningsSummary(database),
     database.getFirstAsync<DashboardCurrentTrip>(`
       SELECT
         t.id,
@@ -2309,6 +2327,7 @@ export async function getDashboardSummary(
     profile: profile ?? null,
     tripCount: tripCountRow?.tripCount ?? 0,
     currencyTotals,
+    earningsTotals,
     // Backwards-compatible INR-only fields. Cross-currency dashboards use currencyTotals.
     freightRecordedPaise: inrTotals?.freightRecordedMinorUnits ?? 0,
     expensesRecordedPaise: inrTotals?.expensesRecordedMinorUnits ?? 0,
@@ -2405,4 +2424,80 @@ export async function exportLocalBusinessData(
     source: 'local-device-sqlite',
     data: snapshot.data,
   };
+}
+
+
+/**
+ * All-time operational earnings by currency. Cancelled trips are excluded.
+ * Contribution is included only for trips with a recorded driver-payment obligation;
+ * cash position uses actual collections, expenses, and driver payments.
+ */
+export async function getEarningsSummary(
+  database: SQLiteDatabase,
+): Promise<EarningsCurrencyTotal[]> {
+  return database.getAllAsync<EarningsCurrencyTotal>(`
+    WITH collection_totals AS (
+      SELECT trip_id, SUM(amount_paise) AS total_collected_paise
+      FROM trip_collections
+      WHERE voided_at IS NULL AND deleted_at IS NULL
+      GROUP BY trip_id
+    ),
+    expense_totals AS (
+      SELECT trip_id, SUM(amount_paise) AS total_expenses_paise
+      FROM trip_expenses
+      WHERE voided_at IS NULL AND deleted_at IS NULL
+      GROUP BY trip_id
+    ),
+    payment_totals AS (
+      SELECT
+        s.trip_id,
+        s.amount_due_paise,
+        COALESCE(SUM(p.amount_paise), 0) AS total_paid_paise
+      FROM driver_settlements s
+      LEFT JOIN driver_settlement_payments p
+        ON p.settlement_id = s.id
+        AND p.voided_at IS NULL
+        AND p.deleted_at IS NULL
+      WHERE s.voided_at IS NULL AND s.deleted_at IS NULL
+      GROUP BY s.id
+    ),
+    trip_financials AS (
+      SELECT
+        t.id,
+        t.currency_code,
+        t.agreed_freight_paise,
+        COALESCE(c.total_collected_paise, 0) AS total_collected_paise,
+        COALESCE(e.total_expenses_paise, 0) AS total_expenses_paise,
+        p.amount_due_paise,
+        COALESCE(p.total_paid_paise, 0) AS total_paid_paise
+      FROM trips t
+      LEFT JOIN collection_totals c ON c.trip_id = t.id
+      LEFT JOIN expense_totals e ON e.trip_id = t.id
+      LEFT JOIN payment_totals p ON p.trip_id = t.id
+      WHERE t.deleted_at IS NULL AND t.status != 'cancelled'
+    )
+    SELECT
+      currency_code AS currencyCode,
+      COUNT(*) AS tripCount,
+      SUM(agreed_freight_paise) AS freightRecordedPaise,
+      SUM(total_collected_paise) AS freightCollectedPaise,
+      SUM(MAX(0, agreed_freight_paise - total_collected_paise)) AS outstandingFreightPaise,
+      SUM(total_expenses_paise) AS operatingExpensesPaise,
+      SUM(COALESCE(amount_due_paise, 0)) AS driverPaymentDuePaise,
+      SUM(total_paid_paise) AS driverPaidPaise,
+      SUM(CASE WHEN amount_due_paise IS NULL THEN 0 ELSE MAX(0, amount_due_paise - total_paid_paise) END)
+        AS outstandingDriverPaymentPaise,
+      SUM(CASE WHEN amount_due_paise IS NULL THEN 0
+        ELSE agreed_freight_paise - total_expenses_paise - amount_due_paise END)
+        AS estimatedContributionPaise,
+      SUM(total_collected_paise - total_expenses_paise - total_paid_paise)
+        AS recordedCashPositionPaise,
+      SUM(CASE WHEN amount_due_paise IS NULL THEN 0 ELSE 1 END)
+        AS tripsWithDriverPaymentRecorded,
+      SUM(CASE WHEN amount_due_paise IS NULL THEN 1 ELSE 0 END)
+        AS tripsMissingDriverPayment
+    FROM trip_financials
+    GROUP BY currency_code
+    ORDER BY currency_code
+  `);
 }
