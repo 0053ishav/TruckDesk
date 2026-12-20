@@ -9,6 +9,8 @@ import { TruckDeskMark } from '@/components/brand/TruckDeskMark';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
+import { useAuth } from '@/lib/auth';
+import { getSupabaseClient } from '@/lib/supabase';
 
 import {
   getDashboardSummary,
@@ -98,6 +100,8 @@ export default function HomeScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const syncNow = useWorkspaceSync();
+  const { workspaceId } = useAuth();
+  const [workspaceName, setWorkspaceName] = useState('');
 
   const refresh = useCallback(async () => {
     const result = await getDashboardSummary(database);
@@ -116,6 +120,27 @@ export default function HomeScreen() {
         .finally(() => { if (active) setLoading(false); });
       return () => { active = false; };
     }, [refresh]),
+  );
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      setWorkspaceName('');
+      if (!workspaceId) return () => { active = false; };
+
+      void getSupabaseClient()
+        .from('workspaces')
+        .select('name')
+        .eq('id', workspaceId)
+        .maybeSingle()
+        .then(({ data, error }) => {
+          if (active && !error) setWorkspaceName(data?.name?.trim() ?? '');
+        })
+        .catch(() => {
+          // Keep the neutral Home title if the workspace name cannot be loaded.
+        });
+
+      return () => { active = false; };
+    }, [workspaceId]),
   );
   useDatabaseChangeRefresh(refresh, DASHBOARD_TABLES);
 
@@ -165,7 +190,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
       >
-      <ScreenHeader eyebrow="TRUCK DESK" title="Home" subtitle="OWNER WORKSPACE"
+      <ScreenHeader eyebrow="TRUCK DESK" title={workspaceName || "Home"} subtitle="OWNER WORKSPACE"
         rightContent={<Link href="/truck-profile" asChild><Pressable accessibilityRole="button" accessibilityLabel="Open truck profile" hitSlop={10}><TruckDeskMark size={42} /></Pressable></Link>}
       />
 
