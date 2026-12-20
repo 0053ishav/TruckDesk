@@ -43,13 +43,11 @@ export default function TripDetailsScreen() {
   const tripsQuery = useCallback((db: Parameters<typeof listTrips>[0]) => listTrips(db), []);
   const {
     data: tripsData,
-    loading: tripsLoading,
     error: tripsQueryError,
     refresh: refreshTrips,
   } = useSQLiteQuery(tripsQuery, ['trips', 'drivers']);
   const {
     data: financeData,
-    loading: financeLoading,
     error: financeQueryError,
     refresh: refreshFinance,
   } = useTripFinanceQuery();
@@ -58,7 +56,7 @@ export default function TripDetailsScreen() {
   const expenses = financeData?.expenses ?? [];
   const settlements = financeData?.settlements ?? [];
   const settlementPayments = financeData?.settlementPayments ?? [];
-  const loading = tripsLoading || financeLoading;
+  const loading = tripsData === null || financeData === null;
   const queryError = tripsQueryError || financeQueryError;
   const refreshTrip = useCallback(async () => {
     const [tripResult, financeResult] = await Promise.all([refreshTrips(), refreshFinance()]);
@@ -170,15 +168,15 @@ export default function TripDetailsScreen() {
             <ActivityIndicator color={theme.primary} />
             <Text style={styles.loadingText}>Loading trip details…</Text>
           </View>
-        ) : visibleLoadError ? (
-          <Text style={styles.errorText}>{visibleLoadError}</Text>
         ) : !trip ? (
           <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+            {visibleLoadError ? <Text style={styles.errorText}>{visibleLoadError}</Text> : null}
             <Text style={[styles.emptyTitle, { color: theme.text }]}>Trip not found</Text>
             <Text style={styles.loadingText}>This trip may have been removed or is no longer available.</Text>
           </View>
         ) : (
           <>
+          {visibleLoadError ? <Text style={styles.errorText}>{visibleLoadError}</Text> : null}
           <TripCard
             trip={trip}
             tripNumber={tripNumber}

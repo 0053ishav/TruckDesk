@@ -12,6 +12,7 @@ export function useSQLiteQuery<T>(
   const database = useSQLiteContext();
   const queryRef = useRef(query);
   const requestId = useRef(0);
+  const hasDataRef = useRef(false);
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -22,12 +23,13 @@ export function useSQLiteQuery<T>(
 
   const refresh = useCallback(async (): Promise<T | null> => {
     const currentRequest = ++requestId.current;
-    setLoading(true);
+    if (!hasDataRef.current) setLoading(true);
     setError(null);
 
     try {
       const result = await queryRef.current(database);
       if (requestId.current === currentRequest) {
+        hasDataRef.current = true;
         setData(result);
       }
       return result;
