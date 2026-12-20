@@ -295,8 +295,8 @@ export default function ExpenseFormScreen() {
                 <Text style={styles.fieldLabel}>NOTE · OPTIONAL</Text>
                 <TextInput accessibilityLabel="Optional expense note" value={note} onChangeText={setNote}
                   placeholder="Station, receipt reference, or details" placeholderTextColor={theme.faint}
-                  returnKeyType="done" maxLength={300}
-                  style={[styles.amountInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
+                  returnKeyType="done" maxLength={300} multiline textAlignVertical="top"
+                  style={[styles.noteInput, { backgroundColor: theme.input, borderColor: theme.line, color: theme.text }]} />
               </View>
 
               <View style={[styles.tripContext, { backgroundColor: theme.subtle, borderColor: theme.line }]}>
@@ -357,6 +357,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   currencyPrefix: { fontSize: 12, fontWeight: '900' },
   amountInput: { flex: 1, minHeight: 68, paddingVertical: 8, fontSize: 30, fontWeight: '900' },
   amountHint: { fontSize: 10 },
+  noteInput: { minHeight: 76, borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 12, lineHeight: 18 },
   categoryChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   categoryChoice: { width: '48%', minHeight: 62, flexGrow: 1, borderRadius: 13, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 9, flexDirection: 'row', alignItems: 'center', gap: 7 },
   categoryIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
