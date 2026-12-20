@@ -2,7 +2,6 @@ import { useCallback, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import {
   ActivityIndicator,
-  Modal,
   RefreshControl,
   KeyboardAvoidingView,
   Platform,
@@ -17,6 +16,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { FinancialInfoButton } from '@/components/FinancialInfoButton';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useTripFinanceQuery } from '@/lib/trip-finance-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
@@ -212,7 +212,6 @@ export function TripCard({
     completedNote: { color: theme.faint },
     tripNotes: { color: theme.faint },
   };
-  const [showTripMoneyInfo, setShowTripMoneyInfo] = useState(false);
   const [showCollectionForm, setShowCollectionForm] = useState(false);
   const [collectionAmount, setCollectionAmount] = useState('');
   const [editingCollectionId, setEditingCollectionId] = useState<string | null>(null);
@@ -517,11 +516,34 @@ export function TripCard({
         <View style={[styles.tripEconomicsCard, themed.tripEconomicsCard]}>
           <View style={styles.tripEconomicsHeader}>
             <Text style={[styles.tripEconomicsHeading, themed.tripEconomicsHeading]}>TRIP MONEY SUMMARY</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="How trip money calculations work" hitSlop={8}
-              onPress={() => setShowTripMoneyInfo(true)}
-              style={[styles.tripEconomicsInfoButton, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-              <Text style={[styles.tripEconomicsInfoText, { color: theme.primary }]}>i</Text>
-            </Pressable>
+            <FinancialInfoButton
+              accessibilityLabel="How trip money calculations work"
+              title="Understanding trip money"
+              sections={[
+                {
+                  title: 'Estimated trip contribution',
+                  description: 'What this trip is expected to contribute after its recorded costs and the full agreed driver payment.',
+                  formula: [
+                    { label: 'Agreed freight', tone: 'positive' },
+                    { label: 'Operating expenses', operator: '−', tone: 'cost' },
+                    { label: 'Agreed driver payment', operator: '−', tone: 'cost' },
+                    { label: 'Estimated trip contribution', operator: '=', tone: 'result' },
+                  ],
+                  note: 'Available after an agreed driver payment has been recorded.',
+                },
+                {
+                  title: 'Recorded cash position',
+                  description: 'The money actually received and paid so far. It does not subtract amounts that are still owed.',
+                  formula: [
+                    { label: 'Collections received', tone: 'positive' },
+                    { label: 'Operating expenses', operator: '−', tone: 'cost' },
+                    { label: 'Driver payments made', operator: '−', tone: 'cost' },
+                    { label: 'Recorded cash position', operator: '=', tone: 'result' },
+                  ],
+                },
+              ]}
+              reminder="These are trip-level figures, not net business profit. Vehicle costs, overheads and taxes may be missing. Keep driver allowance separate from the agreed driver payment, and do not record the same payment twice."
+            />
           </View>
           <Text style={[styles.tripEconomicsIntro, themed.tripEconomicsNote]}>A simple breakdown of the freight, money received, trip costs and driver obligation.</Text>
 
@@ -580,49 +602,6 @@ export function TripCard({
       ) : (
         <Text style={[styles.financialError, themed.financialError]}>Trip financial summary unavailable: {financialResult.errors.join(' ')}</Text>
       )}
-      <Modal
-        visible={showTripMoneyInfo}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setShowTripMoneyInfo(false)}
-      >
-        <View style={styles.tripMoneyInfoOverlay}>
-          <View style={[styles.tripMoneyInfoModal, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-            <View style={styles.tripMoneyInfoModalHeader}>
-              <View style={styles.tripMoneyInfoTitleWrap}>
-                <Text style={[styles.tripMoneyInfoTitle, { color: theme.text }]}>Understanding trip money</Text>
-                <Text style={[styles.tripMoneyInfoSubtitle, { color: theme.muted }]}>What each figure means</Text>
-              </View>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close explanation" onPress={() => setShowTripMoneyInfo(false)}
-                style={[styles.tripMoneyInfoClose, { backgroundColor: theme.subtle }]}>
-                <Text style={[styles.tripMoneyInfoCloseText, { color: theme.text }]}>×</Text>
-              </Pressable>
-            </View>
-            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.tripMoneyInfoContent}>
-              <View style={[styles.tripMoneyInfoSection, { backgroundColor: theme.subtle }]}>
-                <Text style={[styles.tripMoneyInfoSectionTitle, { color: theme.primary }]}>1. Estimated trip contribution</Text>
-                <Text style={[styles.tripMoneyInfoBody, { color: theme.text }]}>What the trip is expected to contribute after its recorded operating costs and the full agreed driver payment.</Text>
-                <Text style={[styles.tripMoneyInfoFormula, { color: theme.text }]}>Agreed freight − operating expenses − agreed driver payment</Text>
-                <Text style={[styles.tripMoneyInfoFootnote, { color: theme.muted }]}>Shown only after an agreed driver payment has been recorded.</Text>
-              </View>
-              <View style={[styles.tripMoneyInfoSection, { backgroundColor: theme.subtle }]}>
-                <Text style={[styles.tripMoneyInfoSectionTitle, { color: theme.primary }]}>2. Recorded cash position</Text>
-                <Text style={[styles.tripMoneyInfoBody, { color: theme.text }]}>The money movement recorded so far. It uses payments actually received and paid, not the full amount still owed.</Text>
-                <Text style={[styles.tripMoneyInfoFormula, { color: theme.text }]}>Collections received − operating expenses − driver payments made</Text>
-              </View>
-              <View style={[styles.tripMoneyInfoSection, { backgroundColor: theme.subtle }]}>
-                <Text style={[styles.tripMoneyInfoSectionTitle, { color: theme.warning }]}>Important to remember</Text>
-                <Text style={[styles.tripMoneyInfoBody, { color: theme.text }]}>These are trip-level operating figures, not net business profit. They do not include every vehicle cost, business overhead or tax.</Text>
-                <Text style={[styles.tripMoneyInfoBody, { color: theme.text }]}>If driver allowance is already entered as an expense, keep it separate from the agreed driver trip payment. Do not record the same payment twice.</Text>
-              </View>
-            </ScrollView>
-            <Pressable accessibilityRole="button" onPress={() => setShowTripMoneyInfo(false)}
-              style={[styles.tripMoneyInfoDone, { backgroundColor: theme.primary }]}>
-              <Text style={[styles.tripMoneyInfoDoneText, { color: theme.primaryText }]}>Got it</Text>
-            </Pressable>
-          </View>
-        </View>
-      </Modal>
       <View style={[styles.settlementCard, themed.settlementCard]}>
         <View style={styles.settlementHeader}>
           <View style={styles.settlementHeaderText}>
@@ -1088,24 +1067,6 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   settledNote: { color: theme.success, fontSize: 10, fontWeight: '800' },
   tripEconomicsCard: { backgroundColor: theme.subtle, borderWidth: 1, borderColor: theme.line, borderRadius: 12, padding: 12, gap: 9 },
   tripEconomicsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  tripEconomicsInfoButton: { width: 30, height: 30, flexGrow: 0, flexShrink: 0, alignSelf: 'flex-end', borderRadius: 15, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  tripEconomicsInfoText: { fontSize: 15, fontWeight: '900' },
-  tripMoneyInfoOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.48)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  tripMoneyInfoModal: { width: '100%', maxWidth: 440, maxHeight: '82%', borderRadius: 20, borderWidth: 1, padding: 18, gap: 14 },
-  tripMoneyInfoModalHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  tripMoneyInfoTitleWrap: { flex: 1, gap: 3 },
-  tripMoneyInfoTitle: { fontSize: 18, fontWeight: '900' },
-  tripMoneyInfoSubtitle: { fontSize: 12 },
-  tripMoneyInfoClose: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  tripMoneyInfoCloseText: { fontSize: 22, lineHeight: 25 },
-  tripMoneyInfoContent: { gap: 10, paddingBottom: 2 },
-  tripMoneyInfoSection: { borderRadius: 13, padding: 13, gap: 7 },
-  tripMoneyInfoSectionTitle: { fontSize: 12, fontWeight: '900' },
-  tripMoneyInfoBody: { fontSize: 12, lineHeight: 18 },
-  tripMoneyInfoFormula: { fontSize: 12, lineHeight: 18, fontWeight: '900' },
-  tripMoneyInfoFootnote: { fontSize: 11, lineHeight: 16 },
-  tripMoneyInfoDone: { minHeight: 46, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16 },
-  tripMoneyInfoDoneText: { fontSize: 13, fontWeight: '900' },
   tripEconomicsHeading: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   tripEconomicsSubheading: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.7, marginTop: 3 },
   tripEconomicsIntro: { color: theme.muted, fontSize: 10, lineHeight: 15 },
