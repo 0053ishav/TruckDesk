@@ -40,11 +40,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
   const [workspaceCheck, setWorkspaceCheck] = useState<WorkspaceCheck | null>(null);
   const [workspaceErrorState, setWorkspaceErrorState] = useState<{ userId: string; message: string } | null>(null);
   const workspaceRequest = useRef(0);
-  // Clerk may replace its user object while hydrating the signed-in session.
-  // Keep the latest profile details without changing refreshWorkspace identity.
-  const clerkUserRef = useRef(clerkUser);
-  clerkUserRef.current = clerkUser;
-
   useEffect(() => {
     setSupabaseAccessTokenProvider(() => getToken());
     return () => setSupabaseAccessTokenProvider(null);
@@ -143,8 +138,6 @@ export function AuthProvider({ children }: PropsWithChildren) {
     if (!isLoaded || (clerkIsSignedIn && !userId)) return;
     if (!clerkIsSignedIn) {
       workspaceRequest.current += 1;
-      setWorkspaceCheck(null);
-      setWorkspaceErrorState(null);
       return;
     }
 
@@ -160,6 +153,10 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }, [isLoaded, clerkIsSignedIn, userId, refreshWorkspace]);
 
   const signOut = useCallback(async () => {
+    // Clear account-scoped workspace state as part of the explicit sign-out action.
+    setWorkspaceCheck(null);
+    setWorkspaceErrorState(null);
+    workspaceRequest.current += 1;
     // Remove the persisted worker identity before ending the Clerk session.
     // Even if Android wakes the worker immediately afterwards, it has no
     // account/workspace context to sync.
