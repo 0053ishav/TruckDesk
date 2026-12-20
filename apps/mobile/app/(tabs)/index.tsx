@@ -235,7 +235,7 @@ export default function HomeScreen() {
         </View>
       )}
 
-      <SectionHeading title="Earnings" detail="Since first trip recorded" />
+      <SectionHeading title="Fleet earnings" detail="All trucks · since first trip recorded" />
       {loading && !summary ? (
         <View style={[styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
           <ActivityIndicator color={theme.primary} />
@@ -268,7 +268,7 @@ export default function HomeScreen() {
               </View>
             ))}
             <View style={[styles.earningsFooter, { borderTopColor: theme.line }]}>
-              <Text style={[styles.earningsFooterText, { color: theme.primary }]}>View earnings breakdown</Text>
+              <Text style={[styles.earningsFooterText, { color: theme.primary }]}>View fleet financial dashboard</Text>
               <Text style={[styles.earningsFooterArrow, { color: theme.primary }]}>→</Text>
             </View>
           </Pressable>
