@@ -1,6 +1,6 @@
 import { useCallback, useState, type ComponentProps } from 'react';
 import { router } from 'expo-router';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
@@ -8,6 +8,7 @@ import { getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
 import { usePreferences } from '@/lib/preferences';
 import { useWorkspace } from '@/lib/workspace';
+import { useWorkspaceSync } from '@/lib/workspace-sync';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useAppTheme } from '@/lib/theme';
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from '@truck-desk/domain';
@@ -19,56 +20,64 @@ type ProfileSummary = {
   driverPhone: string | null;
 };
 
+function SectionTitle({ children }: { children: string }) {
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
+  return <Text style={styles.groupTitle}>{children}</Text>;
+}
+
 function SettingsRow({
   icon,
   title,
   description,
   value,
-  darkMode = false,
+  onPress,
 }: {
   icon: ComponentProps<typeof SymbolView>['name'];
   title: string;
   description: string;
   value?: string;
-  darkMode?: boolean;
+  onPress?: () => void;
 }) {
   const theme = useAppTheme();
   const styles = createStyles(theme);
-  return (
-    <View style={styles.settingsRow}>
-      <View style={styles.rowIcon}>
-        <SymbolView name={icon} tintColor={theme.primary} size={19} />
-      </View>
+  const content = (
+    <>
+      <View style={styles.rowIcon}><SymbolView name={icon} tintColor={theme.primary} size={19} /></View>
       <View style={styles.rowContent}>
-        <Text style={[styles.rowTitle, darkMode && styles.darkText]}>{title}</Text>
-        <Text style={[styles.rowDescription, darkMode && styles.darkMuted]}>{description}</Text>
+        <Text style={styles.rowTitle}>{title}</Text>
+        <Text style={styles.rowDescription}>{description}</Text>
       </View>
-      {value ? <Text style={[styles.rowValue, darkMode && styles.darkMuted]}>{value}</Text> : null}
-    </View>
+      {value ? <Text style={styles.rowValue}>{value}</Text> : null}
+      {onPress ? <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.muted} size={17} /> : null}
+    </>
   );
+  return onPress ? (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.settingsRow, pressed && styles.pressed]}>{content}</Pressable>
+  ) : <View style={styles.settingsRow}>{content}</View>;
 }
 
-
-function PreferenceChoices({ title, description, selected, options, onSelect, darkMode = false }: {
+function PreferenceChoices({ title, description, selected, options, onSelect, disabled = false }: {
   title: string;
   description: string;
   selected: string;
   options: readonly { label: string; value: string }[];
   onSelect: (value: string) => void;
-  darkMode?: boolean;
+  disabled?: boolean;
 }) {
   const theme = useAppTheme();
   const styles = createStyles(theme);
   return (
     <View style={styles.preferenceBlock}>
-      <Text style={[styles.rowTitle, darkMode && styles.darkText]}>{title}</Text>
-      <Text style={[styles.rowDescription, darkMode && styles.darkMuted]}>{description}</Text>
+      <Text style={styles.rowTitle}>{title}</Text>
+      <Text style={styles.rowDescription}>{description}</Text>
       <View style={styles.preferenceOptions}>
         {options.map((option) => (
-          <Pressable key={option.value} accessibilityRole="button" accessibilityState={{ selected: selected === option.value }}
+          <Pressable key={option.value} disabled={disabled} accessibilityRole="button"
+            accessibilityState={{ selected: selected === option.value, disabled }}
             onPress={() => onSelect(option.value)}
-            style={[styles.preferenceOption, selected === option.value && styles.preferenceOptionSelected]}>
-            <Text style={[styles.preferenceOptionText, darkMode && styles.darkMuted, selected === option.value && styles.preferenceOptionTextSelected]}>{option.label}</Text>
+            style={[styles.preferenceOption, selected === option.value && styles.preferenceOptionSelected, disabled && styles.disabled]}>
+            <Text style={[styles.preferenceOptionText, selected === option.value && styles.preferenceOptionTextSelected]}>{option.label}</Text>
           </Pressable>
         ))}
       </View>
@@ -76,20 +85,70 @@ function PreferenceChoices({ title, description, selected, options, onSelect, da
   );
 }
 
-export default function TruckScreen() {
+function WorkspaceNameEditor({ workspaceId, workspaceName, onSave }: {
+  workspaceId: string;
+  workspaceName: string;
+  onSave: (name: string) => Promise<void>;
+}) {
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
+  const [draft, setDraft] = useState(workspaceName);
+  const [saving, setSaving] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [failed, setFailed] = useState(false);
+  const dirty = draft.trim() !== workspaceName;
+  const save = async () => {
+    if (!dirty || saving) return;
+    setSaving(true);
+    setFeedback('');
+    try {
+      await onSave(draft);
+      setFeedback('Workspace name saved.');
+      setFailed(false);
+    } catch (error) {
+      setFeedback(error instanceof Error ? error.message : 'Could not save workspace name.');
+      setFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  };
+  return (
+    <View style={styles.workspaceEditor} key={workspaceId}>
+      <Text style={styles.fieldLabel}>WORKSPACE NAME</Text>
+      <TextInput value={draft} onChangeText={setDraft} editable={!saving}
+        accessibilityLabel="Workspace name" placeholder="Enter workspace name"
+        placeholderTextColor={theme.faint} maxLength={120} returnKeyType="done"
+        onSubmitEditing={() => { void save(); }}
+        style={styles.textInput} />
+      <View style={styles.saveRow}>
+        <Text style={[styles.feedback, failed && styles.errorText]}>{feedback || 'Visible to workspace members.'}</Text>
+        <Pressable accessibilityRole="button" disabled={!dirty || saving}
+          onPress={() => { void save(); }}
+          style={[styles.smallButton, (!dirty || saving) && styles.disabled]}>
+          {saving ? <ActivityIndicator size="small" color={theme.primaryText} /> : <Text style={styles.smallButtonText}>Save</Text>}
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+export default function SettingsScreen() {
   const { session, signOut, isWorkspaceOwner } = useAuth();
   const preferences = usePreferences();
   const workspace = useWorkspace();
   const theme = useAppTheme();
-  const darkMode = theme.isDark;
   const styles = createStyles(theme);
+  const syncNow = useWorkspaceSync();
   const [signOutError, setSignOutError] = useState('');
-  const profileQuery = useCallback((database: Parameters<typeof getTruckDriverProfile>[0]) => (
-    getTruckDriverProfile(database)
-  ), []);
-  const { data: savedProfile, loading } = useSQLiteQuery(
-    profileQuery,
-    ['trucks', 'drivers', 'truck_driver_assignments'],
+  const [preferenceFeedback, setPreferenceFeedback] = useState('');
+  const [preferenceFailed, setPreferenceFailed] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncFeedback, setSyncFeedback] = useState('');
+  const [syncFailed, setSyncFailed] = useState(false);
+
+  const profileQuery = useCallback((database: Parameters<typeof getTruckDriverProfile>[0]) => getTruckDriverProfile(database), []);
+  const { data: savedProfile, loading: profileLoading } = useSQLiteQuery(
+    profileQuery, ['trucks', 'drivers', 'truck_driver_assignments'],
   );
   const profile: ProfileSummary | null = savedProfile ? {
     registrationNumber: savedProfile.registrationNumber,
@@ -98,111 +157,160 @@ export default function TruckScreen() {
     driverPhone: savedProfile.driverPhone,
   } : null;
 
+  const saveTheme = async (value: string) => {
+    setPreferenceFeedback('');
+    try {
+      await preferences.setTheme(value as 'light' | 'dark' | 'system');
+      setPreferenceFeedback('Appearance preference saved.');
+      setPreferenceFailed(false);
+    } catch {
+      setPreferenceFeedback('Could not fully save this preference. Check your connection and try again.');
+      setPreferenceFailed(true);
+    }
+  };
+  const saveCurrency = async (value: string) => {
+    setPreferenceFeedback('');
+    try {
+      await workspace.updateWorkspace({ businessCurrency: value as CurrencyCode });
+      setPreferenceFeedback('Default trip currency saved for this workspace.');
+      setPreferenceFailed(false);
+    } catch (error) {
+      setPreferenceFeedback(error instanceof Error ? error.message : 'Could not save the workspace currency.');
+      setPreferenceFailed(true);
+    }
+  };
+  const saveWorkspaceName = async (name: string) => {
+    await workspace.updateWorkspace({ name });
+  };
+  const runSync = async () => {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncFeedback('');
+    try {
+      const result = await syncNow();
+      setSyncFeedback(result.pendingUploads > 0
+        ? `Sync finished with ${result.pendingUploads} upload(s) still pending.`
+        : `Sync complete · ${result.downloaded} received · ${result.applied} applied.`);
+      setSyncFailed(result.pendingUploads > 0);
+    } catch (error) {
+      setSyncFeedback(error instanceof Error ? error.message : 'Cloud sync could not be completed.');
+      setSyncFailed(true);
+    } finally {
+      setSyncing(false);
+    }
+  };
+
   return (
-    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
+    <SafeAreaView edges={['top']} style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-        <ScreenHeader eyebrow="TRUCK DESK" title="Settings" subtitle="Manage your vehicle, driver and app information from one place." />
+        <ScreenHeader eyebrow="TRUCK DESK" title="Settings" subtitle="Your workspace, vehicle, preferences and account." />
 
-
-      <View style={[styles.section, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-        <View style={styles.sectionHeading}>
-          <View style={styles.sectionIcon}>
-            <SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={22} />
+        <View style={styles.group}>
+          <SectionTitle>WORKSPACE</SectionTitle>
+          <View style={styles.workspaceHeading}>
+            <View style={styles.largeIcon}><SymbolView name={{ ios: 'building.2.fill', android: 'business', web: 'business' }} tintColor={theme.primary} size={21} /></View>
+            <View style={styles.rowContent}>
+              <Text style={styles.workspaceName}>{workspace.workspace?.name || 'Loading workspace…'}</Text>
+              <Text style={styles.rowDescription}>{isWorkspaceOwner ? 'Owner workspace' : 'Workspace member'} · Shared business settings</Text>
+            </View>
           </View>
-          <View style={styles.sectionHeadingText}>
-            <Text style={[styles.sectionTitle, darkMode && styles.darkText]}>Truck & driver profile</Text>
-            <Text style={[styles.sectionSubtitle, darkMode && styles.darkMuted]}>Vehicle identity and assigned driver</Text>
-          </View>
-          <View style={[styles.statusTag, profile ? styles.savedTag : styles.setupTag]}>
-            <Text style={[styles.statusTagText, profile ? styles.savedTagText : styles.setupTagText]}>
-              {loading ? '…' : profile ? 'SAVED' : 'SETUP'}
-            </Text>
-          </View>
+          {workspace.isLoading && !workspace.workspace ? <ActivityIndicator color={theme.primary} /> : null}
+          {workspace.error ? <Text style={styles.errorText}>{workspace.error}</Text> : null}
+          {workspace.workspace && isWorkspaceOwner ? (
+            <WorkspaceNameEditor key={workspace.workspace.id + workspace.workspace.name}
+              workspaceId={workspace.workspace.id} workspaceName={workspace.workspace.name} onSave={saveWorkspaceName} />
+          ) : null}
+          <PreferenceChoices title="Default currency for new trips"
+            description={isWorkspaceOwner ? 'New trips use this default. You can choose another currency on an individual trip.' : 'Only the workspace owner can change this default.'}
+            selected={workspace.businessCurrency}
+            options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
+            disabled={!isWorkspaceOwner || workspace.isLoading}
+            onSelect={(value) => { void saveCurrency(value); }} />
+          <Text style={styles.aboutNote}>Each trip keeps its own currency. Truck Desk does not convert or combine different currencies.</Text>
+          {preferenceFeedback ? <Text style={[styles.feedback, preferenceFailed && styles.errorText]}>{preferenceFeedback}</Text> : null}
         </View>
 
-        {loading ? (
-          <View style={styles.loading}><ActivityIndicator color={theme.primary} /><Text style={[styles.loadingText, darkMode && styles.darkMuted]}>Loading profile…</Text></View>
-        ) : profile ? (
-          <View style={[styles.profileSummary, darkMode && styles.darkSubtle]}>
-            <View style={styles.registrationRow}>
-              <Text style={[styles.profileRegistration, darkMode && styles.darkText]}>{profile.registrationNumber}</Text>
-              <SymbolView name={{ ios: 'checkmark.seal.fill', android: 'verified', web: 'verified' }} tintColor={theme.success} size={17} />
+        <View style={styles.group}>
+          <SectionTitle>VEHICLE</SectionTitle>
+          <View style={styles.vehicleHeading}>
+            <View style={styles.largeIcon}><SymbolView name={{ ios: 'truck.box.fill', android: 'local_shipping', web: 'local_shipping' }} tintColor={theme.primary} size={22} /></View>
+            <View style={styles.rowContent}>
+              <Text style={styles.rowTitle}>Truck & driver profile</Text>
+              <Text style={styles.rowDescription}>Vehicle identity and assigned driver</Text>
             </View>
-            {profile.nickname ? <Text style={[styles.profileNickname, darkMode && styles.darkMuted]}>{profile.nickname}</Text> : null}
-            <View style={styles.profileDivider} />
-            <Text style={[styles.profileMetaLabel, darkMode && styles.darkMuted]}>ASSIGNED DRIVER</Text>
-            <Text style={[styles.profileDriver, darkMode && styles.darkText]}>{profile.driverName || 'Driver not set'}</Text>
-            {profile.driverPhone ? <Text style={[styles.profilePhone, darkMode && styles.darkMuted]}>{profile.driverPhone}</Text> : null}
+            <View style={[styles.statusTag, profile ? styles.savedTag : styles.setupTag]}>
+              <Text style={[styles.statusTagText, profile ? styles.savedTagText : styles.setupTagText]}>{profileLoading ? '…' : profile ? 'SAVED' : 'SETUP'}</Text>
+            </View>
           </View>
-        ) : (
-          <View style={[styles.emptyProfile, darkMode && styles.darkSubtle]}>
-            <Text style={[styles.rowDescription, darkMode && styles.darkMuted]}>Add your truck registration and assigned driver to get started.</Text>
+          {profileLoading ? (
+            <View style={styles.loading}><ActivityIndicator color={theme.primary} /><Text style={styles.rowDescription}>Loading profile…</Text></View>
+          ) : profile ? (
+            <View style={styles.profileSummary}>
+              <Text style={styles.profileRegistration}>{profile.registrationNumber}</Text>
+              {profile.nickname ? <Text style={styles.rowDescription}>{profile.nickname}</Text> : null}
+              <View style={styles.profileDivider} />
+              <Text style={styles.fieldLabel}>ASSIGNED DRIVER</Text>
+              <Text style={styles.rowTitle}>{profile.driverName || 'Driver not set'}</Text>
+              {profile.driverPhone ? <Text style={styles.rowDescription}>{profile.driverPhone}</Text> : null}
+            </View>
+          ) : (
+            <Text style={styles.rowDescription}>Add your truck registration and assigned driver to get started.</Text>
+          )}
+          <Pressable accessibilityRole="button" onPress={() => router.push('/truck-profile')} style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}>
+            <Text style={styles.primaryButtonText}>{profile ? 'Edit truck & driver profile' : 'Set up truck & driver'}</Text>
+            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.primaryText} size={17} />
+          </Pressable>
+          <View style={styles.divider} />
+          <SettingsRow icon={{ ios: 'doc.text', android: 'description', web: 'description' }} title="Documents & compliance" description="RC, insurance, fitness, permit and PUC records" value="COMING LATER" />
+          <SettingsRow icon={{ ios: 'wrench.and.screwdriver', android: 'build', web: 'build' }} title="Maintenance" description="Service history, costs and reminders" value="COMING LATER" />
+        </View>
+
+        <View style={styles.group}>
+          <SectionTitle>APP PREFERENCES</SectionTitle>
+          <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting."
+            selected={preferences.theme}
+            options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
+            onSelect={(value) => { void saveTheme(value); }} />
+          {preferenceFeedback ? <Text style={[styles.feedback, preferenceFailed && styles.errorText]}>{preferenceFeedback}</Text> : null}
+        </View>
+
+        <View style={styles.group}>
+          <SectionTitle>DATA & SYNC</SectionTitle>
+          {isWorkspaceOwner ? (
+            <SettingsRow icon={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }} title="Deleted Items" description="Restore trips and financial records you deleted" onPress={() => router.push('/deleted-items')} />
+          ) : null}
+          <View style={styles.syncRow}>
+            <View style={styles.rowIcon}><SymbolView name={{ ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }} tintColor={theme.primary} size={20} /></View>
+            <View style={styles.rowContent}>
+              <Text style={styles.rowTitle}>Cloud sync</Text>
+              <Text style={styles.rowDescription}>Manually check this device against your workspace.</Text>
+            </View>
+            <Pressable accessibilityRole="button" disabled={syncing} onPress={() => { void runSync(); }} style={[styles.smallButton, syncing && styles.disabled]}>
+              {syncing ? <ActivityIndicator size="small" color={theme.primaryText} /> : <Text style={styles.smallButtonText}>Sync now</Text>}
+            </Pressable>
           </View>
-        )}
+          {syncFeedback ? <Text style={[styles.feedback, syncFailed && styles.errorText]}>{syncFeedback}</Text> : null}
+          <Text style={styles.aboutNote}>Your records remain stored on this device. Sync requires a verified workspace connection.</Text>
+        </View>
 
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/truck-profile')}
-          style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-        >
-          <SymbolView name={{ ios: 'arrow.up.right.square', android: 'open_in_new', web: 'open_in_new' }} tintColor={theme.primaryText} size={16} />
-          <Text style={styles.primaryButtonText}>{profile ? 'Open truck profile' : 'Add truck profile'}</Text>
-          <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.primaryText} size={16} />
-        </Pressable>
-      </View>
-
-      <View style={[styles.settingsGroup, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-        <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>PREFERENCES</Text>
-        <PreferenceChoices title="Appearance" description="Choose light, dark or follow your device setting." selected={preferences.theme} darkMode={darkMode}
-          options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
-          onSelect={(value) => { void preferences.setTheme(value as 'light' | 'dark' | 'system').catch((error: unknown) => console.warn('Could not save appearance preference:', error)); }} />
-        <PreferenceChoices title="Default currency for new trips" description={isWorkspaceOwner ? "New trips start with this currency. You can choose another currency on each trip." : "Only the workspace owner can change this default."} selected={workspace.businessCurrency} darkMode={darkMode}
-          options={SUPPORTED_CURRENCIES.map((currency) => ({ label: currency, value: currency }))}
-          onSelect={(value) => { if (isWorkspaceOwner) void workspace.updateWorkspace({ businessCurrency: value as CurrencyCode }).catch((error: unknown) => console.warn('Could not save business currency:', error)); }} />
-        <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Each trip keeps its own currency. Freight, collections, expenses and driver settlement entries use that trip currency. Truck Desk does not convert or combine different currencies.</Text>
-      </View>
-
-      <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
-        <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>VEHICLE MANAGEMENT</Text>
-        <SettingsRow icon={{ ios: 'doc.text', android: 'description', web: 'description' }} title="Documents & compliance" description="RC, insurance, fitness, permit and PUC records" value="PLANNED" darkMode={darkMode} />
-        <SettingsRow icon={{ ios: 'wrench.and.screwdriver', android: 'build', web: 'build' }} title="Maintenance" description="Service history, costs and next service reminders" value="PLANNED" darkMode={darkMode} />
-      </View>
-
-      {isWorkspaceOwner ? (
-        <Pressable accessibilityRole="button" onPress={() => router.push('/deleted-items')}
-          style={[styles.settingsGroup, { backgroundColor: theme.surface, borderColor: theme.line, paddingVertical: 15, flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
-          <View style={styles.rowIcon}><SymbolView name={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }} tintColor={theme.primary} size={20} /></View>
-          <View style={styles.rowContent}>
-            <Text style={[styles.rowTitle, darkMode && styles.darkText]}>Deleted Items</Text>
-            <Text style={[styles.rowDescription, darkMode && styles.darkMuted]}>Restore trips and financial records you deleted</Text>
-          </View>
-          <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} tintColor={theme.muted} size={17} />
-        </Pressable>
-      ) : null}
-
-      <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
-        <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>ACCOUNT</Text>
-        <Text style={[styles.accountEmail, darkMode && styles.darkText]}>{session?.user.email ?? 'Signed-in owner'}</Text>
-        {signOutError ? <Text style={styles.errorText}>{signOutError}</Text> : null}
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => {
+        <View style={styles.group}>
+          <SectionTitle>ACCOUNT</SectionTitle>
+          <SettingsRow icon={{ ios: 'person.crop.circle', android: 'account_circle', web: 'account_circle' }} title="Signed in as" description={session?.user.email ?? 'Signed-in account'} />
+          {signOutError ? <Text style={styles.errorText}>{signOutError}</Text> : null}
+          <Pressable accessibilityRole="button" onPress={() => {
             setSignOutError('');
-            void signOut().catch((error: unknown) => {
-              setSignOutError(error instanceof Error ? error.message : 'Could not sign out.');
-            });
-          }}
-          style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}
-        >
-          <Text style={styles.signOutButtonText}>Sign out of Truck Desk</Text>
-        </Pressable>
-      </View>
+            void signOut().catch((error: unknown) => setSignOutError(error instanceof Error ? error.message : 'Could not sign out.'));
+          }} style={({ pressed }) => [styles.signOutButton, pressed && styles.pressed]}>
+            <Text style={styles.signOutButtonText}>Sign out of Truck Desk</Text>
+          </Pressable>
+        </View>
 
-      <View style={[styles.settingsGroup, darkMode && styles.darkCard]}>
-        <Text style={[styles.groupTitle, darkMode && styles.darkMuted]}>ABOUT</Text>
-        <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" darkMode={darkMode} />
-        <Text style={[styles.aboutNote, darkMode && styles.darkMuted]}>Built for owner-operated transport businesses. Financial figures are based on information entered by the owner and are not audited accounts or official compliance status.</Text>
-      </View>
+        <View style={styles.group}>
+          <SectionTitle>ABOUT TRUCK DESK</SectionTitle>
+          <SettingsRow icon={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} title="Truck Desk" description="Truck operations and trip finance records" value="MVP" />
+          <Text style={styles.aboutNote}>Financial figures are based on information entered by the owner. They are not audited accounts or official compliance status.</Text>
+          <Text style={styles.aboutNote}>Documents, maintenance, language selection and in-app support are not available yet.</Text>
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -210,60 +318,50 @@ export default function TruckScreen() {
 
 function createStyles(theme: ReturnType<typeof useAppTheme>) {
   return StyleSheet.create({
-  screen: { flex: 1, backgroundColor: theme.page },
-  darkScreen: { backgroundColor: theme.page },
-  darkCard: { backgroundColor: theme.surface, borderColor: theme.line },
-  darkSubtle: { backgroundColor: theme.subtle },
-  darkText: { color: theme.text },
-  darkMuted: { color: theme.muted },
-  content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 14 },
-  eyebrow: { color: theme.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  title: { color: theme.heading, fontSize: 28, fontWeight: '800', letterSpacing: -0.6 },
-  subtitle: { color: theme.muted, fontSize: 13, lineHeight: 20, marginBottom: 2 },
-  errorText: { color: theme.danger, fontSize: 12, lineHeight: 18 },
-  section: { backgroundColor: theme.surface, borderRadius: 17, borderWidth: 1, borderColor: theme.line, padding: 15, gap: 13 },
-  sectionHeading: { flexDirection: 'row', alignItems: 'center', gap: 11 },
-  sectionIcon: { width: 40, height: 40, borderRadius: 12, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
-  sectionHeadingText: { flex: 1, gap: 3 },
-  sectionTitle: { color: theme.text, fontSize: 14, fontWeight: '900' },
-  sectionSubtitle: { color: theme.muted, fontSize: 10 },
-  statusTag: { borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5 },
-  savedTag: { backgroundColor: theme.subtle },
-  setupTag: { backgroundColor: theme.subtle },
-  statusTagText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
-  savedTagText: { color: theme.success },
-  setupTagText: { color: theme.warning },
-  loading: { minHeight: 66, alignItems: 'center', justifyContent: 'center', gap: 7 },
-  loadingText: { color: theme.muted, fontSize: 11 },
-  profileSummary: { backgroundColor: theme.subtle, borderRadius: 12, padding: 13, gap: 4 },
-  registrationRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  profileRegistration: { color: theme.heading, fontSize: 18, fontWeight: '900', letterSpacing: 0.3 },
-  profileNickname: { color: theme.muted, fontSize: 11 },
-  profileDivider: { height: 1, backgroundColor: theme.line, marginVertical: 7 },
-  profileMetaLabel: { color: theme.faint, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
-  profileDriver: { color: theme.text, fontSize: 13, fontWeight: '800' },
-  profilePhone: { color: theme.muted, fontSize: 10 },
-  emptyProfile: { backgroundColor: theme.subtle, borderRadius: 12, padding: 13 },
-  rowDescription: { color: theme.muted, fontSize: 10, lineHeight: 15 },
-  primaryButton: { minHeight: 47, backgroundColor: theme.primary, borderRadius: 11, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9 },
-  primaryButtonText: { color: theme.primaryText, fontSize: 11, fontWeight: '900', flex: 1 },
-  pressed: { opacity: 0.78 },
-  settingsGroup: { backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.line, paddingHorizontal: 14, paddingVertical: 12, gap: 0 },
-  groupTitle: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginBottom: 5 },
-  settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 64, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.line },
-  preferenceBlock: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: theme.line, gap: 6 },
-  preferenceOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 5 },
-  preferenceOption: { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.subtle, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 8 },
-  preferenceOptionSelected: { borderColor: theme.primary, backgroundColor: theme.subtle },
-  preferenceOptionText: { color: theme.muted, fontSize: 10, fontWeight: '800' },
-  preferenceOptionTextSelected: { color: theme.primary },
-  rowIcon: { width: 30, alignItems: 'center' },
-  rowContent: { flex: 1, gap: 3 },
-  rowTitle: { color: theme.text, fontSize: 12, fontWeight: '800' },
-  rowValue: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
-  aboutNote: { color: theme.muted, fontSize: 10, lineHeight: 16, paddingTop: 9 },
-  accountEmail: { color: theme.text, fontSize: 12, fontWeight: '700', paddingVertical: 10 },
-  signOutButton: { minHeight: 44, borderWidth: 1, borderColor: theme.danger, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 3 },
-  signOutButtonText: { color: theme.danger, fontSize: 11, fontWeight: '900' },
+    screen: { flex: 1, backgroundColor: theme.page },
+    content: { padding: 20, paddingTop: 24, paddingBottom: 36, gap: 14 },
+    group: { backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.line, paddingHorizontal: 15, paddingVertical: 13 },
+    groupTitle: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 1.2, marginBottom: 12 },
+    workspaceHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingBottom: 13 },
+    vehicleHeading: { flexDirection: 'row', alignItems: 'center', gap: 11, paddingBottom: 12 },
+    largeIcon: { width: 42, height: 42, borderRadius: 12, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
+    workspaceName: { color: theme.heading, fontSize: 15, fontWeight: '900' },
+    rowIcon: { width: 30, alignItems: 'center' },
+    rowContent: { flex: 1, gap: 3 },
+    rowTitle: { color: theme.text, fontSize: 12, fontWeight: '800' },
+    rowDescription: { color: theme.muted, fontSize: 10, lineHeight: 15 },
+    rowValue: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.4 },
+    settingsRow: { flexDirection: 'row', alignItems: 'center', gap: 11, minHeight: 60, paddingVertical: 9, borderBottomWidth: 1, borderBottomColor: theme.line },
+    preferenceBlock: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: theme.line, gap: 6 },
+    preferenceOptions: { flexDirection: 'row', flexWrap: 'wrap', gap: 7, paddingTop: 5 },
+    preferenceOption: { borderWidth: 1, borderColor: theme.line, backgroundColor: theme.subtle, borderRadius: 9, paddingHorizontal: 11, paddingVertical: 9 },
+    preferenceOptionSelected: { borderColor: theme.primary },
+    preferenceOptionText: { color: theme.muted, fontSize: 10, fontWeight: '800' },
+    preferenceOptionTextSelected: { color: theme.primary },
+    disabled: { opacity: 0.5 },
+    workspaceEditor: { gap: 7, paddingVertical: 11, borderTopWidth: 1, borderTopColor: theme.line },
+    fieldLabel: { color: theme.faint, fontSize: 8, fontWeight: '900', letterSpacing: 0.8 },
+    textInput: { minHeight: 43, borderWidth: 1, borderColor: theme.line, borderRadius: 9, paddingHorizontal: 11, color: theme.text, backgroundColor: theme.page, fontSize: 12 },
+    saveRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    feedback: { flex: 1, color: theme.success, fontSize: 10, lineHeight: 15 },
+    errorText: { color: theme.danger, fontSize: 10, lineHeight: 15 },
+    smallButton: { minWidth: 66, minHeight: 34, borderRadius: 8, backgroundColor: theme.primary, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 11 },
+    smallButtonText: { color: theme.primaryText, fontSize: 10, fontWeight: '900' },
+    aboutNote: { color: theme.muted, fontSize: 10, lineHeight: 16, paddingTop: 8 },
+    statusTag: { borderRadius: 7, paddingHorizontal: 8, paddingVertical: 5, backgroundColor: theme.subtle },
+    statusTagText: { fontSize: 8, fontWeight: '900', letterSpacing: 0.4 },
+    savedTagText: { color: theme.success },
+    setupTagText: { color: theme.warning },
+    loading: { minHeight: 58, alignItems: 'center', justifyContent: 'center', gap: 7 },
+    profileSummary: { backgroundColor: theme.subtle, borderRadius: 11, padding: 12, gap: 5, marginBottom: 11 },
+    profileRegistration: { color: theme.heading, fontSize: 17, fontWeight: '900', letterSpacing: 0.3 },
+    profileDivider: { height: 1, backgroundColor: theme.line, marginVertical: 5 },
+    primaryButton: { minHeight: 45, backgroundColor: theme.primary, borderRadius: 10, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 9 },
+    primaryButtonText: { color: theme.primaryText, fontSize: 11, fontWeight: '900' },
+    divider: { height: 1, backgroundColor: theme.line, marginTop: 12 },
+    syncRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 9 },
+    signOutButton: { minHeight: 44, borderWidth: 1, borderColor: theme.danger, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginTop: 9 },
+    signOutButtonText: { color: theme.danger, fontSize: 11, fontWeight: '900' },
+    pressed: { opacity: 0.72 },
   });
 }
