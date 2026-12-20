@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { router } from 'expo-router';
 import {
   ActivityIndicator,
@@ -705,7 +705,7 @@ export default function TripsScreen() {
   };
   const database = useSQLiteContext();
   const { showAlert } = useAppAlert();
-  const [trips, setTrips] = useState<TripRecord[]>([]);
+  const [additionalCompletedTrips, setAdditionalCompletedTrips] = useState<TripRecord[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const syncNow = useWorkspaceSync();
@@ -736,6 +736,11 @@ export default function TripsScreen() {
   const expenses = financeData?.expenses ?? [];
   const settlements = financeData?.settlements ?? [];
   const completedTripCount = tripListData?.completedTripCount ?? 0;
+  const trips = useMemo(() => {
+    const firstPage = tripListData?.trips ?? [];
+    const firstPageIds = new Set(firstPage.map((trip) => trip.id));
+    return [...firstPage, ...additionalCompletedTrips.filter((trip) => !firstPageIds.has(trip.id))];
+  }, [tripListData, additionalCompletedTrips]);
   const loading = tripsLoading || financeLoading;
   const queryError = tripsQueryError || financeQueryError;
   const refresh = useCallback(async () => {
@@ -743,10 +748,6 @@ export default function TripsScreen() {
     return tripResult && financeResult ? true : null;
   }, [refreshTrips, refreshFinance]);
   const visibleLoadError = loadError || queryError || '';
-
-  useEffect(() => {
-    if (tripListData) setTrips(tripListData.trips);
-  }, [tripListData]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -777,14 +778,14 @@ export default function TripsScreen() {
         listTrips(database, TRIP_HISTORY_PAGE_SIZE, completedTrips.length),
         countCompletedTrips(database),
       ]);
-      setTrips((currentTrips) => {
-        const active = currentTrips.filter((trip) => trip.status === 'in_progress' || trip.status === 'scheduled');
-        const existingCompleted = currentTrips.filter((trip) => trip.status === 'completed');
-        const existingIds = new Set(existingCompleted.map((trip) => trip.id));
-        const additionalCompleted = nextTrips.filter(
+      setAdditionalCompletedTrips((currentTrips) => {
+        const existingIds = new Set([
+          ...(tripListData?.trips ?? []).map((trip) => trip.id),
+          ...currentTrips.map((trip) => trip.id),
+        ]);
+        return [...currentTrips, ...nextTrips.filter(
           (trip) => trip.status === 'completed' && !existingIds.has(trip.id),
-        );
-        return [...active, ...existingCompleted, ...additionalCompleted];
+        )];
       });
       if (nextCount !== completedTripCount) await refreshTrips();
       setLoadError('');
