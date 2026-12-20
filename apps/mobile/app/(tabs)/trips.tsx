@@ -17,6 +17,7 @@ import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
+import { useTripFinanceQuery } from '@/lib/trip-finance-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
 import { formatMoney as formatCurrency, parseMoneyToMinorUnits, getCurrencyMinorUnitDigits } from '@truck-desk/domain';
 
@@ -29,9 +30,6 @@ import {
   countCompletedTrips,
   softDeleteTrip,
   formatTripNumber,
-  listDriverSettlements,
-  listTripCollections,
-  listTripExpenses,
   listTrips,
   type CreateTripCollectionInput,
   type TripCollectionRecord,
@@ -717,37 +715,40 @@ export default function TripsScreen() {
   const [showAllActiveTrips, setShowAllActiveTrips] = useState(false);
   const [showTripHistory, setShowTripHistory] = useState(false);
 
-  const tripDataQuery = useCallback(async (db: Parameters<typeof listTrips>[0]) => {
-    const [tripRecords, completedCount, collectionRecords, expenseRecords, settlementRecords] = await Promise.all([
+  const tripListQuery = useCallback(async (db: Parameters<typeof listTrips>[0]) => {
+    const [tripRecords, completedCount] = await Promise.all([
       listTrips(db, TRIP_HISTORY_PAGE_SIZE, 0),
       countCompletedTrips(db),
-      listTripCollections(db),
-      listTripExpenses(db),
-      listDriverSettlements(db),
     ]);
-    return {
-      trips: tripRecords,
-      completedTripCount: completedCount,
-      collections: collectionRecords,
-      expenses: expenseRecords,
-      settlements: settlementRecords,
-    };
+    return { trips: tripRecords, completedTripCount: completedCount };
   }, []);
   const {
-    data: tripData,
-    loading,
-    error: queryError,
-    refresh,
-  } = useSQLiteQuery(tripDataQuery, TRIP_SCREEN_TABLES);
-  const collections = tripData?.collections ?? [];
-  const expenses = tripData?.expenses ?? [];
-  const settlements = tripData?.settlements ?? [];
-  const completedTripCount = tripData?.completedTripCount ?? 0;
+    data: tripListData,
+    loading: tripsLoading,
+    error: tripsQueryError,
+    refresh: refreshTrips,
+  } = useSQLiteQuery(tripListQuery, ['trips', 'drivers']);
+  const {
+    data: financeData,
+    loading: financeLoading,
+    error: financeQueryError,
+    refresh: refreshFinance,
+  } = useTripFinanceQuery();
+  const collections = financeData?.collections ?? [];
+  const expenses = financeData?.expenses ?? [];
+  const settlements = financeData?.settlements ?? [];
+  const completedTripCount = tripListData?.completedTripCount ?? 0;
+  const loading = tripsLoading || financeLoading;
+  const queryError = tripsQueryError || financeQueryError;
+  const refresh = useCallback(async () => {
+    const [tripResult, financeResult] = await Promise.all([refreshTrips(), refreshFinance()]);
+    return tripResult && financeResult ? true : null;
+  }, [refreshTrips, refreshFinance]);
   const visibleLoadError = loadError || queryError || '';
 
   useEffect(() => {
-    if (tripData) setTrips(tripData.trips);
-  }, [tripData]);
+    if (tripListData) setTrips(tripListData.trips);
+  }, [tripListData]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -787,7 +788,7 @@ export default function TripsScreen() {
         );
         return [...active, ...existingCompleted, ...additionalCompleted];
       });
-      if (nextCount !== completedTripCount) await refresh();
+      if (nextCount !== completedTripCount) await refreshTrips();
       setLoadError('');
     } catch {
       setLoadError('Could not load more trip history. Please try again.');
