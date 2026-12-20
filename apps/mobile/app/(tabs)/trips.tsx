@@ -39,8 +39,6 @@ import {
   type TripRecord,
 } from '@/lib/database';
 
-const TRIP_SCREEN_TABLES = ['trucks', 'drivers', 'trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
-
 const TRIP_HISTORY_PAGE_SIZE = 10;
 const ACTIVE_TRIP_PREVIEW_COUNT = 3;
 
