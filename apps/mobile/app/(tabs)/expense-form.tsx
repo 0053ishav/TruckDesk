@@ -70,6 +70,7 @@ export default function ExpenseFormScreen() {
   const [tripId, setTripId] = useState(params.tripId ?? '');
   const [tripSearch, setTripSearch] = useState('');
   const [tripStatusFilter, setTripStatusFilter] = useState<'all' | 'in_progress' | 'completed'>('all');
+  const [showTripPicker, setShowTripPicker] = useState(!params.tripId && params.returnTo !== 'trip-details');
   const [amount, setAmount] = useState('');
   const [category, setCategory] = useState<TripExpenseCategory>('diesel');
   const [expenseDate, setExpenseDate] = useState(localDateString());
@@ -87,7 +88,7 @@ export default function ExpenseFormScreen() {
       ? current
       : params.tripId && tripRecords.some((trip) => trip.id === params.tripId)
         ? params.tripId
-        : tripRecords[0]?.id ?? '');
+        : '');
     const editing = params.expenseId
       ? expenseRecords.find((expense) => expense.id === params.expenseId)
       : undefined;
@@ -95,6 +96,7 @@ export default function ExpenseFormScreen() {
       const trip = tripRecords.find((item) => item.id === editing.tripId);
       const digits = getCurrencyMinorUnitDigits(trip?.currencyCode ?? 'INR');
       setTripId(editing.tripId);
+      setShowTripPicker(false);
       setAmount((editing.amountPaise / (10 ** digits)).toFixed(digits));
       setCategory(editing.category);
       setExpenseDate(editing.expenseDate.slice(0, 10));
@@ -230,6 +232,17 @@ export default function ExpenseFormScreen() {
                     <Text style={[styles.tripChoiceTitle, { color: theme.primary }]}>{selectedTrip.origin} → {selectedTrip.destination}</Text>
                     <Text style={[styles.tripChoiceMeta, { color: theme.muted }]}>{selectedTrip.tripDate.slice(0, 10)} · {selectedTrip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
                   </View>
+                ) : selectedTrip && !showTripPicker ? (
+                  <View style={[styles.tripContext, { backgroundColor: theme.subtle, borderColor: theme.line, borderWidth: 1 }]}>
+                    <View style={styles.tripChoiceHeading}>
+                      <Text style={[styles.tripContextLabel, { color: theme.muted }]}>SELECTED TRIP · {formatTripNumber(selectedTrip.sequenceNumber)}</Text>
+                      <Pressable accessibilityRole="button" onPress={() => setShowTripPicker(true)} hitSlop={8}>
+                        <Text style={[styles.changeTripText, { color: theme.primary }]}>Change</Text>
+                      </Pressable>
+                    </View>
+                    <Text style={[styles.tripContextValue, { color: theme.text }]}>{selectedTrip.origin} → {selectedTrip.destination}</Text>
+                    <Text style={[styles.tripContextMeta, { color: theme.muted }]}>{selectedTrip.tripDate.slice(0, 10)} · {selectedTrip.status === 'in_progress' ? 'In progress' : 'Completed'}</Text>
+                  </View>
                 ) : (
                   <>
                     <TextInput
@@ -258,7 +271,7 @@ export default function ExpenseFormScreen() {
                     <View style={styles.tripChoices}>
                       {filteredTrips.map((trip) => (
                         <Pressable key={trip.id} accessibilityRole="button" accessibilityState={{ selected: tripId === trip.id }}
-                          onPress={() => setTripId(trip.id)}
+                          onPress={() => { setTripId(trip.id); setShowTripPicker(false); }}
                           style={[styles.tripChoice, { backgroundColor: tripId === trip.id ? theme.subtle : theme.input, borderColor: tripId === trip.id ? theme.primary : theme.line }]}>
                           <View style={styles.tripChoiceHeading}>
                             <Text style={[styles.tripChoiceNumber, { color: tripId === trip.id ? theme.primary : theme.muted }]}>TRIP {formatTripNumber(trip.sequenceNumber)}</Text>
@@ -271,8 +284,7 @@ export default function ExpenseFormScreen() {
                       {filteredTrips.length === 0 ? <Text style={[styles.noTripsFound, { color: theme.muted }]}>No trips match your search or filter.</Text> : null}
                     </View>
                   </>
-                )}
-              </View>
+                )}              </View>
 
               <DateField label="EXPENSE DATE" value={expenseDate} onChange={setExpenseDate} />
 
@@ -347,6 +359,7 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   categoryIcon: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   categoryChoiceText: { flex: 1, fontSize: 10, fontWeight: '800' },
   tripContext: { borderRadius: 12, backgroundColor: theme.subtle, padding: 13, gap: 4 },
+  changeTripText: { fontSize: 10, fontWeight: '900' },
   tripContextLabel: { color: theme.muted, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   tripContextNumber: { fontSize: 9, fontWeight: '900', letterSpacing: 0.5 },
   tripContextValue: { color: theme.text, fontSize: 12, fontWeight: '900' },
