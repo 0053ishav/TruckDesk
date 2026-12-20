@@ -54,7 +54,17 @@ export default function OwnerOnboardingScreen() {
           invokeError, "We couldn’t finish setting up your workspace. Please try again.",
         ));
       }
-      await refreshWorkspace();
+      const workspaceResult = await refreshWorkspace();
+      if (workspaceResult !== "ready") {
+        if (workspaceResult === "missing") {
+          setError("Your workspace setup was submitted, but its membership is not visible yet. Please try again.");
+        } else if (workspaceResult === "error") {
+          setError("Your workspace was submitted, but Truck Desk could not verify it. Check your connection and try again.");
+        } else {
+          setError("Your session changed before workspace verification finished. Please sign in again.");
+        }
+        return;
+      }
       router.replace("/");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "We couldn’t finish setting up your workspace. Please try again.");
@@ -169,7 +179,7 @@ export default function OwnerOnboardingScreen() {
           </View>
 
           <Text style={[styles.footer, { color: theme.faint }]}>
-            This is a private pilot. Only the configured owner account can create the first workspace.
+            Your workspace is private to your account. You can update your business details later.
           </Text>
         </ScrollView>
       </KeyboardAvoidingView>
