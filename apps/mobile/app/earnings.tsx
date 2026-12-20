@@ -118,7 +118,7 @@ export default function EarningsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader backHref="/(tabs)" backLabel="Home" eyebrow="BUSINESS PERFORMANCE" title="Earnings" subtitle="Started & completed trips · grouped by currency" />
+        <ScreenHeader backHref="/(tabs)" backLabel="Home" eyebrow="BUSINESS PERFORMANCE" title="Earnings" subtitle="Since first trip recorded · grouped by currency" />
         <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
           <Text style={[styles.introTitle, { color: theme.text }]}>Know what the truck is generating.</Text>
           <Text style={[styles.introText, { color: theme.muted }]}>
