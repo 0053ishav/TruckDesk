@@ -110,16 +110,6 @@ export default {
     try {
       const clerkIdentity = await requireClerkUser(request);
       const clerkUser = await getVerifiedClerkUser(clerkIdentity);
-      const allowedOwnerEmail = Deno.env.get("TRUCK_DESK_OWNER_EMAIL")?.trim().toLowerCase();
-
-      if (!allowedOwnerEmail) {
-        console.error("Missing required secret: TRUCK_DESK_OWNER_EMAIL");
-        return json({ error: "Owner setup is not configured yet." }, 503);
-      }
-      if (clerkUser.email.trim().toLowerCase() !== allowedOwnerEmail) {
-        return json({ error: "This email address is not authorized for the private owner pilot." }, 403);
-      }
-
       let parsedBody: unknown;
       try {
         parsedBody = await request.json();
@@ -171,7 +161,7 @@ export default {
         console.error("Owner workspace bootstrap failed:", bootstrapError.message);
         if (bootstrapError.message.includes("already initialized")) {
           return json({
-            error: "The private pilot workspace has already been initialized. Contact the administrator if you need access.",
+            error: "A workspace has already been initialized for this account.",
           }, 409);
         }
         return json({ error: "Owner workspace setup failed. Please contact support." }, 500);
