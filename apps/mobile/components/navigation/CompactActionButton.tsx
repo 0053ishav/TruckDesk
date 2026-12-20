@@ -1,12 +1,9 @@
+import type { ComponentProps } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import { useAppTheme } from '@/lib/theme';
 
-export type CompactActionSymbol = {
-  ios: string;
-  android: string;
-  web: string;
-};
+export type CompactActionSymbol = ComponentProps<typeof SymbolView>['name'];
 
 type CompactActionButtonProps = {
   label: string;
