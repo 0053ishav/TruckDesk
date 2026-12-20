@@ -474,7 +474,7 @@ export function TripCard({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Add expense to this trip"
-          onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: trip.id } })}
+          onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: trip.id, returnTo: 'trip-details', returnTripId: trip.id } })}
           style={[styles.collectionToggle, styles.tripActionButton, { backgroundColor: theme.primary }]}
         >
           <Text style={[styles.collectionToggleText, { color: theme.primaryText }]}>+ Add expense</Text>

@@ -10,13 +10,15 @@ type ScreenHeaderProps = {
   subtitle?: string;
   backHref?: Href;
   backLabel?: string;
+  backBehavior?: 'back' | 'replace';
   rightContent?: ReactNode;
 };
 
-export function ScreenHeader({ title, eyebrow, subtitle, backHref, backLabel = 'Back', rightContent }: ScreenHeaderProps) {
+export function ScreenHeader({ title, eyebrow, subtitle, backHref, backLabel = 'Back', backBehavior = 'back', rightContent }: ScreenHeaderProps) {
   const theme = useAppTheme();
   function handleBack() {
-    if (router.canGoBack()) router.back();
+    if (backBehavior === 'replace' && backHref) router.replace(backHref);
+    else if (router.canGoBack()) router.back();
     else if (backHref) router.replace(backHref);
   }
   return (
