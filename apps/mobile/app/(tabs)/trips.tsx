@@ -185,7 +185,10 @@ export function TripCard({
     formTitle: { color: theme.text },
     collectionTypeChoice: { backgroundColor: theme.input, borderColor: theme.line },
     collectionTypeChoiceText: { color: theme.muted },
-    tripEconomicsCard: { backgroundColor: theme.subtle, borderColor: theme.line },
+    tripEconomicsHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  tripEconomicsInfoButton: { width: 24, height: 24, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  tripEconomicsInfoText: { fontSize: 13, fontWeight: '900' },
+  tripEconomicsCard: { backgroundColor: theme.subtle, borderColor: theme.line },
     tripEconomicsHeading: { color: theme.muted },
     tripEconomicsLabel: { color: theme.muted },
     tripEconomicsValue: { color: theme.text },
@@ -513,7 +516,14 @@ export function TripCard({
       ) : null}
       {financialResult.valid ? (
         <View style={[styles.tripEconomicsCard, themed.tripEconomicsCard]}>
-          <Text style={[styles.tripEconomicsHeading, themed.tripEconomicsHeading]}>TRIP MONEY SUMMARY</Text>
+          <View style={styles.tripEconomicsHeader}>
+            <Text style={[styles.tripEconomicsHeading, themed.tripEconomicsHeading]}>TRIP MONEY SUMMARY</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="How trip money calculations work" hitSlop={8}
+              onPress={() => showAlert({ title: 'How trip money is calculated', message: 'Estimated trip contribution = agreed freight − recorded operating expenses − the full agreed driver payment. It is available once the agreed driver payment is recorded. Recorded cash position = collections received − operating expenses recorded − driver payments actually made. These figures are different: contribution uses the full driver obligation, while cash position uses payments already made. Neither is net business profit. A driver allowance entered as an expense is separate from the agreed trip payment; do not record the same amount twice.' })}
+              style={[styles.tripEconomicsInfoButton, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+              <Text style={[styles.tripEconomicsInfoText, { color: theme.primary }]}>i</Text>
+            </Pressable>
+          </View>
           <Text style={[styles.tripEconomicsIntro, themed.tripEconomicsNote]}>A simple breakdown of the freight, money received, trip costs and driver obligation.</Text>
 
           <Text style={[styles.tripEconomicsSubheading, themed.tripEconomicsHeading]}>1. FREIGHT</Text>
@@ -566,7 +576,7 @@ export function TripCard({
             <Text style={[styles.tripEconomicsContributionLabel, themed.tripEconomicsContributionLabel]}>Recorded cash position</Text>
             <Text style={[styles.tripEconomicsContributionValue, financialResult.summary.recordedCashPositionPaise < 0 && styles.financialErrorValue]}>{formatMoney(financialResult.summary.recordedCashPositionPaise, trip.currencyCode)}</Text>
           </View>
-          <Text style={[styles.tripEconomicsNote, themed.tripEconomicsNote]}>Contribution = agreed freight − operating expenses − full agreed driver payment. Cash position = collections received − expenses recorded − driver payments actually made. A driver allowance entered as an expense is separate from the agreed trip payment; do not record the same amount twice. Neither figure is net business profit.</Text>
+          
         </View>
       ) : (
         <Text style={[styles.financialError, themed.financialError]}>Trip financial summary unavailable: {financialResult.errors.join(' ')}</Text>
