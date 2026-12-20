@@ -1,10 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSQLiteContext } from 'expo-sqlite';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { useDatabaseChangeRefresh } from '@/lib/database-refresh';
+import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
@@ -42,42 +42,38 @@ export default function TripDetailsScreen() {
   const styles = createStyles(theme);
   const params = useLocalSearchParams<{ tripId: string }>();
   const tripId = Array.isArray(params.tripId) ? params.tripId[0] : params.tripId;
-  const [trips, setTrips] = useState<TripRecord[]>([]);
-  const [collections, setCollections] = useState<TripCollectionRecord[]>([]);
-  const [expenses, setExpenses] = useState<TripExpenseRecord[]>([]);
-  const [settlements, setSettlements] = useState<DriverSettlementRecord[]>([]);
-  const [settlementPayments, setSettlementPayments] = useState<DriverSettlementPaymentRecord[]>([]);
-  const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState('');
   const syncNow = useWorkspaceSync();
 
-  const refreshTrip = useCallback(async () => {
+  const tripDataQuery = useCallback(async (db: Parameters<typeof listTrips>[0]) => {
     const [tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
-      listTrips(database),
-      listTripCollections(database),
-      listTripExpenses(database),
-      listDriverSettlements(database),
-      listDriverSettlementPayments(database),
+      listTrips(db),
+      listTripCollections(db),
+      listTripExpenses(db),
+      listDriverSettlements(db),
+      listDriverSettlementPayments(db),
     ]);
-    setTrips(tripRecords);
-    setCollections(collectionRecords);
-    setExpenses(expenseRecords);
-    setSettlements(settlementRecords);
-    setSettlementPayments(paymentRecords);
-    setLoadError('');
-  }, [database]);
-
-  useFocusEffect(useCallback(() => {
-    let active = true;
-    setLoading(true);
-    refreshTrip()
-      .then(() => { if (active) setLoadError(''); })
-      .catch(() => { if (active) setLoadError('Could not load trip details. Please go back and try again.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [refreshTrip]));
-  useDatabaseChangeRefresh(refreshTrip, TRIP_DETAILS_TABLES);
+    return {
+      trips: tripRecords,
+      collections: collectionRecords,
+      expenses: expenseRecords,
+      settlements: settlementRecords,
+      settlementPayments: paymentRecords,
+    };
+  }, []);
+  const {
+    data: tripData,
+    loading,
+    error: queryError,
+    refresh: refreshTrip,
+  } = useSQLiteQuery(tripDataQuery, TRIP_DETAILS_TABLES);
+  const trips = tripData?.trips ?? [];
+  const collections = tripData?.collections ?? [];
+  const expenses = tripData?.expenses ?? [];
+  const settlements = tripData?.settlements ?? [];
+  const settlementPayments = tripData?.settlementPayments ?? [];
+  const visibleLoadError = loadError || queryError || '';
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -183,8 +179,8 @@ export default function TripDetailsScreen() {
             <ActivityIndicator color={theme.primary} />
             <Text style={styles.loadingText}>Loading trip details…</Text>
           </View>
-        ) : loadError ? (
-          <Text style={styles.errorText}>{loadError}</Text>
+        ) : visibleLoadError ? (
+          <Text style={styles.errorText}>{visibleLoadError}</Text>
         ) : !trip ? (
           <View style={[styles.emptyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={[styles.emptyTitle, { color: theme.text }]}>Trip not found</Text>
