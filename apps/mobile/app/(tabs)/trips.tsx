@@ -396,7 +396,8 @@ export function TripCard({
           <View style={[styles.tripMetricTile, styles.tripBalanceTile, remainingFreightPaise > 0 ? styles.tripBalanceDue : styles.tripBalanceClear, remainingFreightPaise > 0 ? themed.tripBalanceDue : themed.tripBalanceClear]}>
             <View style={styles.metricIconRow}>
               <SymbolView name={{ ios: 'wallet.bifold', android: 'account_balance_wallet', web: 'account_balance_wallet' }} tintColor={remainingFreightPaise > 0 ? theme.warning : theme.success} size={14} />
-              <Text style={[styles.tripSummaryLabel, themed.tripSummaryLabel]}>TO COLLECT</Text>            </View>
+              <Text style={[styles.tripSummaryLabel, themed.tripSummaryLabel]}>TO COLLECT</Text>
+            </View>
             <Text style={[styles.tripSummaryBalance, themed.tripSummaryBalance, remainingFreightPaise === 0 && styles.tripBalanceSettled, remainingFreightPaise === 0 && themed.tripBalanceSettled]}>{formatMoney(remainingFreightPaise, trip.currencyCode)}</Text>
           </View>
         </View>
