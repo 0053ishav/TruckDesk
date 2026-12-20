@@ -566,7 +566,7 @@ export function TripCard({
             <Text style={[styles.tripEconomicsContributionLabel, themed.tripEconomicsContributionLabel]}>Recorded cash position</Text>
             <Text style={[styles.tripEconomicsContributionValue, financialResult.summary.recordedCashPositionPaise < 0 && styles.financialErrorValue]}>{formatMoney(financialResult.summary.recordedCashPositionPaise, trip.currencyCode)}</Text>
           </View>
-          <Text style={[styles.tripEconomicsNote, themed.tripEconomicsNote]}>Contribution = agreed freight − operating expenses − full agreed driver payment. Cash position = collections received − expenses recorded − driver payments actually made. These are different measures, and neither is net business profit.</Text>
+          <Text style={[styles.tripEconomicsNote, themed.tripEconomicsNote]}>Contribution = agreed freight − operating expenses − full agreed driver payment. Cash position = collections received − expenses recorded − driver payments actually made. A driver allowance entered as an expense is separate from the agreed trip payment; do not record the same amount twice. Neither figure is net business profit.</Text>
         </View>
       ) : (
         <Text style={[styles.financialError, themed.financialError]}>Trip financial summary unavailable: {financialResult.errors.join(' ')}</Text>
