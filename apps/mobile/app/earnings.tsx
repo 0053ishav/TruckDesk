@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { CompactActionButton } from '@/components/navigation/CompactActionButton';
@@ -177,6 +177,7 @@ function TruckPerformanceRow({ item }: { item: TruckBreakdown }) {
 export default function EarningsScreen() {
   const theme = useAppTheme();
   const styles = createStyles(theme);
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState('');
   const [selectedTruckId, setSelectedTruckId] = useState<string | null>(null);
@@ -272,7 +273,10 @@ export default function EarningsScreen() {
           animationType="fade"
           onRequestClose={() => setActivePicker(null)}
         >
-          <Pressable style={styles.modalBackdrop} onPress={() => setActivePicker(null)}>
+          <Pressable
+            style={[styles.modalBackdrop, { paddingBottom: Math.max(insets.bottom, 12) + 12 }]}
+            onPress={() => setActivePicker(null)}
+          >
             <Pressable
               style={[styles.pickerSheet, { backgroundColor: theme.surface, borderColor: theme.line }]}
               onPress={(event) => event.stopPropagation()}
