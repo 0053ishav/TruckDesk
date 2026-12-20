@@ -2474,7 +2474,9 @@ export async function getEarningsSummary(
       LEFT JOIN collection_totals c ON c.trip_id = t.id
       LEFT JOIN expense_totals e ON e.trip_id = t.id
       LEFT JOIN payment_totals p ON p.trip_id = t.id
-      WHERE t.deleted_at IS NULL AND t.status != 'cancelled'
+      WHERE t.deleted_at IS NULL
+        AND t.status != 'cancelled'
+        AND t.trip_date <= date('now', 'localtime')
     )
     SELECT
       currency_code AS currencyCode,
