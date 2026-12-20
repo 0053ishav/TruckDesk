@@ -4,6 +4,7 @@ import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { CompactActionButton } from '@/components/navigation/CompactActionButton';
 import { FinancialInfoButton } from '@/components/FinancialInfoButton';
 import { useAppTheme } from '@/lib/theme';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
@@ -242,7 +243,7 @@ export default function EarningsScreen() {
           subtitle="Financial performance across your trucks"
           rightContent={
             <View style={styles.toolbar}>
-              <IconAction
+              <CompactActionButton
                 label="Choose truck"
                 symbol={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }}
                 onPress={() => setActivePicker('truck')}
@@ -345,28 +346,6 @@ export default function EarningsScreen() {
   );
 }
 
-function IconAction({ label, symbol, onPress, loading = false }: {
-  label: string;
-  symbol: { ios: string; android: string; web: string };
-  onPress: () => void;
-  loading?: boolean;
-}) {
-  const theme = useAppTheme();
-  const styles = createStyles(theme);
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      onPress={onPress}
-      style={({ pressed }) => [styles.iconAction, { backgroundColor: pressed ? theme.subtle : theme.surface, borderColor: theme.line, opacity: pressed ? 0.75 : 1 }]}
-    >
-      {loading
-        ? <ActivityIndicator size="small" color={theme.primary} />
-        : <SymbolView name={symbol} tintColor={theme.primary} size={19} />}
-    </Pressable>
-  );
-}
-
 function PickerOption({ label, detail, selected, onPress }: {
   label: string;
   detail?: string;
@@ -395,7 +374,6 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   screen: { flex: 1, backgroundColor: theme.page },
   content: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 32, gap: 14 },
   toolbar: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 3 },
-  iconAction: { width: 38, height: 38, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
   filterContext: { fontSize: 10, fontWeight: '700', marginTop: -7, marginBottom: 1 },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(5, 15, 30, 0.48)', justifyContent: 'flex-end', padding: 12 },
   pickerSheet: { borderRadius: 20, borderWidth: 1, paddingHorizontal: 17, paddingTop: 17, paddingBottom: 12, maxHeight: '72%' },
