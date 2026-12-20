@@ -121,10 +121,12 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
     let active = true;
     if (isLoading) return () => { active = false; };
 
-    setSelectionError(null);
     void selectAccountDatabase(session?.user.id ?? null, identity)
       .then((next) => {
-        if (active) setSelection(next);
+        if (active) {
+          setSelectionError(null);
+          setSelection(next);
+        }
       })
       .catch((cause: unknown) => {
         console.error("Truck Desk could not select the local account database:", cause);
