@@ -22,7 +22,7 @@ export function useSQLiteQuery<T>(
 
   const refresh = useCallback(async (): Promise<T | null> => {
     const currentRequest = ++requestId.current;
-    setLoading(true);
+    if (data === null) setLoading(true);
     setError(null);
 
     try {
@@ -41,7 +41,7 @@ export function useSQLiteQuery<T>(
         setLoading(false);
       }
     }
-  }, [database]);
+  }, [database, data]);
 
   useFocusEffect(
     useCallback(() => {
