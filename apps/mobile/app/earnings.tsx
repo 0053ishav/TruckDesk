@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, T
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
+import { FinancialInfoButton } from '@/components/FinancialInfoButton';
 import { useAppTheme } from '@/lib/theme';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
@@ -40,7 +40,6 @@ function SummaryRow({ label, value, emphasis = false, negative = false }: {
 function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
   const theme = useAppTheme();
   const styles = createStyles(theme);
-  const { showAlert } = useAppAlert();
   const hasContribution = item.tripsWithDriverPaymentRecorded > 0;
   return (
     <View style={[styles.currencyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
@@ -52,11 +51,34 @@ function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
       <View style={[styles.contributionPanel, { backgroundColor: theme.subtle }]}>
         <View style={styles.infoHeadingRow}>
           <Text style={[styles.heroLabel, { color: theme.muted }]}>ESTIMATED CONTRIBUTION</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="How earnings are calculated" hitSlop={8}
-            onPress={() => showAlert({ title: 'How earnings are calculated', message: 'Estimated contribution = agreed freight − recorded operating expenses − the full agreed driver payment. It is shown only for trips with driver payment details recorded. Recorded cash position = freight collections actually received − operating expenses recorded − driver payments actually made. These are operational estimates, not net business profit; vehicle-level costs, overheads and taxes are not included. Record driver allowance expenses separately from the agreed driver payment, and do not enter the same payment twice.' })}
-            style={[styles.infoButton, { borderColor: theme.line, backgroundColor: theme.surface }]}>
-            <Text style={[styles.infoButtonText, { color: theme.primary }]}>i</Text>
-          </Pressable>
+          <FinancialInfoButton
+            accessibilityLabel="How earnings are calculated"
+            title="How earnings are calculated"
+            sections={[
+              {
+                title: 'Estimated contribution',
+                description: 'What your trips are expected to contribute after their recorded costs and agreed driver payments.',
+                formula: [
+                  { label: 'Agreed freight', tone: 'positive' },
+                  { label: 'Operating expenses', operator: '−', tone: 'cost' },
+                  { label: 'Agreed driver payment', operator: '−', tone: 'cost' },
+                  { label: 'Estimated contribution', operator: '=', tone: 'result' },
+                ],
+                note: 'Only trips with driver payment details recorded are included.',
+              },
+              {
+                title: 'Recorded cash position',
+                description: 'The money actually received and paid so far.',
+                formula: [
+                  { label: 'Collections received', tone: 'positive' },
+                  { label: 'Operating expenses recorded', operator: '−', tone: 'cost' },
+                  { label: 'Driver payments made', operator: '−', tone: 'cost' },
+                  { label: 'Recorded cash position', operator: '=', tone: 'result' },
+                ],
+              },
+            ]}
+            reminder="These are trip-level estimates, not net business profit. Vehicle costs, overheads and taxes may be missing. Keep driver allowance separate from the agreed driver payment, and never record the same payment twice."
+          />
         </View>
         <Text style={[styles.heroValue, { color: !hasContribution ? theme.muted : item.estimatedContributionPaise < 0 ? theme.danger : theme.success }]}>
           {hasContribution ? formatMoney(item.estimatedContributionPaise, item.currencyCode) : 'Not available yet'}
@@ -181,8 +203,6 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   contributionPanel: { borderRadius: 13, padding: 13, gap: 5 },
   heroLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
   infoHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  infoButton: { width: 23, height: 23, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
-  infoButtonText: { fontSize: 13, fontWeight: '900' },
   heroValue: { fontSize: 25, fontWeight: '900', letterSpacing: -0.5 },
   heroHint: { fontSize: 10, lineHeight: 15 },
   sectionLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8, marginTop: 3 },
