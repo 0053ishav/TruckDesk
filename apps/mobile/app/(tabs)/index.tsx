@@ -236,7 +236,12 @@ export default function HomeScreen() {
       )}
 
       <SectionHeading title="Earnings" detail="All recorded trips" />
-      {summary?.earningsTotals.length ? (
+      {loading && !summary ? (
+        <View style={[styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <ActivityIndicator color={theme.primary} />
+          <Text style={[styles.loadingText, { color: theme.muted }]}>Loading earnings…</Text>
+        </View>
+      ) : summary?.earningsTotals.length ? (
         <Link href="/earnings" asChild>
           <Pressable accessibilityRole="button" style={[styles.earningsCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             {summary.earningsTotals.map((item) => (
