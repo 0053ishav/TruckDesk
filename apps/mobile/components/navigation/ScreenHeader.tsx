@@ -29,7 +29,7 @@ export function ScreenHeader({ title, eyebrow, subtitle, backHref, backLabel = '
           </Pressable>
         ) : null}
         {eyebrow ? <Text style={[styles.eyebrow, { color: theme.primary }]}>{eyebrow}</Text> : null}
-        <Text style={[styles.title, { color: theme.heading }]}>{title}</Text>
+        <Text style={[styles.title, { color: theme.heading }]} numberOfLines={1} ellipsizeMode="tail">{title}</Text>
         {subtitle ? <Text style={[styles.subtitle, { color: theme.muted }]}>{subtitle}</Text> : null}
       </View>
       {rightContent ? <View style={styles.action}>{rightContent}</View> : null}
