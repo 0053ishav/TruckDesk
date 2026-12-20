@@ -17,6 +17,7 @@ import { AppAlertProvider } from "@/components/alert-dialog/AppAlertProvider";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { PreferencesProvider } from "@/lib/preferences";
+import { WorkspaceProvider } from "@/lib/workspace";
 import { getSupabaseClient } from "@/lib/supabase";
 import { runWorkspaceSync } from "@/lib/workspace-sync";
 import { configureBackgroundSync, clearBackgroundSync } from "@/lib/background-sync";
@@ -98,11 +99,13 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
       <AuthProvider>
-        <PreferencesProvider>
-          <AppAlertProvider>
-            <RootLayoutNav />
-          </AppAlertProvider>
-        </PreferencesProvider>
+        <WorkspaceProvider>
+          <PreferencesProvider>
+            <AppAlertProvider>
+              <RootLayoutNav />
+            </AppAlertProvider>
+          </PreferencesProvider>
+        </WorkspaceProvider>
       </AuthProvider>
     </ClerkProvider>
   );
