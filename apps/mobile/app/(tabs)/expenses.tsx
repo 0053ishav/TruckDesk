@@ -30,7 +30,6 @@ import {
   listTrips,
   type TripExpenseCategory,
   type TripExpenseRecord,
-  type TripRecord,
 } from '@/lib/database';
 
 const EXPENSE_SCREEN_TABLES = ['trips', 'trip_collections', 'trip_expenses', 'driver_settlements', 'driver_settlement_payments'] as const;
