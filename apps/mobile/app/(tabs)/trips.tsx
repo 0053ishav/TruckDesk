@@ -754,6 +754,7 @@ export default function TripsScreen() {
     try {
       await syncNow();
       await refresh();
+      setLoadError('');
     } catch {
       await refresh().catch(() => undefined);
       setLoadError('Could not check for cloud updates. Showing the latest saved trips on this device.');
