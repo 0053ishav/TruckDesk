@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { router, useFocusEffect, useLocalSearchParams, type Href } from 'expo-router';
 import {
   ActivityIndicator,
@@ -75,6 +75,7 @@ export default function ExpenseFormScreen() {
   const [expenseDate, setExpenseDate] = useState(localDateString());
   const [note, setNote] = useState('');
   const [loading, setLoading] = useState(true);
+  const hasLoadedRef = useRef(false);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState('');
 
@@ -113,13 +114,18 @@ export default function ExpenseFormScreen() {
       setNote('');
     }
     setLoadError('');
-    setLoading(true);
+    if (!hasLoadedRef.current) setLoading(true);
     refresh()
       .then(() => { if (active) setLoadError(''); })
       .catch(() => {
         if (active) setLoadError('We couldn’t load the expense details. Please try again.');
       })
-      .finally(() => { if (active) setLoading(false); });
+      .finally(() => {
+        if (active) {
+          hasLoadedRef.current = true;
+          setLoading(false);
+        }
+      });
     return () => { active = false; };
   }, [refresh, params.expenseId, params.tripId]));
 
@@ -145,11 +151,7 @@ export default function ExpenseFormScreen() {
     try {
       if (params.expenseId) await updateTripExpense(database, params.expenseId, input);
       else await createTripExpense(database, selectedTrip.id, input);
-      showAlert({
-        title: 'Expense saved',
-        message: 'The trip expense has been recorded.',
-        actions: [{ label: 'Okay', onPress: navigateToOrigin }],
-      });
+      navigateToOrigin();
     } catch {
       showAlert({ title: 'Could not save expense', message: 'We couldn’t save this expense. Please try again.' });
     } finally {
