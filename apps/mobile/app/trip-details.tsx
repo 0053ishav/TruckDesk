@@ -43,13 +43,11 @@ export default function TripDetailsScreen() {
   const tripsQuery = useCallback((db: Parameters<typeof listTrips>[0]) => listTrips(db), []);
   const {
     data: tripsData,
-    loading: tripsLoading,
     error: tripsQueryError,
     refresh: refreshTrips,
   } = useSQLiteQuery(tripsQuery, ['trips', 'drivers']);
   const {
     data: financeData,
-    loading: financeLoading,
     error: financeQueryError,
     refresh: refreshFinance,
   } = useTripFinanceQuery();
