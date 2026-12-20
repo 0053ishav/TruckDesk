@@ -16,6 +16,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { CompactActionButton } from '@/components/navigation/CompactActionButton';
 import { FinancialInfoButton } from '@/components/FinancialInfoButton';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useTripFinanceQuery } from '@/lib/trip-finance-query';
@@ -873,7 +874,7 @@ export default function TripsScreen() {
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}>
         <ScreenHeader eyebrow="OPERATIONS" title="Trips" subtitle="Your active journeys and completed trip history."
-          rightContent={<Pressable accessibilityRole="button" accessibilityLabel="Create a new trip" onPress={() => router.push('/trip-create')} style={[styles.newTripButton, { backgroundColor: theme.primary }]}><Text numberOfLines={1} style={[styles.newTripButtonText, { color: theme.primaryText }]}>+ New trip</Text></Pressable>}
+          rightContent={<CompactActionButton label="Create a new trip" symbol={{ ios: 'plus', android: 'add', web: 'add' }} onPress={() => router.push('/trip-create')} />}
         />
 
         {visibleLoadError ? <Text style={[styles.errorText, themed.errorText]}>{visibleLoadError}</Text> : null}
