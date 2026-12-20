@@ -190,7 +190,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
       >
-      <ScreenHeader eyebrow="TRUCK DESK" title={workspaceName || "Home"} subtitle="OWNER WORKSPACE"
+      <ScreenHeader eyebrow="TRUCK DESK" title="Home" subtitle={workspaceName || "OWNER WORKSPACE"}
         rightContent={<Link href="/truck-profile" asChild><Pressable accessibilityRole="button" accessibilityLabel="Open truck profile" hitSlop={10}><TruckDeskMark size={42} /></Pressable></Link>}
       />
 
