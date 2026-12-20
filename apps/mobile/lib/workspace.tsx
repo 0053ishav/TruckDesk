@@ -137,34 +137,41 @@ export function WorkspaceProvider({ children }: PropsWithChildren) {
     }
 
     const currentRequest = ++requestId.current;
+    setIsLoading(true);
     setError(null);
 
-    const { data, error: updateError } = await getSupabaseClient()
-      .from("workspaces")
-      .update(payload)
-      .eq("id", workspaceId)
-      .select("id, name, business_currency")
-      .single();
+    try {
+      const { data, error: updateError } = await getSupabaseClient()
+        .from("workspaces")
+        .update(payload)
+        .eq("id", workspaceId)
+        .select("id, name, business_currency")
+        .single();
 
-    if (updateError) {
-      const message = updateError.message || "Could not update workspace details.";
-      setError(message);
-      throw new Error(message);
+      if (updateError) throw updateError;
+
+      const nextWorkspace: WorkspaceDetails = {
+        id: data.id,
+        name: data.name?.trim() ?? "",
+        businessCurrency: isCurrencyCode(data.business_currency)
+          ? data.business_currency
+          : DEFAULT_WORKSPACE_PREFERENCES.businessCurrency,
+      };
+
+      if (requestId.current === currentRequest) {
+        setWorkspace(nextWorkspace);
+      }
+      return nextWorkspace;
+    } catch (cause) {
+      if (requestId.current === currentRequest) {
+        setError(cause instanceof Error ? cause.message : "Could not update workspace details.");
+      }
+      throw cause instanceof Error ? cause : new Error("Could not update workspace details.");
+    } finally {
+      if (requestId.current === currentRequest) {
+        setIsLoading(false);
+      }
     }
-
-    const nextWorkspace: WorkspaceDetails = {
-      id: data.id,
-      name: data.name?.trim() ?? "",
-      businessCurrency: isCurrencyCode(data.business_currency)
-        ? data.business_currency
-        : DEFAULT_WORKSPACE_PREFERENCES.businessCurrency,
-    };
-
-    if (requestId.current === currentRequest) {
-      setWorkspace(nextWorkspace);
-      setIsLoading(false);
-    }
-    return nextWorkspace;
   }, [userId, workspaceId, workspace, isWorkspaceOwner]);
 
   const currentWorkspace = workspace?.id === workspaceId ? workspace : null;
