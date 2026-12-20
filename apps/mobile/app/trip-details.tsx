@@ -5,6 +5,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
+import { useTripFinanceQuery } from '@/lib/trip-finance-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
 
 import { useAppAlert } from '@/components/alert-dialog/AppAlertProvider';
@@ -19,10 +20,6 @@ import {
   createDriverSettlementPayment,
   createTripCollection,
   updateTripCollection,
-  listDriverSettlementPayments,
-  listDriverSettlements,
-  listTripCollections,
-  listTripExpenses,
   listTrips,
   saveDriverSettlement,
   type CreateTripCollectionInput,
@@ -46,33 +43,30 @@ export default function TripDetailsScreen() {
   const [loadError, setLoadError] = useState('');
   const syncNow = useWorkspaceSync();
 
-  const tripDataQuery = useCallback(async (db: Parameters<typeof listTrips>[0]) => {
-    const [tripRecords, collectionRecords, expenseRecords, settlementRecords, paymentRecords] = await Promise.all([
-      listTrips(db),
-      listTripCollections(db),
-      listTripExpenses(db),
-      listDriverSettlements(db),
-      listDriverSettlementPayments(db),
-    ]);
-    return {
-      trips: tripRecords,
-      collections: collectionRecords,
-      expenses: expenseRecords,
-      settlements: settlementRecords,
-      settlementPayments: paymentRecords,
-    };
-  }, []);
+  const tripsQuery = useCallback((db: Parameters<typeof listTrips>[0]) => listTrips(db), []);
   const {
-    data: tripData,
-    loading,
-    error: queryError,
-    refresh: refreshTrip,
-  } = useSQLiteQuery(tripDataQuery, TRIP_DETAILS_TABLES);
-  const trips = tripData?.trips ?? [];
-  const collections = tripData?.collections ?? [];
-  const expenses = tripData?.expenses ?? [];
-  const settlements = tripData?.settlements ?? [];
-  const settlementPayments = tripData?.settlementPayments ?? [];
+    data: tripsData,
+    loading: tripsLoading,
+    error: tripsQueryError,
+    refresh: refreshTrips,
+  } = useSQLiteQuery(tripsQuery, ['trips', 'drivers']);
+  const {
+    data: financeData,
+    loading: financeLoading,
+    error: financeQueryError,
+    refresh: refreshFinance,
+  } = useTripFinanceQuery();
+  const trips = tripsData ?? [];
+  const collections = financeData?.collections ?? [];
+  const expenses = financeData?.expenses ?? [];
+  const settlements = financeData?.settlements ?? [];
+  const settlementPayments = financeData?.settlementPayments ?? [];
+  const loading = tripsLoading || financeLoading;
+  const queryError = tripsQueryError || financeQueryError;
+  const refreshTrip = useCallback(async () => {
+    const [tripResult, financeResult] = await Promise.all([refreshTrips(), refreshFinance()]);
+    return tripResult && financeResult ? true : null;
+  }, [refreshTrips, refreshFinance]);
   const visibleLoadError = loadError || queryError || '';
 
   const onRefresh = useCallback(async () => {
