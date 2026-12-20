@@ -98,13 +98,11 @@ export default function RootLayout() {
   return (
     <ClerkProvider publishableKey={env.clerkPublishableKey} tokenCache={tokenCache}>
       <AuthProvider>
-        <AccountDatabaseGate>
-          <PreferencesProvider>
-            <AppAlertProvider>
-              <RootLayoutNav />
-            </AppAlertProvider>
-          </PreferencesProvider>
-        </AccountDatabaseGate>
+        <PreferencesProvider>
+          <AppAlertProvider>
+            <RootLayoutNav />
+          </AppAlertProvider>
+        </PreferencesProvider>
       </AuthProvider>
     </ClerkProvider>
   );
@@ -224,6 +222,48 @@ function StartupRecoveryScreen({
 }
 
 function RootLayoutNav() {
+  const {
+    isSignedIn,
+    hasWorkspace,
+    workspaceStatus,
+    workspaceId,
+    session,
+  } = useAuth();
+  const canOpenOperationalApp = isSignedIn && !!session
+    && workspaceStatus === "ready" && hasWorkspace === true && !!workspaceId;
+
+  // Clerk and workspace routing must work without opening any local database.
+  // The account database is mounted only after the workspace is confirmed.
+  if (canOpenOperationalApp) {
+    return (
+      <AccountDatabaseGate>
+        <OperationalRootLayoutNav />
+      </AccountDatabaseGate>
+    );
+  }
+
+  return <AuthRootLayoutNav />;
+}
+
+function AuthRootLayoutNav() {
+  const colorScheme = useColorScheme();
+  return (
+    <SafeAreaProvider>
+      <ThemeProvider value={colorScheme === "dark" ? DarkTheme : DefaultTheme}>
+        <View style={{ flex: 1 }}>
+          <StatusBar style={colorScheme === "dark" ? "light" : "dark"} />
+          <Stack>
+            <Stack.Screen name="index" options={{ headerShown: false }} />
+            <Stack.Screen name="loading" options={{ headerShown: false }} />
+            <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+          </Stack>
+        </View>
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
+function OperationalRootLayoutNav() {
   const colorScheme = useColorScheme();
   const pathname = usePathname();
   const {
