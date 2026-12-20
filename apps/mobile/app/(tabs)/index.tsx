@@ -235,7 +235,53 @@ export default function HomeScreen() {
         </View>
       )}
 
-      <SectionHeading title="Current trip" detail="Saved trip status" />
+      <SectionHeading title="Fleet earnings" detail="All trucks · since first trip recorded" />
+      {loading && !summary ? (
+        <View style={[styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <ActivityIndicator color={theme.primary} />
+          <Text style={[styles.loadingText, { color: theme.muted }]}>Loading earnings…</Text>
+        </View>
+      ) : summary?.earningsTotals.length ? (
+        <Link href="/earnings" asChild>
+          <Pressable accessibilityRole="button" style={StyleSheet.flatten([styles.earningsCard, { backgroundColor: theme.surface, borderColor: theme.line }])}>
+            {summary.earningsTotals.map((item) => (
+              <View key={item.currencyCode} style={styles.earningsCurrency}>
+                <View style={styles.earningsTopRow}>
+                  <Text style={[styles.earningsCurrencyCode, { color: theme.primary }]}>{item.currencyCode}</Text>
+                  <Text style={[styles.earningsContribution, { color: !item.tripsWithDriverPaymentRecorded ? theme.muted : item.estimatedContributionPaise < 0 ? theme.danger : theme.success }]}>
+                    {item.tripsWithDriverPaymentRecorded
+                      ? formatMoney(item.estimatedContributionPaise, item.currencyCode)
+                      : 'Not calculated'}
+                  </Text>
+                </View>
+                <Text style={[styles.earningsDetail, { color: theme.muted }]}>
+                  {item.tripsWithDriverPaymentRecorded
+                    ? `Contribution for ${item.tripsWithDriverPaymentRecorded} trips${item.tripsMissingDriverPayment ? ` · ${item.tripsMissingDriverPayment} missing driver payment` : ''}`
+                    : 'Record driver payment due to calculate contribution'}
+                </Text>
+                <View style={styles.earningsTopRow}>
+                  <Text style={[styles.earningsCashLabel, { color: theme.muted }]}>Recorded cash position</Text>
+                  <Text style={[styles.earningsCashValue, { color: item.recordedCashPositionPaise < 0 ? theme.danger : theme.text }]}>
+                    {formatMoney(item.recordedCashPositionPaise, item.currencyCode)}
+                  </Text>
+                </View>
+              </View>
+            ))}
+            <View style={[styles.earningsFooter, { borderTopColor: theme.line }]}>
+              <Text style={[styles.earningsFooterText, { color: theme.primary }]}>View fleet financial dashboard</Text>
+              <Text style={[styles.earningsFooterArrow, { color: theme.primary }]}>→</Text>
+            </View>
+          </Pressable>
+        </Link>
+      ) : (
+        <View style={[styles.earningsEmptyCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Text style={[styles.earningsEmptyTitle, { color: theme.text }]}>Your earnings will appear here</Text>
+          <Text style={[styles.earningsDetail, { color: theme.muted }]}>Record trip freight, expenses and driver payment details to see estimated contribution and cash position.</Text>
+          <Link href="/earnings" style={[styles.textLink, { color: theme.primary }]}>Open earnings overview →</Link>
+        </View>
+      )}
+
+            <SectionHeading title="Current trip" detail="Saved trip status" />
       {loading && !summary ? (
         <View style={[styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.line }]} >
           <ActivityIndicator color={theme.primary} />
@@ -364,6 +410,19 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   emptyTitle: { color: theme.text, fontSize: 14, fontWeight: '800' },
   emptyDescription: { color: theme.muted, fontSize: 12, lineHeight: 18 },
   textLink: { color: theme.primary, fontSize: 12, fontWeight: '800' },
+  earningsCard: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, gap: 0 },
+  earningsCurrency: { paddingVertical: 9, gap: 5 },
+  earningsTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  earningsCurrencyCode: { fontSize: 10, fontWeight: '900', letterSpacing: 0.7 },
+  earningsContribution: { fontSize: 16, fontWeight: '900' },
+  earningsDetail: { fontSize: 10, lineHeight: 15 },
+  earningsCashLabel: { fontSize: 10, fontWeight: '700' },
+  earningsCashValue: { fontSize: 11, fontWeight: '900' },
+  earningsFooter: { borderTopWidth: 1, paddingTop: 11, paddingBottom: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  earningsFooterText: { fontSize: 11, fontWeight: '900' },
+  earningsFooterArrow: { fontSize: 17, fontWeight: '900' },
+  earningsEmptyCard: { borderRadius: 16, borderWidth: 1, padding: 14, gap: 7 },
+  earningsEmptyTitle: { fontSize: 12, fontWeight: '900' },
   currentTripCard: { backgroundColor: theme.surface, borderRadius: 16, borderWidth: 1, borderColor: theme.line, padding: 15, gap: 12 },
   tripStatusRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   tripStatus: { color: theme.success, fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },

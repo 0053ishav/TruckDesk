@@ -16,6 +16,7 @@ import { useSQLiteContext } from 'expo-sqlite';
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
+import { CompactActionButton } from '@/components/navigation/CompactActionButton';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useTripFinanceQuery } from '@/lib/trip-finance-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
@@ -179,7 +180,7 @@ export default function ExpensesScreen() {
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}>
         <ScreenHeader eyebrow="TRIP COSTS" title="Expenses" subtitle="Every rupee recorded. Every trip accounted for."
-          rightContent={<View style={[styles.headerIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={23} /></View>}
+          rightContent={<View style={{ flexDirection: 'row', alignItems: 'center', gap: 7 }}><CompactActionButton label="Choose trip" symbol={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }} onPress={() => setShowTripPicker(true)} disabled={trips.length === 0} /><CompactActionButton label="Refresh expenses" symbol={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }} onPress={() => void onRefresh()} loading={refreshing} /></View>}
         />
 
       {loading ? (
