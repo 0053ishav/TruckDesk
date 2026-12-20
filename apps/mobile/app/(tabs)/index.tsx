@@ -185,15 +185,24 @@ export default function HomeScreen() {
 
       <View style={[styles.setupCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
         <View style={styles.setupTopline}>
-          <View style={styles.setupIcon}>
+          <View style={[styles.setupIcon, { backgroundColor: theme.subtle }]}>
             <Text style={styles.setupEmoji}>🚚</Text>
           </View>
-          <View style={[styles.statusPill, profile && styles.statusPillComplete]}>
-            <View style={[styles.statusDot, profile && styles.statusDotComplete]} />
-            <Text style={styles.statusText}>{profile ? 'PROFILE SAVED' : 'SETUP PENDING'}</Text>
+          <View style={[
+            styles.statusPill,
+            { backgroundColor: profile ? theme.success : theme.subtle },
+          ]}>
+            <View style={[
+              styles.statusDot,
+              { backgroundColor: profile ? theme.primaryText : theme.warning },
+            ]} />
+            <Text style={[
+              styles.statusText,
+              { color: profile ? theme.primaryText : theme.muted },
+            ]}>{profile ? 'PROFILE SAVED' : 'SETUP PENDING'}</Text>
           </View>
         </View>
-        <Text style={[styles.setupTitle, { color: theme.text }]}>
+        <Text style={[styles.setupTitle, { color: theme.heading }]}>
           {profile ? (profile.nickname || profile.registrationNumber) : "Let's set up your truck"}
         </Text>
         <Text style={[styles.setupDescription, { color: theme.muted }]}>
@@ -201,8 +210,20 @@ export default function HomeScreen() {
             ? `Truck ${profile.registrationNumber} · Driver ${profile.driverName}`
             : "Add your truck and assigned driver's details to get your workspace ready."}
         </Text>
-        <Link href="/truck-profile" style={styles.setupLink}>
-          {profile ? 'Edit truck & driver' : 'Open truck profile'} <Text style={styles.linkArrow}>→</Text>
+        <Link href="/truck-profile" asChild>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={profile ? 'Edit truck and driver details' : 'Set up truck and driver details'}
+            hitSlop={6}
+            style={({ pressed }) => [
+              styles.setupLinkButton,
+              { backgroundColor: theme.subtle, borderColor: theme.line, opacity: pressed ? 0.72 : 1 },
+            ]}
+          >
+            <Text style={[styles.setupLink, { color: theme.primary }]}>
+              {profile ? 'Edit truck & driver' : 'Set up truck'} <Text style={[styles.linkArrow, { color: theme.primary }]}>→</Text>
+            </Text>
+          </Pressable>
         </Link>
       </View>
 
@@ -325,18 +346,19 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet
   welcome: { gap: 3, marginTop: 0 }, 
   pageTitle: { color: theme.heading, fontSize: 19, lineHeight: 24, fontWeight: '800', letterSpacing: -0.4 },
   pageSubtitle: { color: theme.muted, fontSize: 11, lineHeight: 16 },
-  setupCard: { backgroundColor: theme.heading, borderRadius: 16, padding: 14, gap: 7 }, 
+  setupCard: { backgroundColor: theme.surface, borderRadius: 16, padding: 14, gap: 9, borderWidth: 1, borderColor: theme.line }, 
   setupTopline: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  setupIcon: { width: 36, height: 36, borderRadius: 11, backgroundColor: theme.subtle, alignItems: 'center', justifyContent: 'center' },
+  setupIcon: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   setupEmoji: { fontSize: 18 },
   statusPill: { flexDirection: 'row', alignItems: 'center', gap: 5, backgroundColor: theme.subtle, borderRadius: 20, paddingHorizontal: 8, paddingVertical: 5 }, 
   statusPillComplete: { backgroundColor: theme.success },
   statusDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: theme.warning },
   statusDotComplete: { backgroundColor: theme.success },
-  statusText: { color: theme.line, fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
-  setupTitle: { color: theme.surface, fontSize: 15, lineHeight: 20, fontWeight: '800', marginTop: 1 },
-  setupDescription: { color: theme.line, fontSize: 11, lineHeight: 16 },
-  setupLink: { color: theme.surface, fontSize: 11, fontWeight: '800', marginTop: 1 },
+  statusText: { fontSize: 8, fontWeight: '800', letterSpacing: 0.5 },
+  setupTitle: { color: theme.heading, fontSize: 15, lineHeight: 20, fontWeight: '800', marginTop: 1 },
+  setupDescription: { color: theme.muted, fontSize: 11, lineHeight: 16 },
+  setupLinkButton: { alignSelf: 'flex-start', minHeight: 38, justifyContent: 'center', paddingHorizontal: 11, borderRadius: 10, borderWidth: 1, marginTop: 2 },
+  setupLink: { fontSize: 11, fontWeight: '900' },
   linkArrow: { fontSize: 16 },
   sectionHeading: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 2 },
   sectionTitle: { color: theme.heading, fontSize: 16, fontWeight: '800' },
