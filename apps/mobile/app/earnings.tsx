@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
@@ -19,6 +20,7 @@ const EARNINGS_TABLES = [
 ] as const;
 
 type Period = 'all' | 'month' | 'year';
+type ActivePicker = 'truck' | 'period' | null;
 type TruckOption = { id: string; registrationNumber: string; nickname: string | null };
 type TruckBreakdown = TruckOption & { totals: EarningsCurrencyTotal[] };
 type EarningsScreenData = {
@@ -178,6 +180,7 @@ export default function EarningsScreen() {
   const [syncError, setSyncError] = useState('');
   const [selectedTruckId, setSelectedTruckId] = useState<string | null>(null);
   const [period, setPeriod] = useState<Period>('all');
+  const [activePicker, setActivePicker] = useState<ActivePicker>(null);
   const syncNow = useWorkspaceSync();
 
   const query = useCallback(async (database: Parameters<typeof getEarningsSummary>[0]): Promise<EarningsScreenData> => {
@@ -231,30 +234,79 @@ export default function EarningsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader backHref="/(tabs)" backLabel="Home" eyebrow="BUSINESS PERFORMANCE" title="Fleet Earnings" subtitle="Financial performance across your trucks" />
-
-        <View style={[styles.filtersCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-          <Text style={[styles.filterLabel, { color: theme.muted }]}>TRUCK</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipList}>
-            <FilterChip label="All trucks" selected={!selectedTruckId} onPress={() => setSelectedTruckId(null)} />
-            {data?.trucks.map((truck) => (
-              <FilterChip
-                key={truck.id}
-                label={truck.nickname?.trim() || truck.registrationNumber}
-                selected={selectedTruckId === truck.id}
-                onPress={() => setSelectedTruckId(truck.id)}
+        <ScreenHeader
+          backHref="/(tabs)"
+          backLabel="Home"
+          eyebrow="BUSINESS PERFORMANCE"
+          title="Fleet Earnings"
+          subtitle="Financial performance across your trucks"
+          rightContent={
+            <View style={styles.toolbar}>
+              <IconAction
+                label="Choose truck"
+                symbol="truck.box"
+                onPress={() => setActivePicker('truck')}
               />
-            ))}
-          </ScrollView>
-          <View style={[styles.rule, { backgroundColor: theme.line }]} />
-          <Text style={[styles.filterLabel, { color: theme.muted }]}>TIME PERIOD</Text>
-          <View style={styles.periodRow}>
-            <FilterChip label="All time" selected={period === 'all'} onPress={() => setPeriod('all')} />
-            <FilterChip label="This month" selected={period === 'month'} onPress={() => setPeriod('month')} />
-            <FilterChip label="This year" selected={period === 'year'} onPress={() => setPeriod('year')} />
-          </View>
-          <Text style={[styles.filterContext, { color: theme.muted }]}>Showing {truckLabel.toLowerCase()} · {period === 'all' ? 'all recorded history' : period === 'month' ? 'month to date' : 'year to date'} · period follows trip date</Text>
-        </View>
+              <IconAction
+                label="Choose time period"
+                symbol="calendar"
+                onPress={() => setActivePicker('period')}
+              />
+              <IconAction
+                label="Refresh earnings"
+                symbol="arrow.clockwise"
+                onPress={() => void onRefresh()}
+                loading={refreshing}
+              />
+            </View>
+          }
+        />
+        <Text style={[styles.filterContext, { color: theme.muted }]}>
+          {truckLabel} · {period === 'all' ? 'All time' : period === 'month' ? 'This month' : 'This year'}
+        </Text>
+
+        <Modal
+          visible={activePicker !== null}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setActivePicker(null)}
+        >
+          <Pressable style={styles.modalBackdrop} onPress={() => setActivePicker(null)}>
+            <Pressable
+              style={[styles.pickerSheet, { backgroundColor: theme.surface, borderColor: theme.line }]}
+              onPress={(event) => event.stopPropagation()}
+            >
+              <View style={styles.pickerHeader}>
+                <Text style={[styles.pickerTitle, { color: theme.heading }]}>
+                  {activePicker === 'truck' ? 'Choose truck' : 'Choose period'}
+                </Text>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} onPress={() => setActivePicker(null)}>
+                  <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} tintColor={theme.muted} size={19} />
+                </Pressable>
+              </View>
+              {activePicker === 'truck' ? (
+                <ScrollView style={styles.pickerOptions} showsVerticalScrollIndicator={false}>
+                  <PickerOption label="All trucks" selected={!selectedTruckId} onPress={() => { setSelectedTruckId(null); setActivePicker(null); }} />
+                  {data?.trucks.map((truck) => (
+                    <PickerOption
+                      key={truck.id}
+                      label={truck.nickname?.trim() || truck.registrationNumber}
+                      detail={truck.nickname ? truck.registrationNumber : undefined}
+                      selected={selectedTruckId === truck.id}
+                      onPress={() => { setSelectedTruckId(truck.id); setActivePicker(null); }}
+                    />
+                  ))}
+                </ScrollView>
+              ) : (
+                <View style={styles.pickerOptions}>
+                  <PickerOption label="All time" selected={period === 'all'} onPress={() => { setPeriod('all'); setActivePicker(null); }} />
+                  <PickerOption label="This month" selected={period === 'month'} onPress={() => { setPeriod('month'); setActivePicker(null); }} />
+                  <PickerOption label="This year" selected={period === 'year'} onPress={() => { setPeriod('year'); setActivePicker(null); }} />
+                </View>
+              )}
+            </Pressable>
+          </Pressable>
+        </Modal>
 
         {syncError ? <Text style={[styles.errorText, { color: theme.warning }]}>{syncError}</Text> : null}
         {loading && !data ? (
@@ -293,7 +345,34 @@ export default function EarningsScreen() {
   );
 }
 
-function FilterChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+function IconAction({ label, symbol, onPress, loading = false }: {
+  label: string;
+  symbol: string;
+  onPress: () => void;
+  loading?: boolean;
+}) {
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => [styles.iconAction, { backgroundColor: pressed ? theme.subtle : theme.surface, borderColor: theme.line, opacity: pressed ? 0.75 : 1 }]}
+    >
+      {loading
+        ? <ActivityIndicator size="small" color={theme.primary} />
+        : <SymbolView name={{ ios: symbol, android: symbol, web: symbol }} tintColor={theme.primary} size={19} />}
+    </Pressable>
+  );
+}
+
+function PickerOption({ label, detail, selected, onPress }: {
+  label: string;
+  detail?: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
   const theme = useAppTheme();
   const styles = createStyles(theme);
   return (
@@ -301,9 +380,13 @@ function FilterChip({ label, selected, onPress }: { label: string; selected: boo
       accessibilityRole="button"
       accessibilityState={{ selected }}
       onPress={onPress}
-      style={[styles.filterChip, { backgroundColor: selected ? theme.primary : theme.subtle, borderColor: selected ? theme.primary : theme.line }]}
+      style={[styles.pickerOption, { borderBottomColor: theme.line }]}
     >
-      <Text style={[styles.filterChipText, { color: selected ? theme.primaryText : theme.text }]}>{label}</Text>
+      <View style={styles.pickerOptionCopy}>
+        <Text style={[styles.pickerOptionLabel, { color: theme.text }]}>{label}</Text>
+        {detail ? <Text style={[styles.pickerOptionDetail, { color: theme.muted }]}>{detail}</Text> : null}
+      </View>
+      {selected ? <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} tintColor={theme.primary} size={18} /> : null}
     </Pressable>
   );
 }
@@ -311,13 +394,18 @@ function FilterChip({ label, selected, onPress }: { label: string; selected: boo
 function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.page },
   content: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 32, gap: 14 },
-  filtersCard: { borderRadius: 15, borderWidth: 1, padding: 13, gap: 9 },
-  filterLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  chipList: { gap: 7, paddingRight: 2 },
-  periodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
-  filterChip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
-  filterChipText: { fontSize: 11, fontWeight: '800' },
-  filterContext: { fontSize: 10, marginTop: 1 },
+  toolbar: { flexDirection: 'row', alignItems: 'center', gap: 7, paddingTop: 3 },
+  iconAction: { width: 38, height: 38, borderRadius: 11, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  filterContext: { fontSize: 10, fontWeight: '700', marginTop: -7, marginBottom: 1 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(5, 15, 30, 0.48)', justifyContent: 'flex-end', padding: 12 },
+  pickerSheet: { borderRadius: 20, borderWidth: 1, paddingHorizontal: 17, paddingTop: 17, paddingBottom: 12, maxHeight: '72%' },
+  pickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 8 },
+  pickerTitle: { fontSize: 17, fontWeight: '900' },
+  pickerOptions: { paddingBottom: 4 },
+  pickerOption: { minHeight: 53, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 11 },
+  pickerOptionCopy: { flex: 1, gap: 2 },
+  pickerOptionLabel: { fontSize: 13, fontWeight: '700' },
+  pickerOptionDetail: { fontSize: 10 },
   currencyCard: { borderRadius: 17, borderWidth: 1, padding: 15, gap: 10 },
   currencyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   currencyCode: { fontSize: 13, fontWeight: '900', letterSpacing: 0.8 },
