@@ -5,6 +5,7 @@ import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/do
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 import { useAppTheme } from '@/lib/theme';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
+import { useWorkspaceSync } from '@/lib/workspace-sync';
 import { getEarningsSummary, type EarningsCurrencyTotal } from '@/lib/database';
 
 const EARNINGS_TABLES = [
@@ -99,17 +100,24 @@ export default function EarningsScreen() {
   const theme = useAppTheme();
   const styles = createStyles(theme);
   const [refreshing, setRefreshing] = useState(false);
+  const [syncError, setSyncError] = useState('');
+  const syncNow = useWorkspaceSync();
   const query = useCallback((database: Parameters<typeof getEarningsSummary>[0]) => getEarningsSummary(database), []);
   const { data, loading, error, refresh } = useSQLiteQuery<EarningsCurrencyTotal[]>(query, EARNINGS_TABLES);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
+      await syncNow();
       await refresh();
+      setSyncError('');
+    } catch {
+      await refresh();
+      setSyncError('Could not check for cloud updates. Showing the latest saved figures on this device.');
     } finally {
       setRefreshing(false);
     }
-  }, [refresh]);
+  }, [refresh, syncNow]);
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
@@ -126,6 +134,7 @@ export default function EarningsScreen() {
           </Text>
         </View>
 
+        {syncError ? <Text style={[styles.errorText, { color: theme.warning }]}>{syncError}</Text> : null}
         {loading && !data ? (
           <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <ActivityIndicator color={theme.primary} />
