@@ -244,17 +244,17 @@ export default function EarningsScreen() {
             <View style={styles.toolbar}>
               <IconAction
                 label="Choose truck"
-                symbol="truck.box"
+                symbol={{ ios: 'truck.box', android: 'local_shipping', web: 'local_shipping' }}
                 onPress={() => setActivePicker('truck')}
               />
               <IconAction
                 label="Choose time period"
-                symbol="calendar"
+                symbol={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }}
                 onPress={() => setActivePicker('period')}
               />
               <IconAction
                 label="Refresh earnings"
-                symbol="arrow.clockwise"
+                symbol={{ ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' }}
                 onPress={() => void onRefresh()}
                 loading={refreshing}
               />
@@ -347,7 +347,7 @@ export default function EarningsScreen() {
 
 function IconAction({ label, symbol, onPress, loading = false }: {
   label: string;
-  symbol: string;
+  symbol: { ios: string; android: string; web: string };
   onPress: () => void;
   loading?: boolean;
 }) {
@@ -362,7 +362,7 @@ function IconAction({ label, symbol, onPress, loading = false }: {
     >
       {loading
         ? <ActivityIndicator size="small" color={theme.primary} />
-        : <SymbolView name={{ ios: symbol, android: symbol, web: symbol }} tintColor={theme.primary} size={19} />}
+        : <SymbolView name={symbol} tintColor={theme.primary} size={19} />}
     </Pressable>
   );
 }
