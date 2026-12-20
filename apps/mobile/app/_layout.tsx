@@ -114,7 +114,7 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
   const { session, isLoading } = useAuth();
   const identity = isLoading ? "auth-loading" : session?.user.id ?? "signed-out";
   const [selection, setSelection] = useState<DatabaseSelection | null>(null);
-  const [selectionError, setSelectionError] = useState<{ identity: string; message: string } | null>(null);
+  const [selectionError, setSelectionError] = useState<{ identity: string } | null>(null);
   const [selectionAttempt, setSelectionAttempt] = useState(0);
   const [databaseInitError, setDatabaseInitError] = useState<{ databaseName: string } | null>(null);
   const [databaseInitAttempt, setDatabaseInitAttempt] = useState(0);
@@ -131,10 +131,7 @@ function AccountDatabaseGate({ children }: PropsWithChildren) {
       .catch((cause: unknown) => {
         console.error("Truck Desk could not select the local account database:", cause);
         if (active) {
-          setSelectionError({
-            identity,
-            message: cause instanceof Error ? cause.message : "An unexpected local-storage error occurred.",
-          });
+          setSelectionError({ identity });
         }
       });
     return () => { active = false; };
