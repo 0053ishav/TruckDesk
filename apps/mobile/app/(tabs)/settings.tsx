@@ -140,8 +140,10 @@ export default function SettingsScreen() {
   const styles = createStyles(theme);
   const syncNow = useWorkspaceSync();
   const [signOutError, setSignOutError] = useState('');
-  const [preferenceFeedback, setPreferenceFeedback] = useState('');
-  const [preferenceFailed, setPreferenceFailed] = useState(false);
+  const [workspaceFeedback, setWorkspaceFeedback] = useState('');
+  const [workspaceFailed, setWorkspaceFailed] = useState(false);
+  const [appearanceFeedback, setAppearanceFeedback] = useState('');
+  const [appearanceFailed, setAppearanceFailed] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncFeedback, setSyncFeedback] = useState('');
   const [syncFailed, setSyncFailed] = useState(false);
@@ -158,25 +160,25 @@ export default function SettingsScreen() {
   } : null;
 
   const saveTheme = async (value: string) => {
-    setPreferenceFeedback('');
+    setAppearanceFeedback('');
     try {
       await preferences.setTheme(value as 'light' | 'dark' | 'system');
-      setPreferenceFeedback('Appearance preference saved.');
-      setPreferenceFailed(false);
+      setAppearanceFeedback('Appearance preference saved.');
+      setAppearanceFailed(false);
     } catch {
-      setPreferenceFeedback('Could not fully save this preference. Check your connection and try again.');
-      setPreferenceFailed(true);
+      setAppearanceFeedback('Could not fully save this preference. Check your connection and try again.');
+      setAppearanceFailed(true);
     }
   };
   const saveCurrency = async (value: string) => {
-    setPreferenceFeedback('');
+    setWorkspaceFeedback('');
     try {
       await workspace.updateWorkspace({ businessCurrency: value as CurrencyCode });
-      setPreferenceFeedback('Default trip currency saved for this workspace.');
-      setPreferenceFailed(false);
+      setWorkspaceFeedback('Default trip currency saved for this workspace.');
+      setWorkspaceFailed(false);
     } catch (error) {
-      setPreferenceFeedback(error instanceof Error ? error.message : 'Could not save the workspace currency.');
-      setPreferenceFailed(true);
+      setWorkspaceFeedback(error instanceof Error ? error.message : 'Could not save the workspace currency.');
+      setWorkspaceFailed(true);
     }
   };
   const saveWorkspaceName = async (name: string) => {
@@ -190,7 +192,7 @@ export default function SettingsScreen() {
       const result = await syncNow();
       setSyncFeedback(result.pendingUploads > 0
         ? `Sync finished with ${result.pendingUploads} upload(s) still pending.`
-        : `Sync complete · ${result.downloaded} received · ${result.applied} applied.`);
+        : `Sync run finished · ${result.downloaded} received · ${result.applied} applied.`);
       setSyncFailed(result.pendingUploads > 0);
     } catch (error) {
       setSyncFeedback(error instanceof Error ? error.message : 'Cloud sync could not be completed.');
@@ -227,7 +229,7 @@ export default function SettingsScreen() {
             disabled={!isWorkspaceOwner || workspace.isLoading}
             onSelect={(value) => { void saveCurrency(value); }} />
           <Text style={styles.aboutNote}>Each trip keeps its own currency. Truck Desk does not convert or combine different currencies.</Text>
-          {preferenceFeedback ? <Text style={[styles.feedback, preferenceFailed && styles.errorText]}>{preferenceFeedback}</Text> : null}
+          {workspaceFeedback ? <Text style={[styles.feedback, workspaceFailed && styles.errorText]}>{workspaceFeedback}</Text> : null}
         </View>
 
         <View style={styles.group}>
@@ -271,7 +273,7 @@ export default function SettingsScreen() {
             selected={preferences.theme}
             options={[{ label: 'Light', value: 'light' }, { label: 'Dark', value: 'dark' }, { label: 'System', value: 'system' }]}
             onSelect={(value) => { void saveTheme(value); }} />
-          {preferenceFeedback ? <Text style={[styles.feedback, preferenceFailed && styles.errorText]}>{preferenceFeedback}</Text> : null}
+          {appearanceFeedback ? <Text style={[styles.feedback, appearanceFailed && styles.errorText]}>{appearanceFeedback}</Text> : null}
         </View>
 
         <View style={styles.group}>
