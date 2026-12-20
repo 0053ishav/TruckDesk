@@ -61,7 +61,10 @@ export default function ExpenseFormScreen() {
   const { showAlert } = useAppAlert();
   const theme = useAppTheme();
   const styles = createStyles(theme);
-  const params = useLocalSearchParams<{ tripId?: string; expenseId?: string }>();
+  const params = useLocalSearchParams<{ tripId?: string; expenseId?: string; returnTo?: 'expenses' | 'trip-details'; returnTripId?: string }>();
+  const returnHref = params.returnTo === 'trip-details' && params.returnTripId
+    ? `/trip-details?tripId=${encodeURIComponent(params.returnTripId)}`
+    : '/(tabs)/expenses';
   const [trips, setTrips] = useState<TripRecord[]>([]);
   const [tripId, setTripId] = useState(params.tripId ?? '');
   const [tripSearch, setTripSearch] = useState('');
@@ -144,7 +147,7 @@ export default function ExpenseFormScreen() {
       showAlert({
         title: 'Expense saved',
         message: 'The trip expense has been recorded.',
-        actions: [{ label: 'Okay', onPress: () => router.back() }],
+        actions: [{ label: 'Okay', onPress: () => router.replace(returnHref as never) }],
       });
     } catch {
       showAlert({ title: 'Could not save expense', message: 'We couldn’t save this expense. Please try again.' });
@@ -157,7 +160,7 @@ export default function ExpenseFormScreen() {
     <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: theme.page }]}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <ScrollView contentContainerStyle={[styles.content, { flexGrow: 1 }]} keyboardShouldPersistTaps="handled" keyboardDismissMode={Platform.OS === 'ios' ? 'interactive' : 'on-drag'} showsVerticalScrollIndicator={false}>
-          <ScreenHeader backHref="/(tabs)/expenses" backLabel="Expenses" eyebrow={params.expenseId ? 'UPDATE RECORD' : 'TRIP OPERATIONS'} title={params.expenseId ? 'Edit expense' : 'Add trip expense'} />
+          <ScreenHeader backHref={returnHref as never} backLabel={params.returnTo === 'trip-details' ? 'Trip details' : 'Expenses'} eyebrow={params.expenseId ? 'UPDATE RECORD' : 'TRIP OPERATIONS'} title={params.expenseId ? 'Edit expense' : 'Add trip expense'} />
 
           <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <View style={[styles.introIcon, { backgroundColor: theme.subtle }]}><SymbolView name={{ ios: 'receipt', android: 'receipt_long', web: 'receipt' }} tintColor={theme.primary} size={22} /></View>
