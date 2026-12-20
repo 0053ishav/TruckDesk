@@ -366,7 +366,7 @@ export default function ExpensesScreen() {
 
               <Pressable
                 accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id } })}
+                onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id, returnTo: 'expenses' } })}
                 style={[styles.addButton, { backgroundColor: theme.surface, borderColor: theme.primary }]}
               >
                 <View style={[styles.addIcon, { backgroundColor: theme.primary }]}>
@@ -446,7 +446,7 @@ export default function ExpensesScreen() {
                               <Pressable
                                 accessibilityRole="button"
                                 accessibilityLabel={`Edit ${CATEGORY_LABELS[expense.category]} expense`}
-                                onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id, expenseId: expense.id } })}
+                                onPress={() => router.push({ pathname: '/(tabs)/expense-form', params: { tripId: selectedTrip.id, expenseId: expense.id, returnTo: 'expenses' } })}
                                 style={styles.actionButton}
                                 hitSlop={6}
                               >
