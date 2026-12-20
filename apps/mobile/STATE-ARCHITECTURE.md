@@ -39,15 +39,16 @@ small and uses the existing React, Expo SQLite and Supabase stack.
 - Workspace metadata is loaded once into `WorkspaceProvider` and shared by
   Home, Settings and trip creation.
 - User preferences no longer duplicate workspace business currency.
-- Home dashboard, Settings truck-profile, Trips, Expenses and Trip Details reads use `useSQLiteQuery`.
+- Home dashboard, Settings truck-profile and trip-list reads use `useSQLiteQuery`.
+- `useTripFinanceQuery()` is the shared SQLite read model for collections, expenses, driver settlements and settlement payments across Trips, Expenses and Trip Details.
 - Trip and finance screens keep filters, selected trip, history expansion and pagination state local while SQLite query results remain the operational source of truth.
 - Existing SQLite repositories, sync outbox/inbox and cloud sync behavior are
   retained.
 
 ## Next domain migrations
 
-Next, extract focused domain hooks only where multiple screens need the same
-business query or derived state (for example, trip finance summaries). Keep
-screen-specific filters, selection and pagination local. Do not add a new
-state-management dependency or move operational records into Context without
-measured need.
+Apply the same pattern to truck/driver profile data and other repeated read
+models only when at least two screens need them. Keep financial calculations in
+`@truck-desk/domain` and `lib/trip-finance.ts`; do not wrap an existing pure
+calculation in a React hook unless it needs React lifecycle or memoization.
+Keep screen-specific filters, selection and pagination local.
