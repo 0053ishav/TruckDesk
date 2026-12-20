@@ -248,7 +248,7 @@ export default function HomeScreen() {
               <View key={item.currencyCode} style={styles.earningsCurrency}>
                 <View style={styles.earningsTopRow}>
                   <Text style={[styles.earningsCurrencyCode, { color: theme.primary }]}>{item.currencyCode}</Text>
-                  <Text style={[styles.earningsContribution, { color: item.tripsWithDriverPaymentRecorded ? theme.success : theme.muted }]}>
+                  <Text style={[styles.earningsContribution, { color: !item.tripsWithDriverPaymentRecorded ? theme.muted : item.estimatedContributionPaise < 0 ? theme.danger : theme.success }]}>
                     {item.tripsWithDriverPaymentRecorded
                       ? formatMoney(item.estimatedContributionPaise, item.currencyCode)
                       : 'Not calculated'}
@@ -256,7 +256,7 @@ export default function HomeScreen() {
                 </View>
                 <Text style={[styles.earningsDetail, { color: theme.muted }]}>
                   {item.tripsWithDriverPaymentRecorded
-                    ? `Estimated contribution · ${item.tripsWithDriverPaymentRecorded} trips with driver payment recorded`
+                    ? `Contribution for ${item.tripsWithDriverPaymentRecorded} trips${item.tripsMissingDriverPayment ? ` · ${item.tripsMissingDriverPayment} missing driver payment` : ''}`
                     : 'Record driver payment due to calculate contribution'}
                 </Text>
                 <View style={styles.earningsTopRow}>
