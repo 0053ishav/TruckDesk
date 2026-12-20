@@ -1,5 +1,5 @@
-import { useCallback, useState } from 'react';
-import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { formatMoney as formatCurrency, type CurrencyCode } from '@truck-desk/domain';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
@@ -7,9 +7,10 @@ import { FinancialInfoButton } from '@/components/FinancialInfoButton';
 import { useAppTheme } from '@/lib/theme';
 import { useSQLiteQuery } from '@/lib/sqlite-query';
 import { useWorkspaceSync } from '@/lib/workspace-sync';
-import { getEarningsSummary, type EarningsCurrencyTotal } from '@/lib/database';
+import { getEarningsSummary, type EarningsCurrencyTotal, type EarningsSummaryFilters } from '@/lib/database';
 
 const EARNINGS_TABLES = [
+  'trucks',
   'trips',
   'trip_collections',
   'trip_expenses',
@@ -17,22 +18,47 @@ const EARNINGS_TABLES = [
   'driver_settlement_payments',
 ] as const;
 
+type Period = 'all' | 'month' | 'year';
+type TruckOption = { id: string; registrationNumber: string; nickname: string | null };
+type TruckBreakdown = TruckOption & { totals: EarningsCurrencyTotal[] };
+type EarningsScreenData = {
+  trucks: TruckOption[];
+  totals: EarningsCurrencyTotal[];
+  truckBreakdown: TruckBreakdown[];
+};
+
 function formatMoney(amountMinorUnits: number, currency: CurrencyCode): string {
   return formatCurrency(amountMinorUnits, currency);
 }
 
-function SummaryRow({ label, value, emphasis = false, negative = false }: {
+function getPeriodFilters(period: Period): Pick<EarningsSummaryFilters, 'fromDate' | 'toDate'> {
+  if (period === 'all') return { fromDate: null, toDate: null };
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const today = `${year}-${month}-${String(now.getDate()).padStart(2, '0')}`;
+  return {
+    fromDate: period === 'month' ? `${year}-${month}-01` : `${year}-01-01`,
+    toDate: today,
+  };
+}
+
+function SummaryRow({ label, value, tone = 'default', emphasis = false }: {
   label: string;
   value: string;
+  tone?: 'default' | 'positive' | 'cost' | 'warning';
   emphasis?: boolean;
-  negative?: boolean;
 }) {
   const theme = useAppTheme();
   const styles = createStyles(theme);
+  const color = tone === 'positive' ? theme.success
+    : tone === 'cost' ? theme.danger
+      : tone === 'warning' ? theme.warning
+        : emphasis ? theme.heading : theme.text;
   return (
     <View style={styles.summaryRow}>
-      <Text style={[styles.summaryLabel, emphasis && styles.summaryEmphasisLabel, { color: emphasis ? theme.text : theme.muted }]}>{label}</Text>
-      <Text style={[styles.summaryValue, emphasis && styles.summaryEmphasisValue, { color: negative ? theme.danger : emphasis ? theme.heading : theme.text }]}>{value}</Text>
+      <Text style={[styles.summaryLabel, { color: emphasis ? theme.text : theme.muted, fontWeight: emphasis ? '800' : '500' }]}>{label}</Text>
+      <Text style={[styles.summaryValue, { color, fontSize: emphasis ? 14 : 12 }]}>{value}</Text>
     </View>
   );
 }
@@ -50,34 +76,34 @@ function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
 
       <View style={[styles.contributionPanel, { backgroundColor: theme.subtle }]}>
         <View style={styles.infoHeadingRow}>
-          <Text style={[styles.heroLabel, { color: theme.muted }]}>ESTIMATED CONTRIBUTION</Text>
+          <Text style={[styles.heroLabel, { color: theme.muted }]}>ESTIMATED TRIP CONTRIBUTION</Text>
           <FinancialInfoButton
-            accessibilityLabel="How earnings are calculated"
-            title="How earnings are calculated"
+            accessibilityLabel="How fleet earnings are calculated"
+            title="How these figures are calculated"
             sections={[
               {
-                title: 'Estimated contribution',
-                description: 'What your trips are expected to contribute after their recorded costs and agreed driver payments.',
+                title: 'Estimated trip contribution',
+                description: 'What recorded trips contribute after their trip costs and agreed driver payments.',
                 formula: [
                   { label: 'Agreed freight', tone: 'positive' },
-                  { label: 'Operating expenses', operator: '−', tone: 'cost' },
+                  { label: 'Trip operating expenses', operator: '−', tone: 'cost' },
                   { label: 'Agreed driver payment', operator: '−', tone: 'cost' },
-                  { label: 'Estimated contribution', operator: '=', tone: 'result' },
+                  { label: 'Estimated trip contribution', operator: '=', tone: 'result' },
                 ],
                 note: 'Only trips with driver payment details recorded are included.',
               },
               {
                 title: 'Recorded cash position',
-                description: 'The money actually received and paid so far.',
+                description: 'Money received, less money actually paid out.',
                 formula: [
-                  { label: 'Collections received', tone: 'positive' },
-                  { label: 'Operating expenses recorded', operator: '−', tone: 'cost' },
+                  { label: 'Freight collections received', tone: 'positive' },
+                  { label: 'Recorded trip expenses', operator: '−', tone: 'cost' },
                   { label: 'Driver payments made', operator: '−', tone: 'cost' },
                   { label: 'Recorded cash position', operator: '=', tone: 'result' },
                 ],
               },
             ]}
-            reminder="These are trip-level estimates, not net business profit. Vehicle costs, overheads and taxes may be missing. Keep driver allowance separate from the agreed driver payment, and never record the same payment twice."
+            reminder="This is not net business profit. EMI, insurance, permits, non-trip maintenance and taxes are not included. Keep driver allowance separate from the agreed driver payment."
           />
         </View>
         <Text style={[styles.heroValue, { color: !hasContribution ? theme.muted : item.estimatedContributionPaise < 0 ? theme.danger : theme.success }]}>
@@ -85,33 +111,27 @@ function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
         </Text>
         <Text style={[styles.heroHint, { color: theme.muted }]}>
           {hasContribution
-            ? `Calculated for ${item.tripsWithDriverPaymentRecorded} trips with driver payment recorded.`
-            : 'Record the agreed driver payment for a trip to calculate its contribution.'}
+            ? `Calculated from ${item.tripsWithDriverPaymentRecorded} trips with driver payment details.`
+            : 'Add agreed driver payment details to calculate contribution.'}
         </Text>
       </View>
 
       <Text style={[styles.sectionLabel, { color: theme.muted }]}>FREIGHT</Text>
       <SummaryRow label="Agreed freight" value={formatMoney(item.freightRecordedPaise, item.currencyCode)} />
-      <SummaryRow label="Freight collected" value={formatMoney(item.freightCollectedPaise, item.currencyCode)} />
-      <SummaryRow label="Still to collect" value={formatMoney(item.outstandingFreightPaise, item.currencyCode)} />
+      <SummaryRow label="Freight collected" value={formatMoney(item.freightCollectedPaise, item.currencyCode)} tone="positive" />
+      <SummaryRow label="Outstanding freight" value={formatMoney(item.outstandingFreightPaise, item.currencyCode)} tone="warning" />
 
       <View style={[styles.rule, { backgroundColor: theme.line }]} />
       <Text style={[styles.sectionLabel, { color: theme.muted }]}>TRIP COSTS & DRIVER</Text>
-      <SummaryRow label="Operating expenses" value={formatMoney(item.operatingExpensesPaise, item.currencyCode)} />
+      <SummaryRow label="Trip operating expenses" value={formatMoney(item.operatingExpensesPaise, item.currencyCode)} tone="cost" />
       <SummaryRow label="Driver payment agreed" value={formatMoney(item.driverPaymentDuePaise, item.currencyCode)} />
-      <SummaryRow label="Driver payment made" value={formatMoney(item.driverPaidPaise, item.currencyCode)} />
-      <SummaryRow label="Driver payment remaining" value={formatMoney(item.outstandingDriverPaymentPaise, item.currencyCode)} />
+      <SummaryRow label="Driver payments made" value={formatMoney(item.driverPaidPaise, item.currencyCode)} tone="cost" />
+      <SummaryRow label="Driver payment remaining" value={formatMoney(item.outstandingDriverPaymentPaise, item.currencyCode)} tone="warning" />
 
-      <View style={[styles.rule, { backgroundColor: theme.line }]} />
-      <SummaryRow
-        label="Recorded cash position"
-        value={formatMoney(item.recordedCashPositionPaise, item.currencyCode)}
-        emphasis
-        negative={item.recordedCashPositionPaise < 0}
-      />
-      <Text style={[styles.heroHint, { color: theme.muted }]}>
-        Collections received minus recorded operating expenses and actual driver payments.
-      </Text>
+      <View style={[styles.cashPanel, { backgroundColor: theme.subtle }]}>
+        <SummaryRow label="Recorded cash position" value={formatMoney(item.recordedCashPositionPaise, item.currencyCode)} emphasis tone={item.recordedCashPositionPaise < 0 ? 'cost' : 'default'} />
+        <Text style={[styles.heroHint, { color: theme.muted }]}>Collections received − expenses recorded − driver payments made.</Text>
+      </View>
 
       {item.tripsMissingDriverPayment > 0 ? (
         <View style={[styles.warningPanel, { backgroundColor: theme.subtle, borderColor: theme.line }]}>
@@ -119,10 +139,34 @@ function CurrencyEarningsCard({ item }: { item: EarningsCurrencyTotal }) {
             {item.tripsMissingDriverPayment} {item.tripsMissingDriverPayment === 1 ? 'trip needs' : 'trips need'} driver payment details
           </Text>
           <Text style={[styles.warningText, { color: theme.muted }]}>
-            Contribution excludes these trips until the agreed driver payment is recorded. This prevents incomplete records from overstating earnings.
+            Contribution excludes these trips until the agreed driver payment is recorded.
           </Text>
         </View>
       ) : null}
+    </View>
+  );
+}
+
+function TruckPerformanceRow({ item }: { item: TruckBreakdown }) {
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
+  const title = item.nickname?.trim() || item.registrationNumber;
+  return (
+    <View style={[styles.truckRow, { borderBottomColor: theme.line }]}>
+      <View style={styles.truckIdentity}>
+        <Text style={[styles.truckName, { color: theme.text }]}>{title}</Text>
+        {item.nickname ? <Text style={[styles.truckRegistration, { color: theme.muted }]}>{item.registrationNumber}</Text> : null}
+        <Text style={[styles.truckRegistration, { color: theme.muted }]}>
+          {item.totals.reduce((sum, total) => sum + total.tripCount, 0)} recorded trips
+        </Text>
+      </View>
+      <View style={styles.truckAmounts}>
+        {item.totals.map((total) => (
+          <Text key={total.currencyCode} style={[styles.truckAmount, { color: total.tripsWithDriverPaymentRecorded ? (total.estimatedContributionPaise < 0 ? theme.danger : theme.success) : theme.muted }]}>
+            {total.tripsWithDriverPaymentRecorded ? formatMoney(total.estimatedContributionPaise, total.currencyCode) : 'Not calculated'} · {total.currencyCode}
+          </Text>
+        ))}
+      </View>
     </View>
   );
 }
@@ -132,9 +176,33 @@ export default function EarningsScreen() {
   const styles = createStyles(theme);
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState('');
+  const [selectedTruckId, setSelectedTruckId] = useState<string | null>(null);
+  const [period, setPeriod] = useState<Period>('all');
   const syncNow = useWorkspaceSync();
-  const query = useCallback((database: Parameters<typeof getEarningsSummary>[0]) => getEarningsSummary(database), []);
-  const { data, loading, error, refresh } = useSQLiteQuery<EarningsCurrencyTotal[]>(query, EARNINGS_TABLES);
+
+  const query = useCallback(async (database: Parameters<typeof getEarningsSummary>[0]): Promise<EarningsScreenData> => {
+    const trucks = await database.getAllAsync<TruckOption>(`
+      SELECT id, registration_number AS registrationNumber, nickname
+      FROM trucks
+      ORDER BY is_active DESC, registration_number COLLATE NOCASE
+    `);
+    const periodFilters = getPeriodFilters(period);
+    const filters = { ...periodFilters, truckId: selectedTruckId };
+    const totals = await getEarningsSummary(database, filters);
+    const truckBreakdown = selectedTruckId ? [] : await Promise.all(
+      trucks.map(async (truck) => ({
+        ...truck,
+        totals: await getEarningsSummary(database, { ...periodFilters, truckId: truck.id }),
+      })),
+    );
+    return { trucks, totals, truckBreakdown: truckBreakdown.filter((truck) => truck.totals.length > 0) };
+  }, [period, selectedTruckId]);
+
+  const { data, loading, error, refresh } = useSQLiteQuery<EarningsScreenData>(query, EARNINGS_TABLES);
+
+  useEffect(() => {
+    void refresh();
+  }, [period, selectedTruckId, refresh]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -150,6 +218,12 @@ export default function EarningsScreen() {
     }
   }, [refresh, syncNow]);
 
+  const truckLabel = selectedTruckId
+    ? data?.trucks.find((truck) => truck.id === selectedTruckId)?.nickname
+      || data?.trucks.find((truck) => truck.id === selectedTruckId)?.registrationNumber
+      || 'Selected truck'
+    : 'All trucks';
+
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
       <ScrollView
@@ -157,32 +231,61 @@ export default function EarningsScreen() {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.primary} colors={[theme.primary]} />}
         showsVerticalScrollIndicator={false}
       >
-        <ScreenHeader backHref="/(tabs)" backLabel="Home" eyebrow="BUSINESS PERFORMANCE" title="Earnings" subtitle="Since first trip recorded · grouped by currency" />
-        <View style={[styles.introCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-          <Text style={[styles.introTitle, { color: theme.text }]}>Know what the truck is generating.</Text>
-          <Text style={[styles.introText, { color: theme.muted }]}>
-            These are operational estimates from the trips and money movements recorded in Truck Desk. Different currencies are never added together.
-          </Text>
+        <ScreenHeader backHref="/(tabs)" backLabel="Home" eyebrow="BUSINESS PERFORMANCE" title="Fleet Earnings" subtitle="Financial performance across your trucks" />
+
+        <View style={[styles.filtersCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+          <Text style={[styles.filterLabel, { color: theme.muted }]}>TRUCK</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipList}>
+            <FilterChip label="All trucks" selected={!selectedTruckId} onPress={() => setSelectedTruckId(null)} />
+            {data?.trucks.map((truck) => (
+              <FilterChip
+                key={truck.id}
+                label={truck.nickname?.trim() || truck.registrationNumber}
+                selected={selectedTruckId === truck.id}
+                onPress={() => setSelectedTruckId(truck.id)}
+              />
+            ))}
+          </ScrollView>
+          <View style={[styles.rule, { backgroundColor: theme.line }]} />
+          <Text style={[styles.filterLabel, { color: theme.muted }]}>TIME PERIOD</Text>
+          <View style={styles.periodRow}>
+            <FilterChip label="All time" selected={period === 'all'} onPress={() => setPeriod('all')} />
+            <FilterChip label="This month" selected={period === 'month'} onPress={() => setPeriod('month')} />
+            <FilterChip label="This year" selected={period === 'year'} onPress={() => setPeriod('year')} />
+          </View>
+          <Text style={[styles.filterContext, { color: theme.muted }]}>Showing {truckLabel.toLowerCase()} · {period === 'all' ? 'all recorded history' : period === 'month' ? 'month to date' : 'year to date'}</Text>
         </View>
 
         {syncError ? <Text style={[styles.errorText, { color: theme.warning }]}>{syncError}</Text> : null}
         {loading && !data ? (
           <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <ActivityIndicator color={theme.primary} />
-            <Text style={[styles.stateText, { color: theme.muted }]}>Calculating your recorded earnings…</Text>
+            <Text style={[styles.stateText, { color: theme.muted }]}>Calculating fleet figures…</Text>
           </View>
         ) : error ? (
           <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
             <Text style={[styles.errorText, { color: theme.danger }]}>{error}</Text>
           </View>
-        ) : data?.length ? (
+        ) : data?.totals.length ? (
           <>
-            {data.map((item) => <CurrencyEarningsCard key={item.currencyCode} item={item} />)}
+            {data.totals.map((item) => <CurrencyEarningsCard key={item.currencyCode} item={item} />)}
+            {!selectedTruckId && data.truckBreakdown.length ? (
+              <View style={[styles.performanceCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
+                <View style={styles.performanceHeader}>
+                  <View style={styles.performanceHeading}>
+                    <Text style={[styles.performanceTitle, { color: theme.text }]}>Truck performance</Text>
+                    <Text style={[styles.performanceSubtitle, { color: theme.muted }]}>Estimated contribution by truck</Text>
+                  </View>
+                  <Text style={[styles.performanceCount, { color: theme.muted }]}>{data.truckBreakdown.length} trucks</Text>
+                </View>
+                {data.truckBreakdown.map((truck) => <TruckPerformanceRow key={truck.id} item={truck} />)}
+              </View>
+            ) : null}
           </>
         ) : (
           <View style={[styles.stateCard, { backgroundColor: theme.surface, borderColor: theme.line }]}>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>No trip earnings yet</Text>
-            <Text style={[styles.stateText, { color: theme.muted }]}>Create a trip and record freight, collections and expenses to see your business figures here.</Text>
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>{selectedTruckId ? 'No earnings for this truck yet' : 'No fleet earnings yet'}</Text>
+            <Text style={[styles.stateText, { color: theme.muted }]}>Record trips, freight collections, expenses and driver payment details to see financial performance here.</Text>
           </View>
         )}
       </ScrollView>
@@ -190,33 +293,63 @@ export default function EarningsScreen() {
   );
 }
 
+function FilterChip({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
+  const theme = useAppTheme();
+  const styles = createStyles(theme);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      style={[styles.filterChip, { backgroundColor: selected ? theme.primary : theme.subtle, borderColor: selected ? theme.primary : theme.line }]}
+    >
+      <Text style={[styles.filterChipText, { color: selected ? theme.primaryText : theme.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function createStyles(theme: ReturnType<typeof useAppTheme>) { return StyleSheet.create({
   screen: { flex: 1, backgroundColor: theme.page },
   content: { paddingHorizontal: 18, paddingTop: 12, paddingBottom: 32, gap: 14 },
-  introCard: { borderRadius: 15, borderWidth: 1, padding: 15, gap: 6 },
-  introTitle: { fontSize: 14, fontWeight: '900' },
-  introText: { fontSize: 11, lineHeight: 17 },
+  filtersCard: { borderRadius: 15, borderWidth: 1, padding: 13, gap: 9 },
+  filterLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
+  chipList: { gap: 7, paddingRight: 2 },
+  periodRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  filterChip: { borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 8 },
+  filterChipText: { fontSize: 11, fontWeight: '800' },
+  filterContext: { fontSize: 10, marginTop: 1 },
   currencyCard: { borderRadius: 17, borderWidth: 1, padding: 15, gap: 10 },
   currencyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   currencyCode: { fontSize: 13, fontWeight: '900', letterSpacing: 0.8 },
   tripCount: { fontSize: 10, fontWeight: '700' },
   contributionPanel: { borderRadius: 13, padding: 13, gap: 5 },
-  heroLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8 },
-  infoHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  heroLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.7, flex: 1 },
+  infoHeadingRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   heroValue: { fontSize: 25, fontWeight: '900', letterSpacing: -0.5 },
   heroHint: { fontSize: 10, lineHeight: 15 },
   sectionLabel: { fontSize: 9, fontWeight: '900', letterSpacing: 0.8, marginTop: 3 },
   summaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   summaryLabel: { flex: 1, fontSize: 11, lineHeight: 16 },
-  summaryValue: { fontSize: 11, fontWeight: '800', textAlign: 'right' },
-  summaryEmphasisLabel: { fontWeight: '900' },
-  summaryEmphasisValue: { fontSize: 14, fontWeight: '900' },
+  summaryValue: { fontWeight: '800', textAlign: 'right' },
   rule: { height: 1, marginVertical: 2 },
+  cashPanel: { borderRadius: 11, padding: 11, gap: 5, marginTop: 2 },
   warningPanel: { borderRadius: 11, borderWidth: 1, padding: 11, gap: 4, marginTop: 2 },
   warningTitle: { fontSize: 11, fontWeight: '900' },
   warningText: { fontSize: 10, lineHeight: 15 },
+  performanceCard: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 14, paddingTop: 14 },
+  performanceHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingBottom: 9 },
+  performanceHeading: { gap: 3 },
+  performanceTitle: { fontSize: 14, fontWeight: '900' },
+  performanceSubtitle: { fontSize: 10 },
+  performanceCount: { fontSize: 10, fontWeight: '700' },
+  truckRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, borderBottomWidth: StyleSheet.hairlineWidth, paddingVertical: 12 },
+  truckIdentity: { flex: 1, gap: 2 },
+  truckName: { fontSize: 12, fontWeight: '900' },
+  truckRegistration: { fontSize: 10 },
+  truckAmounts: { alignItems: 'flex-end', gap: 3, flexShrink: 1 },
+  truckAmount: { fontSize: 11, fontWeight: '900', textAlign: 'right' },
   stateCard: { borderRadius: 15, borderWidth: 1, padding: 22, alignItems: 'center', gap: 10 },
   stateText: { fontSize: 11, lineHeight: 17, textAlign: 'center' },
   errorText: { fontSize: 12, lineHeight: 18, textAlign: 'center' },
-  emptyTitle: { fontSize: 14, fontWeight: '900' },
+  emptyTitle: { fontSize: 14, fontWeight: '900', textAlign: 'center' },
 }); }
