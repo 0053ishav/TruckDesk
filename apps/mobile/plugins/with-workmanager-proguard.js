@@ -28,11 +28,11 @@ function withWorkManagerProguard(config) {
       }
 
       if (!existing.includes(MARKER)) {
-        const separator = existing.trimEnd() ? "\\n\\n" : "";
+        const separator = existing.trimEnd() ? "\n\n" : "";
         await fs.mkdir(path.dirname(rulesPath), { recursive: true });
         await fs.writeFile(
           rulesPath,
-          `${existing.trimEnd()}${separator}${RULES}\\n`,
+          `${existing.trimEnd()}${separator}${RULES}\n`,
           "utf8",
         );
       }
