@@ -43,6 +43,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-status-bar",
       "expo-secure-store",
       "expo-background-task",
+      "./plugins/with-workmanager-proguard",
       ["@clerk/expo", { appleSignIn: false }],
       ["@clerk/expo-native-components", { theme: "./clerk-theme.json" }],
       "expo-sqlite",
