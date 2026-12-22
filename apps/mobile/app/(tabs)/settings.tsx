@@ -190,9 +190,17 @@ export default function SettingsScreen() {
     setSyncFeedback('');
     try {
       const result = await syncNow();
-      setSyncFeedback(result.pendingUploads > 0
-        ? `Sync finished with ${result.pendingUploads} upload(s) still pending.`
-        : `Sync run finished · ${result.downloaded} received · ${result.applied} applied.`);
+      if (result.pendingUploads > 0) {
+        const details = result.pendingUploadIssues
+          .map((issue) => issue.lastError || `${issue.entityType}: waiting to sync`)
+          .filter(Boolean)
+          .slice(0, 3);
+        setSyncFeedback(
+          `${result.pendingUploads} upload(s) still pending.${details.length ? ` ${details.join(' · ')}` : ' The app will retry automatically.'}`,
+        );
+      } else {
+        setSyncFeedback(`Everything is synced · ${result.downloaded} received · ${result.applied} applied.`);
+      }
       setSyncFailed(result.pendingUploads > 0);
     } catch (error) {
       setSyncFeedback(error instanceof Error ? error.message : 'Cloud sync could not be completed.');
@@ -285,7 +293,7 @@ export default function SettingsScreen() {
             <View style={styles.rowIcon}><SymbolView name={{ ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }} tintColor={theme.primary} size={20} /></View>
             <View style={styles.rowContent}>
               <Text style={styles.rowTitle}>Cloud sync</Text>
-              <Text style={styles.rowDescription}>Manually check this device against your workspace.</Text>
+              <Text style={styles.rowDescription}>Syncs automatically when you’re online. Use this button to retry now.</Text>
             </View>
             <Pressable accessibilityRole="button" disabled={syncing} onPress={() => { void runSync(); }} style={[styles.smallButton, syncing && styles.disabled]}>
               {syncing ? <ActivityIndicator size="small" color={theme.primaryText} /> : <Text style={styles.smallButtonText}>Sync now</Text>}
