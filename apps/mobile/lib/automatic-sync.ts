@@ -691,6 +691,13 @@ async function restorePendingDeletes(
   }
 }
 
+async function recordDependencyWait(db: Db, entityType: string, recordId: string, message: string): Promise<void> {
+  await db.runAsync(
+    'UPDATE sync_outbox SET last_error = ? WHERE entity_type = ? AND record_id = ? AND delivered_at IS NULL',
+    message, entityType, recordId,
+  );
+}
+
 async function uploadLocalRecords(
   database: Db, supabase: SupabaseClient<Database>, workspaceId: string, deviceId: string,
 ): Promise<void> {
@@ -720,7 +727,11 @@ async function uploadLocalRecords(
   for (const r of assignments) {
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
-    if (!vehicle || !driver) continue;
+    if (!vehicle || !driver) {
+      await recordDependencyWait(database, 'truck_driver_assignment', r.id,
+        `Waiting for ${!vehicle && !driver ? 'truck and driver' : !vehicle ? 'truck' : 'driver'} to sync first.`);
+      continue;
+    }
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'assignment', r.id, dateOnly(r.ended_at ?? r.assigned_at) ?? r.assigned_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id,
       assigned_from: dateOnly(r.assigned_at), assigned_to: dateOnly(r.ended_at), created_at: r.assigned_at,
@@ -733,7 +744,11 @@ async function uploadLocalRecords(
   for (const r of trips) {
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
-    if (!vehicle || !driver) continue;
+    if (!vehicle || !driver) {
+      await recordDependencyWait(database, 'trip', r.id,
+        `Waiting for ${!vehicle && !driver ? 'truck and driver' : !vehicle ? 'truck' : 'driver'} to sync first.`);
+      continue;
+    }
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'trip', r.id, r.updated_at, {
       vehicle_id: vehicle.remote_id, driver_id: driver.remote_id, origin: r.origin, destination: r.destination,
       start_date: r.trip_date, status: r.status_override ?? r.status, agreed_freight_paise: r.agreed_freight_paise, currency_code: r.currency_code ?? 'INR',
@@ -746,7 +761,10 @@ async function uploadLocalRecords(
     FROM trip_collections c ORDER BY c.created_at, c.id`);
   for (const r of collections) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
-    if (!trip) continue;
+    if (!trip) {
+      await recordDependencyWait(database, 'trip_collection', r.id, 'Waiting for its trip to sync first.');
+      continue;
+    }
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'collection', r.id, r.updated_at, {
       trip_id: trip.remote_id, collection_type: r.collection_type, amount_paise: r.amount_paise,
       collection_date: dateOnly(r.collected_at), notes: r.note, created_at: r.created_at,
@@ -760,7 +778,11 @@ async function uploadLocalRecords(
   for (const r of expenses) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
     const vehicle = await mappingForLocal(database, workspaceId, 'vehicle', r.truck_id);
-    if (!trip || !vehicle) continue;
+    if (!trip || !vehicle) {
+      await recordDependencyWait(database, 'trip_expense', r.id,
+        `Waiting for ${!trip && !vehicle ? 'trip and truck' : !trip ? 'trip' : 'truck'} to sync first.`);
+      continue;
+    }
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'expense', r.id, r.updated_at, {
       trip_id: trip.remote_id, vehicle_id: vehicle.remote_id, category: r.category,
       amount_paise: r.amount_paise, expense_date: dateOnly(r.incurred_at), notes: r.note,
@@ -774,7 +796,11 @@ async function uploadLocalRecords(
   for (const r of settlements) {
     const trip = await mappingForLocal(database, workspaceId, 'trip', r.trip_id);
     const driver = await mappingForLocal(database, workspaceId, 'driver', r.driver_id);
-    if (!trip || !driver) continue;
+    if (!trip || !driver) {
+      await recordDependencyWait(database, 'driver_settlement', r.id,
+        `Waiting for ${!trip && !driver ? 'trip and driver' : !trip ? 'trip' : 'driver'} to sync first.`);
+      continue;
+    }
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'settlement', r.id, r.updated_at, {
       trip_id: trip.remote_id, driver_id: driver.remote_id, amount_due_paise: r.amount_due_paise,
       notes: r.note, created_at: r.created_at, updated_at: r.updated_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
@@ -786,7 +812,10 @@ async function uploadLocalRecords(
     FROM driver_settlement_payments p ORDER BY p.created_at, p.id`);
   for (const r of payments) {
     const settlement = await mappingForLocal(database, workspaceId, 'settlement', r.settlement_id);
-    if (!settlement) continue;
+    if (!settlement) {
+      await recordDependencyWait(database, 'driver_settlement_payment', r.id, 'Waiting for its driver settlement to sync first.');
+      continue;
+    }
     await syncLocalRow(database, supabase, workspaceId, deviceId, 'payment', r.id, String(r.deleted_at ?? r.voided_at ?? r.created_at), {
       settlement_id: settlement.remote_id, amount_paise: r.amount_paise, payment_date: dateOnly(r.paid_at),
       notes: r.note, created_at: r.created_at, deleted_at: r.deleted_at ?? null, ...(r.voided_at ? { voided_at: r.voided_at, void_reason: r.void_reason } : {}),
@@ -805,12 +834,19 @@ async function pullUntilCaughtUp(
   return { received, caughtUp: false };
 }
 
+export type PendingUploadIssue = {
+  entityType: string;
+  attempts: number;
+  lastError: string | null;
+};
+
 export type AutomaticSyncResult = {
   uploaded: boolean;
   downloaded: number;
   applied: number;
   syncedAt: string;
   pendingUploads: number;
+  pendingUploadIssues: PendingUploadIssue[];
 };
 
 export async function runAutomaticWorkspaceSync(
@@ -869,9 +905,17 @@ export async function runAutomaticWorkspaceSync(
   applied += await applyPendingChanges(database, workspaceId);
 
   const syncedAt = new Date().toISOString();
-  const [pendingInbox, pendingOutbox] = await Promise.all([
+  const [pendingInbox, pendingOutbox, pendingUploadIssues] = await Promise.all([
     database.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM sync_inbox WHERE workspace_id = ? AND applied_at IS NULL', workspaceId),
     database.getFirstAsync<{ count: number }>('SELECT COUNT(*) AS count FROM sync_outbox WHERE delivered_at IS NULL'),
+    database.getAllAsync<PendingUploadIssue>(
+      `SELECT entity_type AS entityType, attempts, last_error AS lastError
+         FROM sync_outbox
+        WHERE delivered_at IS NULL
+        GROUP BY entity_type, record_id
+        ORDER BY MIN(sequence) ASC
+        LIMIT 8`,
+    ),
   ]);
   if (firstPull.caughtUp && secondPull.caughtUp && (pendingInbox?.count ?? 0) === 0 && (pendingOutbox?.count ?? 0) === 0) {
     await database.runAsync(
@@ -879,5 +923,9 @@ export async function runAutomaticWorkspaceSync(
       syncedAt,
     );
   }
-  return { uploaded, downloaded: totalDownloaded, applied, syncedAt, pendingUploads: pendingOutbox?.count ?? 0 };
+  return {
+    uploaded, downloaded: totalDownloaded, applied, syncedAt,
+    pendingUploads: pendingOutbox?.count ?? 0,
+    pendingUploadIssues,
+  };
 }
