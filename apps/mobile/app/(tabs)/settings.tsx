@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { SymbolView } from 'expo-symbols';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
-import { getTruckDriverProfile } from '@/lib/database';
+import { getLocalSyncStatus, getTruckDriverProfile } from '@/lib/database';
 import { useAuth } from '@/lib/auth';
 import { usePreferences } from '@/lib/preferences';
 import { useWorkspace } from '@/lib/workspace';
@@ -152,6 +152,10 @@ export default function SettingsScreen() {
   const { data: savedProfile, loading: profileLoading } = useSQLiteQuery(
     profileQuery, ['trucks', 'drivers', 'truck_driver_assignments'],
   );
+  const syncStatusQuery = useCallback((database: Parameters<typeof getLocalSyncStatus>[0]) => getLocalSyncStatus(database), []);
+  const { data: localSyncStatus } = useSQLiteQuery(
+    syncStatusQuery, ['sync_outbox', 'sync_inbox', 'sync_runtime_state'],
+  );
   const profile: ProfileSummary | null = savedProfile ? {
     registrationNumber: savedProfile.registrationNumber,
     nickname: savedProfile.nickname,
@@ -190,9 +194,17 @@ export default function SettingsScreen() {
     setSyncFeedback('');
     try {
       const result = await syncNow();
-      setSyncFeedback(result.pendingUploads > 0
-        ? `Sync finished with ${result.pendingUploads} upload(s) still pending.`
-        : `Sync run finished · ${result.downloaded} received · ${result.applied} applied.`);
+      if (result.pendingUploads > 0) {
+        const details = result.pendingUploadIssues
+          .map((issue) => issue.lastError || `${issue.entityType}: waiting to sync`)
+          .filter(Boolean)
+          .slice(0, 3);
+        setSyncFeedback(
+          `${result.pendingUploads} upload(s) still pending.${details.length ? ` ${details.join(' · ')}` : ' The app will retry automatically.'}`,
+        );
+      } else {
+        setSyncFeedback(`Everything is synced · ${result.downloaded} received · ${result.applied} applied.`);
+      }
       setSyncFailed(result.pendingUploads > 0);
     } catch (error) {
       setSyncFeedback(error instanceof Error ? error.message : 'Cloud sync could not be completed.');
@@ -285,12 +297,23 @@ export default function SettingsScreen() {
             <View style={styles.rowIcon}><SymbolView name={{ ios: 'arrow.triangle.2.circlepath', android: 'sync', web: 'sync' }} tintColor={theme.primary} size={20} /></View>
             <View style={styles.rowContent}>
               <Text style={styles.rowTitle}>Cloud sync</Text>
-              <Text style={styles.rowDescription}>Manually check this device against your workspace.</Text>
+              <Text style={styles.rowDescription}>Syncs automatically when you’re online. Use this button to retry now.</Text>
             </View>
             <Pressable accessibilityRole="button" disabled={syncing} onPress={() => { void runSync(); }} style={[styles.smallButton, syncing && styles.disabled]}>
               {syncing ? <ActivityIndicator size="small" color={theme.primaryText} /> : <Text style={styles.smallButtonText}>Sync now</Text>}
             </Pressable>
           </View>
+          {localSyncStatus?.pendingUploads ? (
+            <Text style={styles.errorText}>
+              {localSyncStatus.pendingUploads} upload(s) waiting.
+              {localSyncStatus.latestUploadEntityType ? ` ${localSyncStatus.latestUploadEntityType}: ` : ' '}
+              {localSyncStatus.latestUploadError || 'Truck Desk will retry automatically when the connection is available.'}
+            </Text>
+          ) : localSyncStatus?.lastSuccessfulSyncAt ? (
+            <Text style={styles.feedback}>Cloud data is up to date. Last synced {new Date(localSyncStatus.lastSuccessfulSyncAt).toLocaleString()}.</Text>
+          ) : (
+            <Text style={styles.aboutNote}>Automatic sync will start when your workspace connection is ready.</Text>
+          )}
           {syncFeedback ? <Text style={[styles.feedback, syncFailed && styles.errorText]}>{syncFeedback}</Text> : null}
           <Text style={styles.aboutNote}>Your records remain stored on this device. Sync requires a verified workspace connection.</Text>
         </View>
