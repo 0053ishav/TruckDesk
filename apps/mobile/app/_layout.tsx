@@ -326,6 +326,14 @@ function OperationalRootLayoutNav() {
     try {
       const result = await runWorkspaceSync(database, getSupabaseClient(), session.user.id, workspaceId);
       if (result.pendingUploads > 0) {
+        console.warn(
+          "Truck Desk automatic sync has pending uploads:",
+          result.pendingUploadIssues.map((issue) => ({
+            entity: issue.entityType,
+            attempts: issue.attempts,
+            error: issue.lastError,
+          })),
+        );
         if (AppState.currentState === "active") {
           const delay = Math.min(15_000 * (2 ** Math.min(retryAttempt.current, 5)), 5 * 60_000);
           retryAttempt.current += 1;
