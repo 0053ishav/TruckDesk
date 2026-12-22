@@ -323,6 +323,9 @@ test('automatic sync retains failed outbox rows and retries them without duplica
     assert.match(failed.last_error, /Simulated temporary network failure/);
     assert.equal(failed.delivered_at, null);
     assert.equal(supabase.tables.vehicles.length, 0);
+    const status = await getLocalSyncStatus(database);
+    assert.equal(status.latestUploadEntityType, 'truck');
+    assert.match(status.latestUploadError ?? '', /Simulated temporary network failure/);
 
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
 
