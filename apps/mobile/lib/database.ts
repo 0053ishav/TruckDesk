@@ -750,6 +750,8 @@ export interface LocalSyncStatus {
   failedUploads: number;
   failedDownloads: number;
   lastSuccessfulSyncAt: string | null;
+  latestUploadError: string | null;
+  latestUploadEntityType: string | null;
 }
 
 export async function getLocalSyncStatus(database: SQLiteDatabase): Promise<LocalSyncStatus> {
@@ -763,7 +765,9 @@ export async function getLocalSyncStatus(database: SQLiteDatabase): Promise<Loca
       (SELECT COUNT(*) FROM sync_inbox
         WHERE workspace_id = (SELECT sync_workspace_id FROM sync_runtime_state WHERE id = 1)
           AND applied_at IS NULL AND last_error IS NOT NULL) AS failedDownloads,
-      (SELECT last_successful_sync_at FROM sync_runtime_state WHERE id = 1) AS lastSuccessfulSyncAt
+      (SELECT last_successful_sync_at FROM sync_runtime_state WHERE id = 1) AS lastSuccessfulSyncAt,
+      (SELECT last_error FROM sync_outbox WHERE delivered_at IS NULL AND last_error IS NOT NULL ORDER BY sequence ASC LIMIT 1) AS latestUploadError,
+      (SELECT entity_type FROM sync_outbox WHERE delivered_at IS NULL AND last_error IS NOT NULL ORDER BY sequence ASC LIMIT 1) AS latestUploadEntityType
   `);
   return {
     pendingUploads: Number(row?.pendingUploads ?? 0),
@@ -771,6 +775,8 @@ export async function getLocalSyncStatus(database: SQLiteDatabase): Promise<Loca
     failedUploads: Number(row?.failedUploads ?? 0),
     failedDownloads: Number(row?.failedDownloads ?? 0),
     lastSuccessfulSyncAt: row?.lastSuccessfulSyncAt ?? null,
+    latestUploadError: row?.latestUploadError ?? null,
+    latestUploadEntityType: row?.latestUploadEntityType ?? null,
   };
 }
 

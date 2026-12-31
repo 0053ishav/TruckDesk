@@ -311,7 +311,10 @@ test('automatic sync retains failed outbox rows and retries them without duplica
     const supabase = new FakeSupabase('owner-1', 'workspace-1');
     supabase.failNextInsertFor.add('vehicles');
 
-    await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    const firstSync = await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
+    assert.equal(firstSync.pendingUploads, 2);
+    assert.ok(firstSync.pendingUploadIssues.some((issue) => /Simulated temporary network failure/.test(issue.lastError ?? '')),
+      'sync result should expose the actual upload failure for Settings and diagnostics');
 
     const failed = await database.getFirstAsync(
       "SELECT attempts, last_error, delivered_at FROM sync_outbox WHERE entity_type = 'truck' AND delivered_at IS NULL ORDER BY sequence LIMIT 1",
@@ -320,6 +323,9 @@ test('automatic sync retains failed outbox rows and retries them without duplica
     assert.match(failed.last_error, /Simulated temporary network failure/);
     assert.equal(failed.delivered_at, null);
     assert.equal(supabase.tables.vehicles.length, 0);
+    const status = await getLocalSyncStatus(database);
+    assert.equal(status.latestUploadEntityType, 'truck');
+    assert.match(status.latestUploadError ?? '', /Simulated temporary network failure/);
 
     await runAutomaticWorkspaceSync(database, supabase, 'owner-1', 'workspace-1');
 
