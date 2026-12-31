@@ -61,6 +61,13 @@ export default function TabLayout() {
           tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'receipt.fill', android: 'receipt_long', web: 'receipt' }} tintColor={color} size={21} />,
         }}
       />
+      <Tabs.Screen
+        name="tyres"
+        options={{
+          title: 'Tyres',
+          tabBarIcon: ({ color }) => <SymbolView name={{ ios: 'circle.grid.cross.fill', android: 'tire_repair', web: 'tire_repair' }} tintColor={color} size={21} />,
+        }}
+      />
       <Tabs.Screen name="expense-form" options={{ href: null }} />
       <Tabs.Screen
         name="settings"
