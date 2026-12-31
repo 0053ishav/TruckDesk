@@ -12,7 +12,6 @@ import { SymbolView } from 'expo-symbols';
 import { useAppTheme } from '@/lib/theme';
 import { ScreenHeader } from '@/components/navigation/ScreenHeader';
 
-const BRANDS = ['All brands', 'MRF', 'Apollo', 'CEAT', 'JK Tyre', 'Bridgestone'];
 const TYRE_SIZES = [
   { size: '10.00 R20', use: 'Heavy commercial trucks', type: 'Truck' },
   { size: '11.00 R20', use: 'Heavy commercial trucks', type: 'Truck' },
@@ -26,7 +25,6 @@ export default function TyresScreen() {
   const theme = useAppTheme();
   const styles = createStyles(theme);
   const [query, setQuery] = useState('');
-  const [selectedBrand, setSelectedBrand] = useState('All brands');
   const [selectedSize, setSelectedSize] = useState<string | null>(null);
 
   const filteredSizes = useMemo(() => {
@@ -36,11 +34,9 @@ export default function TyresScreen() {
         || item.size.toLowerCase().includes(normalized)
         || item.use.toLowerCase().includes(normalized)
         || item.type.toLowerCase().includes(normalized);
-      const matchesBrand = selectedBrand === 'All brands' || !normalized
-        || selectedBrand.toLowerCase().includes(normalized);
-      return matchesQuery && matchesBrand;
+      return matchesQuery;
     });
-  }, [query, selectedBrand]);
+  }, [query]);
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: theme.page }]}>
@@ -85,24 +81,6 @@ export default function TyresScreen() {
             </Pressable>
           ) : null}
         </View>
-
-        <Text style={[styles.sectionTitle, { color: theme.heading }]}>Brands</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-          {BRANDS.map((brand) => {
-            const active = selectedBrand === brand;
-            return (
-              <Pressable
-                key={brand}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                onPress={() => setSelectedBrand(brand)}
-                style={[styles.chip, { backgroundColor: active ? theme.primary : theme.surface, borderColor: active ? theme.primary : theme.line }]}
-              >
-                <Text style={[styles.chipText, { color: active ? theme.primaryText : theme.text }]}>{brand}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
 
         <View style={styles.sectionHeading}>
           <Text style={[styles.sectionTitle, { color: theme.heading }]}>Browse by size</Text>
@@ -173,9 +151,6 @@ function createStyles(theme: ReturnType<typeof useAppTheme>) {
     searchBox: { minHeight: 50, borderWidth: 1, borderRadius: 13, paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 10 },
     searchInput: { flex: 1, minHeight: 48, fontSize: 13 },
     sectionTitle: { fontSize: 15, fontWeight: '900' },
-    chips: { gap: 8, paddingRight: 18 },
-    chip: { borderWidth: 1, borderRadius: 22, paddingHorizontal: 14, paddingVertical: 9 },
-    chipText: { fontSize: 11, fontWeight: '800' },
     sectionHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
     sectionMeta: { fontSize: 11, fontWeight: '700' },
     sizeCard: { minHeight: 74, borderWidth: 1, borderRadius: 14, padding: 12, flexDirection: 'row', alignItems: 'center', gap: 11 },
